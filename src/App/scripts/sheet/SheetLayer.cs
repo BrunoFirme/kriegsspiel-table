@@ -129,6 +129,7 @@ sealed class SheetLayer
         string id = sh.Id;
         n.BuiltHere = () => _c.S.View.Built.Where(b => b.Sheet == id).ToList();
         n.IndexKnown += () => _planDue = true;
+        n.PictureRefused += () => _c.Say(RefusedLine(n));
         n.HidingChanged += () => { Stack(); Uncovered(n); };
         _planDue = true;
         n.Visible = !Hidden.Contains(sh.Id);
@@ -136,6 +137,13 @@ sealed class SheetLayer
         _sheets[sh.Id] = n;
         n.SetSelected(sh.Id == SelectedId);
         GroundMoved();
+    }
+
+    static string RefusedLine(SheetNode n)
+    {
+        string now = Graphics.RendererName(Graphics.RendererNow), name = n.Def.Name.Length > 0 ? n.Def.Name : "sheet";
+        if (n.Picture?.Unshown != true) return $"{now} holds map {name} only at lower detail";
+        return Graphics.CanChooseRenderer ? $"{now} refused map {name}: try {Graphics.RendererName(Graphics.OtherRenderer(Graphics.RendererNow))} in Settings" : $"{now} refused map {name}";
     }
 
     public event Action? Built;

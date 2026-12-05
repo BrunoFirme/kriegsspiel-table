@@ -30,8 +30,9 @@ sealed class SheetPicture
     public bool HasAlpha { get; private set; }
     public int TilesLoaded { get; private set; }
     public int TilesTotal { get; private set; }
-    public event Action? Changed;
-    int _building = -1;
+    public event Action? Changed, Refused;
+    internal static Predicate<Texture2DArray> OnCard = Held;
+    int _building = -1, _finest;
     volatile bool _dropped;
 
     public readonly record struct Parts(int Across, int Down, int W, int H, int Gutter)
@@ -63,7 +64,8 @@ sealed class SheetPicture
         static int Side(int whole, int count) => count == 1 ? whole : PartAlign * ((whole + count * PartAlign - 1) / (count * PartAlign));
     }
 
-    public bool Done => Level == Target;
+    public bool Unshown => _finest > Coarsest;
+    public bool Done => Level == Target || Unshown;
     public long Bytes => Level < 0 ? 0 : Size(Index.Levels[Level], _bytesPerPixel);
 
     public static long BytesAt(TileIndex index, int level, bool alpha) =>
@@ -77,7 +79,7 @@ sealed class SheetPicture
 
     public void Want(int level)
     {
-        Target = Math.Clamp(level, 0, Coarsest);
+        Target = Math.Clamp(level, Math.Min(_finest, Coarsest), Coarsest);
         Next();
     }
 
@@ -85,7 +87,7 @@ sealed class SheetPicture
 
     void Next()
     {
-        if (_building >= 0 || _dropped) return;
+        if (_building >= 0 || _dropped || Unshown) return;
         int next = Level < 0 ? Coarsest : Level != Target ? Target : -1;
         if (next >= 0) Fetch(next);
     }
@@ -238,6 +240,9 @@ sealed class SheetPicture
         for (int at = from; at < to; at++) img.BlitRect(copy, whole, across ? new Vector2I(at, line.Position.Y) : new Vector2I(line.Position.X, at));
     }
 
+    internal static bool Held(Texture2DArray texture) =>
+        RenderingServer.GetRenderingDevice() == null || RenderingServer.TextureGetRdTexture(texture.GetRid()).IsValid;
+
     void Arrived(int level, Stitched? made, double ms)
     {
         _building = -1;
@@ -250,10 +255,15 @@ sealed class SheetPicture
         var texture = new Texture2DArray();
         var error = texture.CreateFromImages(new Godot.Collections.Array<Image>(made.Imgs));
         made.Dispose();
-        if (error != Error.Ok)
+        if (error != Error.Ok || !OnCard(texture))
         {
-            GD.PrintErr($"[sheet] uploading a {made.Parts.Count}-part map picture: {error}");
-            Target = Math.Max(Level, 0);
+            var lv = Index.Levels[level];
+            GD.PrintErr($"[sheet] the card refused a {made.Parts.Count}-part map picture of {lv.W} × {lv.H} at level {level}: {error}");
+            texture.Dispose();
+            _finest = level + 1;
+            Target = Math.Min(_finest, Coarsest);
+            Refused?.Invoke();
+            Next();
             return;
         }
         ComposeMs += ms;

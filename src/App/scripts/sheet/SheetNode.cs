@@ -41,7 +41,7 @@ public partial class SheetNode : Node3D
         if (_mat != null) _mat.RenderPriority = Math.Min(place, MostStacked - 1) - MostStacked;
     }
     internal SheetPicture? Picture { get; private set; }
-    public event Action? IndexKnown;
+    public event Action? IndexKnown, PictureRefused;
     ShaderMaterial? _mat;
     MeshInstance3D? _outline;
     bool _selected;
@@ -74,6 +74,7 @@ public partial class SheetNode : Node3D
         if (index.Levels.Count == 0) return;
         Picture = new SheetPicture(_assets, Def.Package, tilesRel, index);
         Picture.Changed += ShowPicture;
+        Picture.Refused += () => PictureRefused?.Invoke();
         IndexKnown?.Invoke();
     }
 
