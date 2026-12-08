@@ -24,6 +24,7 @@ public partial class Main
         public string? Held;
         public SaveLock? Lock;
         public string? Noted;
+        public volatile System.Diagnostics.Stopwatch? Scripts;
         public LoadingCard? Card;
         public LoadingCard.Progress Now() => Starting is { } s ? new(Stage, s.Scripts.LoadDone, s.Scripts.LoadTotal) : new(Stage, Done, Total);
     }
@@ -72,8 +73,14 @@ public partial class Main
         if (_openingNow is not { } op) return;
         _openingNow = null;
         op.Cts.Cancel();
+        StoppedByThePerson(op);
         DropCard(op);
         GD.Print($"[open] {op.Title}: cancelled");
+    }
+
+    void StoppedByThePerson(Opening op)
+    {
+        if (op.Noted != null) _net.Openings.Stopped(op.Noted, op.Scripts?.Elapsed.TotalSeconds ?? 0);
     }
 
     void EndOpening(Opening op)
@@ -117,6 +124,7 @@ public partial class Main
 
     async System.Threading.Tasks.Task OpenAndHost(string what, string name, bool resume, string? password, Scenario? read, Opening op)
     {
+        if (AtTable()) return;
         var store = new PackageStore(PackageStore.DefaultRoot);
         var saves = SaveStore.Default;
         NewSession(store.Root);
@@ -145,7 +153,8 @@ public partial class Main
             return;
         }
         var token = op.Token;
-        if (!scriptsOff) _net.Openings.Begin(op.Noted = game);
+        if (scriptsOff) _net.Openings.End(game);
+        else _net.Openings.Begin(op.Noted = game);
 
         var opened = await System.Threading.Tasks.Task.Run(() => Open(store, saves, pieceStore, what, wanted, fromSave, read, scriptsOff, op, token), token);
         if (GivenUp(op)) return;
@@ -217,6 +226,7 @@ public partial class Main
         token.ThrowIfCancellationRequested();
         long openMs = clock.ElapsedMilliseconds;
         op.Stage = "Starting scripts";
+        op.Scripts = System.Diagnostics.Stopwatch.StartNew();
         op.Starting = server;
         server.Scripts.LoadCancel = token;
         server.Scripts.Off = scriptsOff;

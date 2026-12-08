@@ -34,9 +34,10 @@ sealed class ItemMenu
         System.Threading.Tasks.Task.Run(() => ScenarioFolder.Duplicate(folder, typed)).ContinueWith(t => Callable.From(() =>
         {
             if (Assets.Quitting || !GodotObject.IsInstanceValid(_main)) return;
+            if (t.IsCompletedSuccessfully && filedIn.Length > 0) Lib.MoveInto(false, filedIn, shelf.Present(false).Append(t.Result).Distinct().ToList(), new[] { t.Result });
+            if (_t.Root == null) return;
             if (t.IsCompletedSuccessfully)
             {
-                if (filedIn.Length > 0) Lib.MoveInto(false, filedIn, shelf.Present(false).Append(t.Result).Distinct().ToList(), new[] { t.Result });
                 _main.RebuildLobby();
                 _t.Status.Text = $"{name} is duplicated as {typed.Trim()}.";
             }

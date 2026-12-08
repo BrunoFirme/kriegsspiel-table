@@ -693,9 +693,16 @@ sealed partial class SavesWindow : Window
         Ui.Confirm(this, "Load " + name, "Load", () =>
         {
             if (from.TurnIndex == null && _c.N.Server is { Scripts.Off: false } host && _c.N.Openings.LeftOver(e.Path))
-                Callable.From(() => ScriptsOff.Ask(this, off => { host.Scripts.Off = off; Go(); })).CallDeferred();
+                Callable.From(() => ScriptsOff.Ask(this, off => LoadWith(host, e.Path, off, Go))).CallDeferred();
             else Go();
         }, e.Turn != null ? BranchText(_c, name) : LoadText(_c, name), 420);
+    }
+
+    void LoadWith(KTable.Server.GameServer host, string path, bool scriptsOff, System.Action load)
+    {
+        host.Scripts.Off = scriptsOff;
+        if (scriptsOff) _c.N.Openings.End(path);
+        load();
     }
 
     void Look(Entry e)

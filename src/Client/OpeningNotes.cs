@@ -43,4 +43,9 @@ public sealed class OpeningNotes(string dir)
     {
         if (_watched != null) End(_watched);
     }
+
+    public void Stopped(string game, double scriptsStartingForSeconds)
+    {
+        if (scriptsStartingForSeconds < SettledAfterSeconds) End(game);
+    }
 }

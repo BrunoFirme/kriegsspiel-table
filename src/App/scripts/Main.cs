@@ -95,8 +95,8 @@ public partial class Main : Node
         AddChild(_net);
         _agent = new AgentEndpoint(_cfg)
         {
-            TableSession = () => _hud != null && IsInstanceValid(_hud) && _hud.IsInsideTree() ? _session : null,
-            TableHud = () => _hud != null && IsInstanceValid(_hud) && _hud.IsInsideTree() ? _hud : null,
+            TableSession = () => AtTable() ? _session : null,
+            TableHud = () => AtTable() ? _hud : null,
             AtTitle = AgentAtTitle,
             OpenStudio = id =>
             {
@@ -154,9 +154,11 @@ public partial class Main : Node
 
     bool AgentAtTitle() => _title?.Root is { } r && IsInstanceValid(r) && r.IsInsideTree() && _openingNow == null;
 
+    bool AtTable() => _hud != null && IsInstanceValid(_hud) && _hud.IsInsideTree();
+
     string? AgentLeavesGame()
     {
-        if (_hud == null || !IsInstanceValid(_hud) || !_hud.IsInsideTree()) return "No game is open.";
+        if (!AtTable()) return "No game is open.";
         _net.SaveNow(closing: true);
         if (_net.LastSaveProblem is { } problem) return "The game could not be saved, so it was not left: " + problem;
         GetTree().CreateTimer(0.5).Timeout += () =>
@@ -230,6 +232,7 @@ public partial class Main : Node
 
     internal void QuitApp()
     {
+        if (_openingNow is { } op) StoppedByThePerson(op);
         _cfg.Save();
         Assets.Quiesce();
         Diagnostics.Closing();
@@ -333,6 +336,7 @@ public partial class Main : Node
 
     internal void StartJoin(string address, int port, string name, string password, string? packages)
     {
+        if (AtTable()) return;
         var op = BeginOpening($"{address}:{port}");
         op.Stage = "Connecting";
         _door = op;
@@ -728,6 +732,11 @@ public partial class Main : Node
     void Fail(string msg)
     {
         GD.PushError(msg);
+        if (AtTable())
+        {
+            Problems.Tell(msg);
+            return;
+        }
         if (Title.Root == null) BuildLobby();
         Title.Status.Fail(msg);
     }

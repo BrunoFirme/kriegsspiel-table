@@ -74,6 +74,32 @@ public class OpeningNotesTests
     }
 
     [Fact]
+    public void An_opening_the_person_stopped_before_its_scripts_had_long_to_start_leaves_no_note()
+    {
+        var dir = TestFolders.New();
+        var notes = new OpeningNotes(dir);
+        notes.Begin(Game("feud"));
+        notes.Stopped(Game("feud"), 0);
+        Assert.False(new OpeningNotes(dir).LeftOver(Game("feud")));
+
+        notes.Begin(Game("feud"));
+        notes.Stopped(Game("feud"), OpeningNotes.SettledAfterSeconds - 0.5);
+        Assert.False(notes.LeftOver(Game("feud")));
+    }
+
+    [Fact]
+    public void An_opening_stopped_while_its_scripts_had_been_starting_a_while_stays_left_over()
+    {
+        var dir = TestFolders.New();
+        var notes = new OpeningNotes(dir);
+        notes.Begin(Game("feud"));
+
+        notes.Stopped(Game("feud"), OpeningNotes.SettledAfterSeconds);
+
+        Assert.True(new OpeningNotes(dir).LeftOver(Game("feud")));
+    }
+
+    [Fact]
     public void A_missing_folder_is_made_when_an_opening_begins_and_is_no_trouble_before()
     {
         var dir = Path.Combine(TestFolders.New(), "not", "there");

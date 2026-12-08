@@ -36,6 +36,7 @@ static class ImportDoor
 
     static void Landed(Main main, string scenario, string pack)
     {
+        if (main.Title.Root == null) return;
         main.RebuildLobby();
         if (scenario.Length > 0) { main.Title.Status.Text = $"Converted '{scenario}': its pack is under Piece studio."; return; }
         main.Title.ShowPacks();

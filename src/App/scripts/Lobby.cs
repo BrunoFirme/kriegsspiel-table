@@ -31,6 +31,7 @@ public partial class Main
 
     internal void RebuildLobby()
     {
+        if (Title.Root == null) return;
         Title.Close(keepPicture: true);
         BuildLobby();
     }
