@@ -46,13 +46,17 @@ public static class GroundRoute
     {
         var path = new List<(double u, double v)>();
         if (waypoints.Count == 0) return path;
+        static (double u, double v) Drawn((double u, double v) w) => (Math.Clamp(w.u, 0, 1), Math.Clamp(w.v, 0, 1));
         var cells = waypoints.Select(w => Cell(g, w)).ToList();
-        path.Add(Uv(g, cells[0]));
+        path.Add(Drawn(waypoints[0]));
         for (int i = 1; i < cells.Count; i++)
         {
-            var leg = Between(g, heights, heightUnitsPerCell, cells[i - 1], cells[i]);
-            if (leg == null) { path.Add(Uv(g, cells[i])); continue; }
-            foreach (var c in Pulled(g, heights, heightUnitsPerCell, leg).Skip(1)) path.Add(Uv(g, c));
+            if (Between(g, heights, heightUnitsPerCell, cells[i - 1], cells[i]) is { } leg)
+            {
+                var pulled = Pulled(g, heights, heightUnitsPerCell, leg);
+                for (int k = 1; k + 1 < pulled.Count; k++) path.Add(Uv(g, pulled[k]));
+            }
+            path.Add(Drawn(waypoints[i]));
         }
         return path;
     }

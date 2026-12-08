@@ -267,6 +267,31 @@ public class GroundPaintTests
         Assert.Empty(GroundRoute.Road(g, g.H, 0.01, []));
     }
 
+    [Fact]
+    public void A_road_that_finds_its_way_starts_turns_and_ends_at_the_points_it_was_drawn_through_not_at_the_cells_nearest_them()
+    {
+        var g = Grid(9, Grass);
+        (double u, double v)[] drawn = [(0.13, 0.27), (0.5, 0.52), (0.82, 0.61)];
+        var path = GroundRoute.Road(g, g.H, 0.01, drawn);
+        Assert.Equal(drawn[0], path[0]);
+        Assert.Contains(drawn[1], path);
+        Assert.Equal(drawn[^1], path[^1]);
+        Assert.Equal((1.0, 0.0), GroundRoute.Road(g, g.H, 0.01, [(0.4, 0.4), (1.7, -0.3)])[^1]);
+    }
+
+    [Fact]
+    public void A_road_laid_across_a_map_whose_cells_are_a_thousand_kilometres_wide_lies_on_the_line_it_was_drawn_on()
+    {
+        const double Side = 400, MetresToTheUnit = 100_000, Close = 0.01;
+        var site = new BuiltSite { Width = Side, Height = Side, UnitsPerMetre = 1 / MetresToTheUnit, Grid = Grid(33, Grass), HeightUnit = Side };
+        Spot from = new(101.3, 57.9), to = new(313.7, 222.2);
+        var road = BuiltRoads.Lay(site, "s", [from, to], "road", true);
+        var line = BuiltGeometry.Points(road.Parts.First(p => p.Kind == PartKinds.Line && p.Class == "road").At).Select(Spot.Of).ToList();
+        Assert.True((line[0] - from).Length < Close, $"it starts where it was drawn from: {line[0].X}, {line[0].Y}");
+        Assert.True((line[^1] - to).Length < Close, $"it ends where it was drawn to: {line[^1].X}, {line[^1].Y}");
+        Assert.All(line, p => Assert.True(p.FromSegment(from, to) < Close, $"no point of it leaves the drawn line: {p.X}, {p.Y}"));
+    }
+
     static (int x, int y) CellOf(ReliefGrid g, (double u, double v) p) => ((int)Math.Round(p.u * (g.Cols - 1)), (int)Math.Round(p.v * (g.Rows - 1)));
 
     [Fact]
