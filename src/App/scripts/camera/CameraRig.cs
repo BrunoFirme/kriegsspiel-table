@@ -12,7 +12,8 @@ public partial class CameraRig : Node3D
     public Vector3 Target = Vector3.Zero;
     public float Yaw = Mathf.Pi;
     public const float LookingDownRadians = -1.0f;
-    const float SteepestPitchRadians = -1.55f, FlattestPitchRadians = -0.12f;
+    const float StraightDownRadians = -Mathf.Pi / 2 + 0.0001f, UpFromTheTurnBelowRadians = -0.8f;
+    const float SteepestPitchRadians = StraightDownRadians, FlattestPitchRadians = -0.12f;
     public float Pitch = LookingDownRadians;
     public float Distance = 120;
     public bool TopDown { get; private set; }
@@ -439,7 +440,7 @@ public partial class CameraRig : Node3D
             return;
         }
         if (!Walking) Cam.Near = Mathf.Min(TableNear, Distance * NearShare);
-        float pitch = TopDown ? -Mathf.Pi / 2 + 0.0001f : Pitch;
+        float pitch = TopDown ? StraightDownRadians : Pitch;
         var dir = new Vector3(Mathf.Sin(Yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), Mathf.Cos(Yaw) * Mathf.Cos(pitch));
         var pos = Target - dir * Distance;
         Project(TopDown ? Camera3D.ProjectionType.Orthogonal : Camera3D.ProjectionType.Perspective);
@@ -452,7 +453,7 @@ public partial class CameraRig : Node3D
         pos.Y += _lift;
         Rebase();
         Cam.GlobalPosition = WorldShift.ToGlobal(pos);
-        var up = TopDown ? new Vector3(Mathf.Sin(Yaw), 0, Mathf.Cos(Yaw)) : Vector3.Up;
+        var up = pitch < UpFromTheTurnBelowRadians ? new Vector3(Mathf.Sin(Yaw), 0, Mathf.Cos(Yaw)) : Vector3.Up;
         Cam.LookAt(WorldShift.ToGlobal(Target), up);
     }
 
