@@ -773,7 +773,11 @@ public partial class TableToolsTests
     public async Task Lines_zones_light_wind_and_the_map_scale_are_set()
     {
         Assert.False((await Call("draw", new { points = new[] { new[] { 0.0, 0.0 }, new[] { 5.0, 5.0 } }, arrow = true })).IsError);
-        Assert.Equal(2, _s.View.DrawLayer(Layers.Umpire).Count);
+        var drawn = _s.View.DrawLayer(Layers.Umpire);
+        Assert.Equal(2, drawn.Count);
+        var barbs = drawn[1].Points;
+        var between = new Vec2((barbs[0].X + barbs[2].X) / 2, (barbs[0].Z + barbs[2].Z) / 2);
+        Assert.Equal(Polyline.HeadLength(Math.Sqrt(50), drawn[0].Width), (barbs[1] - between).Length, 6);
         Assert.False((await Call("set_zone", new { name = "North", owner = "Ann", polygon = new[] { new[] { 0.0, 0.0 }, new[] { 10.0, 0.0 }, new[] { 10.0, 10.0 } } })).IsError);
         Assert.Equal("North", Assert.Single(_s.View.Zones).Name);
         Assert.False((await Call("set_light", new { sun = 0.2, wind_from = 90.0, wind_strength = 3.0 })).IsError);

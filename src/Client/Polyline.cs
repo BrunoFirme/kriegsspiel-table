@@ -148,7 +148,7 @@ public static class Polyline
         return len;
     }
 
-    public static List<Vec2>? PathHead(List<Vec2> pts)
+    public static List<Vec2>? PathHead(List<Vec2> pts, double width)
     {
         if (pts.Count < 2) return null;
         var end = pts[^1];
@@ -156,7 +156,7 @@ public static class Polyline
         for (int i = pts.Count - 3; i >= 0 && d.Length < 1e-6; i--) d = end - pts[i];
         if (d.Length < 1e-6) return null;
         double len = Length(pts);
-        return ShapeHead("arrow", new Vec2(end.X - d.X / d.Length * len, end.Z - d.Z / d.Length * len), end);
+        return ShapeHead("arrow", new Vec2(end.X - d.X / d.Length * len, end.Z - d.Z / d.Length * len), end, width);
     }
 
     public static bool Inside(List<Vec2> ring, Vec2 p)
@@ -227,7 +227,11 @@ public static class Polyline
         return ring;
     }
 
-    public static List<Vec2>? ShapeHead(string kind, Vec2 a, Vec2 b)
+    public const double HeadPerWidth = 4, LeastHead = 0.6, MostOfArrow = 0.28, HeadSpread = 0.5;
+
+    public static double HeadLength(double arrow, double width) => Math.Min(arrow * MostOfArrow, Math.Max(width * HeadPerWidth, LeastHead));
+
+    public static List<Vec2>? ShapeHead(string kind, Vec2 a, Vec2 b, double width)
     {
         if (kind != "arrow") return null;
         var d = b - a;
@@ -235,13 +239,13 @@ public static class Polyline
         if (len < 1e-6) return null;
         var u = new Vec2(d.X / len, d.Z / len);
         var n = new Vec2(-u.Z, u.X);
-        double head = Math.Min(len * 0.28, Math.Max(len * 0.12, 0.6));
+        double head = HeadLength(len, width);
         var back = new Vec2(b.X - u.X * head, b.Z - u.Z * head);
         return new()
         {
-            new Vec2(back.X + n.X * head * 0.5, back.Z + n.Z * head * 0.5),
+            new Vec2(back.X + n.X * head * HeadSpread, back.Z + n.Z * head * HeadSpread),
             b,
-            new Vec2(back.X - n.X * head * 0.5, back.Z - n.Z * head * 0.5),
+            new Vec2(back.X - n.X * head * HeadSpread, back.Z - n.Z * head * HeadSpread),
         };
     }
 

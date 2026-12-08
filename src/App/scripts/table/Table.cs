@@ -942,7 +942,6 @@ public partial class Table : Node3D
     public float PenOpacity { get => Pen.PenOpacity; set => Pen.PenOpacity = value; }
     public double RubRadius() => Pen.RubRadius();
     public static List<Vec2> ShapePoints(string kind, Vec2 a, Vec2 b) => Polyline.ShapePoints(kind, a, b);
-    public static List<Vec2>? ShapeHead(string kind, Vec2 a, Vec2 b) => Polyline.ShapeHead(kind, a, b);
 
     public static double NiceStep(double span) => RulerTool.NiceStep(span);
     public double RangeMetres { get => Ranges.RangeMetres; set => Ranges.RangeMetres = value; }

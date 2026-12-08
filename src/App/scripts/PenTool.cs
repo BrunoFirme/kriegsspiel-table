@@ -207,7 +207,7 @@ sealed class PenTool
         bool area = _knotsKind == Polyline.Area;
         if (knots.Count < (area ? 3 : 2)) return;
         var body = Polyline.Smooth(knots, area);
-        var head = _knotsKind == Polyline.CurvedArrow && !_drawings.DrawsSight ? Polyline.PathHead(body) : null;
+        var head = _knotsKind == Polyline.CurvedArrow && !_drawings.DrawsSight ? Polyline.PathHead(body, PenWidth()) : null;
         _c.S.Do(head == null ? Laid(body, area) : new Batch { Items = new List<Command> { Laid(body), Laid(head) } });
     }
 
@@ -265,7 +265,7 @@ sealed class PenTool
         else if (_shapeA is { } sa && _shapeB is { } sb && (sb - sa).Length > 0.05)
         {
             var body = Laid(Polyline.ShapePoints(ShapeKind, sa, sb, _across));
-            var head = _drawings.DrawsSight ? null : Polyline.ShapeHead(ShapeKind, sa, sb);
+            var head = _drawings.DrawsSight ? null : Polyline.ShapeHead(ShapeKind, sa, sb, PenWidth());
             _c.S.Do(head == null ? body : new Batch { Items = new List<Command> { body, Laid(head) } });
         }
         _shapeA = _shapeB = null;
@@ -288,7 +288,7 @@ sealed class PenTool
         if (_shapeA is { } pa && _shapeB is { } pb && (pb - pa).Length > 0.01)
         {
             Ribbon.Draw(mesh, PenMaterial(), Polyline.ShapePoints(ShapeKind, pa, pb, _across), PenWidth(), _c.SheetsTop + PreviewLift);
-            if (!_drawings.DrawsSight && Polyline.ShapeHead(ShapeKind, pa, pb) is { } hd) Ribbon.Draw(mesh, PenMaterial(), hd, PenWidth(), _c.SheetsTop + PreviewLift);
+            if (!_drawings.DrawsSight && Polyline.ShapeHead(ShapeKind, pa, pb, PenWidth()) is { } hd) Ribbon.Draw(mesh, PenMaterial(), hd, PenWidth(), _c.SheetsTop + PreviewLift);
         }
         if (PathInHand() is { Count: >= 2 } path)
         {
@@ -301,7 +301,8 @@ sealed class PenTool
                 Ribbon.Fill(mesh, wash, body, _c.SheetsTop + PreviewLift);
             }
             Ribbon.Draw(mesh, PenMaterial(), body, PenWidth(), _c.SheetsTop + PreviewLift);
-            if (_knotsKind == Polyline.CurvedArrow && !_drawings.DrawsSight && Polyline.PathHead(body) is { } ph) Ribbon.Draw(mesh, PenMaterial(), ph, PenWidth(), _c.SheetsTop + PreviewLift);
+            var ph = _knotsKind == Polyline.CurvedArrow && !_drawings.DrawsSight ? Polyline.PathHead(body, PenWidth()) : null;
+            if (ph != null) Ribbon.Draw(mesh, PenMaterial(), ph, PenWidth(), _c.SheetsTop + PreviewLift);
         }
         DrawTip();
     }

@@ -48,11 +48,36 @@ public class PolylineTests
         Assert.Equal(57, ellipse.Count);
         Assert.All(ellipse, p => Assert.Equal(1, Math.Pow((p.X - 2) / 2, 2) + Math.Pow((p.Z - 1) / 1, 2), 6));
         Assert.Equal(new[] { a, b }, Polyline.ShapePoints("arrow", a, b));
-        var head = Polyline.ShapeHead("arrow", a, b)!;
+        var head = Polyline.ShapeHead("arrow", a, b, 0.1)!;
         Assert.Equal(3, head.Count);
         Assert.Equal(b, head[1]);
-        Assert.Null(Polyline.ShapeHead("arrow", a, a));
-        Assert.Null(Polyline.ShapeHead("rect", a, b));
+        Assert.Null(Polyline.ShapeHead("arrow", a, a, 0.1));
+        Assert.Null(Polyline.ShapeHead("rect", a, b, 0.1));
+    }
+
+    static double Reach(List<Vec2> head) => (head[1] - new Vec2((head[0].X + head[2].X) / 2, (head[0].Z + head[2].Z) / 2)).Length;
+
+    [Fact]
+    public void An_arrowhead_is_sized_by_the_pen_and_not_by_how_far_the_arrow_runs()
+    {
+        var from = new Vec2(0, 0);
+        double thin = Reach(Polyline.ShapeHead("arrow", from, new Vec2(10, 0), 0.1)!);
+        Assert.Equal(Polyline.LeastHead, thin, 9);
+        Assert.Equal(thin, Reach(Polyline.ShapeHead("arrow", from, new Vec2(400, 0), 0.1)!), 9);
+        Assert.Equal(0.5 * Polyline.HeadPerWidth, Reach(Polyline.ShapeHead("arrow", from, new Vec2(400, 0), 0.5)!), 9);
+        Assert.Equal(Polyline.MostOfArrow, Reach(Polyline.ShapeHead("arrow", from, new Vec2(1, 0), 0.5)!), 9);
+    }
+
+    [Fact]
+    public void A_long_winding_course_ends_in_the_head_a_short_one_gets()
+    {
+        var bends = new List<Vec2>();
+        for (int i = 0; i <= 40; i++) bends.Add(new Vec2(i * 10, i % 2 == 0 ? 0 : 8));
+        var winding = Polyline.Smooth(bends, closed: false);
+        var brief = Polyline.Smooth(new() { new(0, 0), new(5, 5), new(10, 0) }, closed: false);
+        Assert.True(Polyline.Length(winding) > 30 * Polyline.Length(brief));
+        Assert.Equal(Reach(Polyline.PathHead(brief, 0.1)!), Reach(Polyline.PathHead(winding, 0.1)!), 9);
+        Assert.Equal(Polyline.LeastHead, Reach(Polyline.PathHead(winding, 0.1)!), 9);
     }
 
     [Fact]
@@ -133,7 +158,7 @@ public class PolylineTests
     public void A_curved_arrow_s_head_points_along_the_last_bend()
     {
         var curve = Polyline.Smooth(new() { new(0, 0), new(5, 5), new(10, 0) }, closed: false);
-        var head = Polyline.PathHead(curve)!;
+        var head = Polyline.PathHead(curve, 0.1)!;
         Assert.Equal(3, head.Count);
         Assert.Equal(curve[^1], head[1]);
         Assert.True(head[0].X < 10 && head[2].X < 10);

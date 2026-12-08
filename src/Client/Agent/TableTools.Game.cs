@@ -418,7 +418,7 @@ public sealed partial class TableTools
 
     static readonly string[] DrawShapes = { "line", "rectangle", "ellipse", "curve", "curved_arrow", "area" };
     const double UsualLine = 0.3, ThinnestLine = 0.0001, ThickestLine = 100_000;
-    const double LeastInk = 0.05, ArrowWing = 0.6, ArrowLength = 4, LeastArrow = 0.6;
+    const double LeastInk = 0.05;
     const string HexColour = "#rrggbb";
 
     static ToolResult? Shaped(string shape, List<Vec2> pts) => shape switch
@@ -442,18 +442,10 @@ public sealed partial class TableTools
                 return new() { Line(Polyline.Smooth(pts, true), fill: true) };
             case "curve" or "curved_arrow":
                 var body = Polyline.Smooth(pts, false);
-                return shape == "curved_arrow" && Polyline.PathHead(body) is { } head ? new() { Line(body), Line(head) } : new() { Line(body) };
+                return shape == "curved_arrow" && Polyline.PathHead(body, ink.Width) is { } head ? new() { Line(body), Line(head) } : new() { Line(body) };
         }
         var lines = new List<Stroke> { Line(pts) };
-        var tip = pts[^1];
-        var from = pts[^2];
-        double dx = tip.X - from.X, dz = tip.Z - from.Z, len = Math.Sqrt(dx * dx + dz * dz);
-        if (!arrow || len <= 1e-6) return lines;
-        dx /= len;
-        dz /= len;
-        double size = Math.Max(ink.Width * ArrowLength, LeastArrow);
-        Vec2 Wing(double side) => new(tip.X - dx * size + -dz * size * ArrowWing * side, tip.Z - dz * size + dx * size * ArrowWing * side);
-        lines.Add(Line(new List<Vec2> { Wing(1), tip, Wing(-1) }));
+        if (arrow && Polyline.PathHead(pts, ink.Width) is { } tip) lines.Add(Line(tip));
         return lines;
     }
 

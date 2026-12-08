@@ -290,6 +290,8 @@ static class ToolTests
         Check.Equal(2, lines.Count, "the curve and its head");
         Check.That(lines[0].Points.Count > 6, "the curve is smooth, not three straight runs");
         Check.That(lines[0].Points.Any(p => (p - new Vec2(40, 30)).Length < 1e-9), "it passes through the middle click");
+        double barbs = 2 * System.Math.Sqrt(1 + Polyline.HeadSpread * Polyline.HeadSpread) * Polyline.HeadLength(Polyline.Length(lines[0].Points), lines[1].Width);
+        Check.That(System.Math.Abs(Polyline.Length(lines[1].Points) - barbs) < 1e-6, "its head is sized by the pen, however long the course");
         Check.That(!t.Table.Pen.Shaping, "laid, nothing left in hand");
         t.S.UndoLast();
         await r.Frame();
