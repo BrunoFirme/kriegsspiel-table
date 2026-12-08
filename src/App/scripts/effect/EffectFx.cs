@@ -201,7 +201,9 @@ public static class EffectFx
             ProcessMaterial = pm, MaterialOverride = mat,
             DrawPass1 = l.Cross != System.Numerics.Vector2.Zero ? CrossMesh(new Vector2(l.Cross.X, l.Cross.Y))
                 : fromAbove ? new QuadMesh { Size = new Vector2(l.Dash.X, l.Dash.Y), Orientation = PlaneMesh.OrientationEnum.Y }
-                : new QuadMesh { Size = Vector2.One, Orientation = l.Lying ? PlaneMesh.OrientationEnum.Y : PlaneMesh.OrientationEnum.Z },
+                : l.Lying ? new QuadMesh { Size = Vector2.One, Orientation = PlaneMesh.OrientationEnum.Y }
+                : l.Picture && own != null ? new QuadMesh { Size = Vector2.One }
+                : SpriteMesh(l.Sprite),
             Amount = l.Amount, Lifetime = l.Life, Explosiveness = l.Explosive, Randomness = l.Explosive > 0 ? 0 : 0.4f,
             Preprocess = preprocess >= 0 ? preprocess : l.Life, Position = G(l.At), LocalCoords = false, FixedFps = 30, Interpolate = true,
             VisibilityAabb = new Aabb(new Vector3(-reachX, -1, -reachX), new Vector3(reachX * 2, reachY + 1, reachX * 2)),
@@ -336,6 +338,25 @@ public static class EffectFx
     }
 
     static readonly Dictionary<string, ImageTexture> Sprites = new();
+    static readonly Dictionary<string, ArrayMesh> SpriteMeshes = new();
+    const float SpriteEdgeTexels = 3;
+
+    public static ArrayMesh SpriteMesh(string name)
+    {
+        if (SpriteMeshes.TryGetValue(name, out var have)) return have;
+        var img = SpriteImage(name);
+        var shown = SpriteHull.Of((x, y) => img.GetPixel(x, y).A8 > 0, img.GetWidth(), SpriteEdgeTexels);
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        for (int i = 1; i + 1 < shown.Count; i++)
+            foreach (var p in new[] { shown[0], shown[i + 1], shown[i] })
+            {
+                st.SetNormal(Vector3.Back);
+                st.SetUV(new Vector2(p.X + 0.5f, 0.5f - p.Y));
+                st.AddVertex(new Vector3(p.X, p.Y, 0));
+            }
+        return SpriteMeshes[name] = st.Commit();
+    }
     static readonly Dictionary<string, Image> SpriteImages = new();
 
     public static Texture2D Sprite(string name)
