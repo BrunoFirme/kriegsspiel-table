@@ -1067,15 +1067,17 @@ public partial class StudioCanvas : Control
         return _flat;
     }
 
-    async Task Pick(Vector2 d, bool second)
+    internal bool Flattened => _flat != null;
+
+    internal async Task Pick(Vector2 d, bool second)
     {
-        var img = await Flat();
         int x = (int)d.X, y = (int)d.Y;
-        if (x < 0 || y < 0 || x >= img.GetWidth() || y >= img.GetHeight()) return;
-        var c = img.GetPixel(x, y);
-        if (c.A < 0.02f) return;
+        var seen = _flat is { } whole ? Within(whole, x, y) : await R.ColourAt(x, y);
+        if (seen is not { A: >= 0.02f } c) return;
         InkPicked?.Invoke(c with { A = 1 }, second);
     }
+
+    static Color? Within(Image img, int x, int y) => x < 0 || y < 0 || x >= img.GetWidth() || y >= img.GetHeight() ? null : img.GetPixel(x, y);
 
     async Task Fill(Vector2 d)
     {

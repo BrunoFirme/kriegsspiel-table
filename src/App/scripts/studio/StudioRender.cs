@@ -530,17 +530,40 @@ public partial class ArtRenderer : Node
         foreach (var l in Doc.Layers) Rebuild(l);
     }
 
+    public async Task<Color?> ColourAt(int x, int y)
+    {
+        if (x < 0 || y < 0 || x >= Doc.W || y >= Doc.H) return null;
+        return (await Drawn(new Vector2I(x, y), Vector2I.One, null)).GetPixel(0, 0);
+    }
+
     public async Task<Image> Flatten(bool cut = true, string? only = null)
     {
         var doc = Doc;
         int w = doc.W, h = doc.H;
         var outline = doc.Outline?.ToList();
+        var img = await Drawn(Vector2I.Zero, new Vector2I(w, h), only);
+        if (cut && only == null && outline is { Count: >= 6 } ol && img.GetWidth() == w && img.GetHeight() == h)
+        {
+            var pts = new List<Vector2>();
+            for (int i = 0; i + 1 < ol.Count; i += 2) pts.Add(new Vector2(ol[i], ol[i + 1]));
+            var cov = ArtGeom.PolyCoverage(w, h, pts);
+            var d = img.GetData();
+            for (int i = 0; i < cov.Length; i++) d[i * 4 + 3] = (byte)(d[i * 4 + 3] * Math.Clamp(cov[i], 0, 1));
+            img.SetData(w, h, false, Image.Format.Rgba8, d);
+        }
+        return img;
+    }
+
+    async Task<Image> Drawn(Vector2I from, Vector2I size, string? only)
+    {
+        var doc = Doc;
+        int w = doc.W, h = doc.H;
         var vp = new SubViewport
         {
-            Size = new Vector2I(w, h), TransparentBg = true, Disable3D = true,
+            Size = size, TransparentBg = true, Disable3D = true,
             RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
         };
-        var root = new ArtItem { Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.PremultAlpha } };
+        var root = new ArtItem { Position = -from, Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.PremultAlpha } };
         var layers = doc.Layers.Where(l => only != null ? l.Id == only : l.Visible).ToList();
         string? bg = only == null ? doc.Bg : null;
         root.Paint = ci =>
@@ -563,15 +586,6 @@ public partial class ArtRenderer : Node
         if (img.IsCompressed()) img.Decompress();
         img.Convert(Image.Format.Rgba8);
         ImageFiles.Unpremultiply(img);
-        if (cut && only == null && outline is { Count: >= 6 } ol && img.GetWidth() == w && img.GetHeight() == h)
-        {
-            var pts = new List<Vector2>();
-            for (int i = 0; i + 1 < ol.Count; i += 2) pts.Add(new Vector2(ol[i], ol[i + 1]));
-            var cov = ArtGeom.PolyCoverage(w, h, pts);
-            var d = img.GetData();
-            for (int i = 0; i < cov.Length; i++) d[i * 4 + 3] = (byte)(d[i * 4 + 3] * Math.Clamp(cov[i], 0, 1));
-            img.SetData(w, h, false, Image.Format.Rgba8, d);
-        }
         return img;
     }
 }
