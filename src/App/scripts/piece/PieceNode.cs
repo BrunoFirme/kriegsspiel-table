@@ -529,7 +529,7 @@ public partial class PieceNode : Node3D
                 _modelRestPos = model.Position;
                 var (mx, mz) = _s.Store.MeshMiddle(_s.Assets.Abs(meshPack, meshFile));
                 CentreOn(new Vector2((float)mx * w, (float)mz * h));
-                if (FollowsGround && IsInsideTree()) Resettle();
+                if ((FollowsGround || Piece.FaceDown) && IsInsideTree()) Resettle();
             }
         });
     }

@@ -27,7 +27,7 @@ sealed class PieceActions
     public void Flip(IEnumerable<PieceNode> nodes)
     {
         _poses.Flush();
-        var cmds = nodes.Where(n => !n.IsDie && !n.IsEffect && n.Def?.Kind != "model" && _c.LayerInteractive(n.Layer))
+        var cmds = nodes.Where(n => !n.IsDie && !n.IsEffect && _c.LayerInteractive(n.Layer))
             .Select(n => (Command)new FlipPiece { Layer = n.Layer, Id = n.Piece.Id, FaceDown = !n.Piece.FaceDown }).ToList();
         _c.DoAll(cmds);
     }
