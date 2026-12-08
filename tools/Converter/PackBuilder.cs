@@ -126,7 +126,7 @@ public sealed class PackBuilder
         if (o.Description.StartsWith(KtMarker.Pack)) return;
         if (o.Name == "Custom_Assetbundle")
         {
-            if (pack.M.Id.Contains("effects")) { EffectDef(o, pack); effects++; }
+            if (pack.M.Id.Contains("effects") && Effects.For(o) != null) { EffectDef(o, pack); effects++; }
             else if (_defs.TerrainOfBundle(o) != null) _rep.Skipped("3D terrain (laid as a map sheet of the scenario)", where);
             else if (_defs.ModelOfBundle(o) is { } figure)
             {
@@ -152,6 +152,8 @@ public sealed class PackBuilder
         if (Math.Max(r.Def.Size.W, r.Def.Size.H) >= 40 && !r.Def.Tags.Contains("map")) r.Def.Tags.Add("map");
     }
 
+    BundleEffects Effects => _effects ??= BundleEffects.Load(_cfg.Output);
+
     void EffectDef(ModuleObj o, PackOut pack)
     {
         if (_cfg.IsTableWall(o.BundleUrl)) { _rep.Skipped("Custom_Assetbundle table walls", $"{pack.M.Id} {o.Guid}"); return; }
@@ -167,8 +169,7 @@ public sealed class PackBuilder
             Name = name, Image = img, Size = new Size2(2 * Math.Abs(o.ScaleX), 2 * Math.Abs(o.ScaleZ)), Thickness = 0.02,
             Tags = new() { "effect", "bundle:" + (e?.Sha ?? "missing") },
         };
-        _effects ??= BundleEffects.Load(_cfg.Output);
-        if (_effects.For(o) is { } fx)
+        if (Effects.For(o) is { } fx)
         {
             d.Effect = Json.Deserialize<EffectDef>(Json.Serialize(fx.Def.Effect!));
             d.Size = new Size2(Math.Round(fx.Def.Size.W * fx.Scale, 4), Math.Round(fx.Def.Size.H * fx.Scale, 4));
