@@ -455,8 +455,8 @@ internal sealed partial class ModelPanels
         row.AddChild(tint);
         var clear = Ui.Btn("Clear its paint", () =>
         {
-            _m.BeginStroke();
             var v = _m.Views[s.Id];
+            _m.BeginStroke(v);
             Array.Clear(v.Paint);
             Array.Clear(v.Finish);
             v.Repaint();

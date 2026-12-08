@@ -180,7 +180,7 @@ internal sealed class ModelTools
             case "paint":
             case "erase":
                 if (mb.AltPressed && hit != null) { PickAt(hit.Value); return; }
-                _m.BeginStroke();
+                _m.BeginBrush();
                 _sight = null;
                 _painting = true;
                 _strokeLeft = 0;
@@ -188,7 +188,7 @@ internal sealed class ModelTools
                 break;
             case "fill":
                 if (hit == null || _m.Views[hit.Value.part].Fixed) return;
-                _m.BeginStroke();
+                _m.BeginStroke(_m.Views[hit.Value.part]);
                 if (mb.ShiftPressed) FillPart(_m.Views[hit.Value.part]);
                 else FillRegion(_m.Views[hit.Value.part], hit.Value.tri, hit.Value.u, hit.Value.v);
                 _m.EndStroke();
@@ -430,11 +430,12 @@ internal sealed class ModelTools
             {
                 int slot = sight.Slot(v, pi);
                 if (slot < 0) continue;
-                any |= Dab(v, _m.Stand.Transform * places[pi], hit.world, R, (t, p) => Paints(slot, t, p, aimed), erase, ink, laying, _m.P.ModelSoft);
+                any |= Dab(v, _m.Stand.Transform * places[pi], hit.world, R, (t, p) => Paints(slot, t, p, aimed), () => _m.Painting(v), erase, ink, laying, _m.P.ModelSoft);
             }
             if (any) v.Repaint();
         }
         if (at0 < 0 || BitConverter.ToUInt32(under!.Paint, at0) != was) return;
+        _m.Painting(under);
         Touch(under, at0, 1, erase, ink, laying);
         under.Repaint();
     }
@@ -475,7 +476,7 @@ internal sealed class ModelTools
         v.Paint[o + 3] = (byte)Math.Min(255, 255 * alpha + v.Paint[o + 3] * keep);
     }
 
-    static bool Dab(ModelPartView v, Transform3D xf, Vector3 centre, float r, Func<int, Vector3, bool> seen, bool erase, Color ink, byte laying, float soft)
+    static bool Dab(ModelPartView v, Transform3D xf, Vector3 centre, float r, Func<int, Vector3, bool> seen, Action painting, bool erase, Color ink, byte laying, float soft)
     {
         var V = v.Data.V;
         var UV = v.Data.UV;
@@ -500,6 +501,7 @@ internal sealed class ModelTools
                 if (d >= 1 || !seen(tri, p)) return;
                 float edge = Mathf.Clamp(soft, 0, 1);
                 float f = d <= 1 - edge ? 1 : (1 - d) / edge;
+                if (!any) painting();
                 Touch(v, (y * v.W + x) * 4, f, erase, ink, laying);
                 any = true;
             });

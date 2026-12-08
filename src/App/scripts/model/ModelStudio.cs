@@ -682,9 +682,9 @@ public partial class ModelStudio : Control
         foreach (var v in _views.Values)
             if (v.PaintDirty && v.Node.HasMeta("upload"))
             {
-                v.PaintImg.SetData(v.W, v.H, false, Image.Format.Rgba8, v.Shown());
+                v.PaintImg.SetData(v.W, v.H, false, Image.Format.Rgba8, v.PaintToSend());
                 v.PaintTex.Update(v.PaintImg);
-                v.FinishImg.SetData(v.W, v.H, false, Image.Format.R8, v.ShownFinish());
+                v.FinishImg.SetData(v.W, v.H, false, Image.Format.R8, v.FinishToSend());
                 v.FinishTex.Update(v.FinishImg);
                 if (v.HasGlass != v.Glassy)
                 {
@@ -913,6 +913,15 @@ public partial class ModelStudio : Control
     }
 
     internal void BeginStroke() => _history.BeginStroke(Drawn.Where(v => !IsGhost(v)));
+
+    internal void BeginStroke(ModelPartView painted) => _history.BeginStroke(new[] { painted }.Where(v => !IsGhost(v)));
+
+    internal void BeginBrush() => _history.BeginStroke(Array.Empty<ModelPartView>());
+
+    internal void Painting(ModelPartView v)
+    {
+        if (!IsGhost(v)) _history.Keep(v);
+    }
 
     internal void EndStroke()
     {

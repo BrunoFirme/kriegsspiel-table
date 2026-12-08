@@ -149,6 +149,7 @@ internal sealed class DecalTool
                 if (alpha <= 0.004f) return;
                 int o = (ty * v.W + tx) * 4;
                 float k = 1 - alpha;
+                if (!any) _m.Painting(v);
                 v.Paint[o] = (byte)Math.Min(255, col.R * 255 * alpha + v.Paint[o] * k);
                 v.Paint[o + 1] = (byte)Math.Min(255, col.G * 255 * alpha + v.Paint[o + 1] * k);
                 v.Paint[o + 2] = (byte)Math.Min(255, col.B * 255 * alpha + v.Paint[o + 2] * k);
@@ -180,7 +181,7 @@ internal sealed class DecalTool
     public void Press(Vector2 at)
     {
         if (_decal == null) { _m.Studio.Say("Choose a picture for the decal first (the tool panel)."); return; }
-        _m.BeginStroke();
+        _m.BeginBrush();
         int n = Project(at);
         _m.EndStroke();
         _m.Studio.Say(n > 0 ? $"Decal pressed on ({n:#,0} texels). Ctrl+Z takes it back off." : "Nothing of the model under the decal.");

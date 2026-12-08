@@ -77,6 +77,12 @@ internal sealed class ModelPartView
     public bool Glassy;
 
     public byte[] ShownFinish() => Part.Kind == "block" ? Finish : ModelBake.WithMargins(Finish, Margins(), 1);
+
+    byte[]? _sentPaint, _sentFinish;
+
+    public byte[] PaintToSend() => Part.Kind == "block" ? Paint : ModelBake.WithMargins(Paint, Margins(), 4, _sentPaint ??= new byte[Paint.Length]);
+
+    public byte[] FinishToSend() => Part.Kind == "block" ? Finish : ModelBake.WithMargins(Finish, Margins(), 1, _sentFinish ??= new byte[Finish.Length]);
     public bool Finished => Finish.AsSpan().ContainsAnyExcept((byte)0);
     public bool HasGlass => Finish.AsSpan().Contains(GlassCode);
     public bool Slotted => HasGlass || Finish.AsSpan().IndexOfAny(GrainCodes) >= 0;
@@ -126,7 +132,19 @@ internal sealed class ModelHistory
     public long UndoStamp => _undoAt.Count > 0 ? _undoAt[^1] : 0;
     public long RedoStamp => _redoAt.Count > 0 ? _redoAt[^1] : 0;
 
-    public void BeginStroke(IEnumerable<ModelPartView> views) { _stroke.Clear(); foreach (var v in views) _stroke.Add((v.StrokeKey, v.Layers(), null)); }
+    readonly HashSet<string> _kept = new();
+
+    public void BeginStroke(IEnumerable<ModelPartView> painted)
+    {
+        _stroke.Clear();
+        _kept.Clear();
+        foreach (var v in painted) Keep(v);
+    }
+
+    public void Keep(ModelPartView v)
+    {
+        if (_kept.Add(v.StrokeKey)) _stroke.Add((v.StrokeKey, v.Layers(), null));
+    }
 
     public bool EndStroke(IEnumerable<ModelPartView> all)
     {
@@ -135,6 +153,7 @@ internal sealed class ModelHistory
             .Where(s => s.after != null && s.after.Length == s.before.Length && !s.before.AsSpan().SequenceEqual(s.after))
             .Select(s => (s.part, s.before, (byte[]?)s.after)).ToList();
         _stroke.Clear();
+        _kept.Clear();
         if (changed.Count == 0) return false;
         Add(changed);
         return true;

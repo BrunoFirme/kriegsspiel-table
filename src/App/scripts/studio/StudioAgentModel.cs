@@ -362,7 +362,7 @@ sealed partial class StudioTools
             if (Nearest(data, tris, region, from) is not { } found) return ToolResult.Fail($"{p.Name} has no surface to fill there.");
             seedTri = found;
         }
-        m.BeginStroke();
+        m.BeginStroke(v);
         int n = ModelAgentParts.Lay(v, uv, tris.ToList(), weight, c, laying, seedTri, (float)(a.Num("tolerance") ?? 0.25), (float)(a.Num("bend") ?? 180));
         v.Repaint();
         m.EndStroke();
@@ -425,7 +425,7 @@ sealed partial class StudioTools
         m.Decal.Opacity = Mathf.Clamp((float)(a.Num("opacity") ?? 1), 0.05f, 1f);
         m.Decal.Mirror = a.Flag("mirror") ?? false;
         var at = new Vector2(Mathf.Clamp((float)(a.Num("x") ?? 0.5), 0, 1) * vp.X, Mathf.Clamp((float)(a.Num("y") ?? 0.5), 0, 1) * vp.Y);
-        m.BeginStroke();
+        m.BeginBrush();
         int n = m.Decal.Project(at, high);
         if (n == 0)
         {

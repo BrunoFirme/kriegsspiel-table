@@ -211,9 +211,11 @@ internal sealed class ModelBake
         return map;
     }
 
-    internal static byte[] WithMargins(byte[] paint, int[] map, int stride = 4)
+    internal static byte[] WithMargins(byte[] paint, int[] map, int stride = 4) => WithMargins(paint, map, stride, new byte[paint.Length]);
+
+    internal static byte[] WithMargins(byte[] paint, int[] map, int stride, byte[] px)
     {
-        var px = (byte[])paint.Clone();
+        Buffer.BlockCopy(paint, 0, px, 0, paint.Length);
         for (int i = 0; i < map.Length; i++)
         {
             int from = map[i];
