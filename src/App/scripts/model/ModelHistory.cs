@@ -78,6 +78,29 @@ internal sealed class ModelPartView
 
     public byte[] ShownFinish() => Part.Kind == "block" ? Finish : ModelBake.WithMargins(Finish, Margins(), 1);
 
+    Image? _look, _sheen;
+    (int Gen, string? Tint, object? Uv, int W, int H) _lookOf, _sheenOf;
+
+    public Image Look(int w, int h)
+    {
+        var now = (Gen, Part.Tint, (object?)Data.UV, w, h);
+        if (_look != null && _lookOf == now) return _look;
+        var look = ModelBake.Composite(this);
+        if (w != W || h != H) look.Resize(w, h, Image.Interpolation.Lanczos);
+        _lookOf = now;
+        return _look = look;
+    }
+
+    public Image Sheen(int w, int h)
+    {
+        var now = (Gen, (string?)null, (object?)Data.UV, w, h);
+        if (_sheen != null && _sheenOf == now) return _sheen;
+        var sheen = ModelBake.FinishLook(this);
+        if (w != W || h != H) sheen.Resize(w, h, Image.Interpolation.Nearest);
+        _sheenOf = now;
+        return _sheen = sheen;
+    }
+
     byte[]? _sentPaint, _sentFinish;
 
     public byte[] PaintToSend() => Part.Kind == "block" ? Paint : ModelBake.WithMargins(Paint, Margins(), 4, _sentPaint ??= new byte[Paint.Length]);

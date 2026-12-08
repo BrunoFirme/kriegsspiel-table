@@ -57,16 +57,9 @@ internal sealed class ModelBake
         {
             var v = items[i];
             int rw = Math.Max(1, (int)(v.W * k)), rh = Math.Max(1, (int)(v.H * k));
-            var look = Composite(v);
-            if (rw != v.W || rh != v.H) look.Resize(rw, rh, Image.Interpolation.Lanczos);
             var pos = new Vector2I((int)at[i].X, (int)at[i].Y);
-            atlas.BlitRect(look, new Rect2I(0, 0, rw, rh), pos);
-            if (finishes != null)
-            {
-                var sheen = FinishLook(v);
-                if (rw != v.W || rh != v.H) sheen.Resize(rw, rh, Image.Interpolation.Nearest);
-                finishes.BlitRect(sheen, new Rect2I(0, 0, rw, rh), pos);
-            }
+            atlas.BlitRect(v.Look(rw, rh), new Rect2I(0, 0, rw, rh), pos);
+            if (finishes != null) finishes.BlitRect(v.Sheen(rw, rh), new Rect2I(0, 0, rw, rh), pos);
             v.Part.Region = new[] { pos.X, pos.Y, rw, rh };
             var mats = SlotsOf(v);
             foreach (var xf in v.Places)
@@ -105,7 +98,7 @@ internal sealed class ModelBake
         return mats.ToList();
     }
 
-    static Image FinishLook(ModelPartView v)
+    internal static Image FinishLook(ModelPartView v)
     {
         var codes = v.ShownFinish();
         var px = new byte[codes.Length * 4];
@@ -123,7 +116,7 @@ internal sealed class ModelBake
     public void KeepPaint(IEnumerable<ModelPartView> views)
     {
         foreach (var v in views)
-            if (v.PaintDirty || (v.Part.Paint == null && v.Paint.Any(x => x != 0)) || (v.Part.FinishPaint == null && v.Finished))
+            if (v.PaintDirty || (v.Part.Paint == null && v.Paint.AsSpan().ContainsAnyExcept((byte)0)) || (v.Part.FinishPaint == null && v.Finished))
             {
                 v.Part.Paint = SavePaint(v);
                 v.Part.FinishPaint = SaveFinish(_store, _pack.Id, v);
