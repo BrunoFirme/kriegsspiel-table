@@ -42,6 +42,7 @@ public sealed class EffectLayer
     public bool Lying;
     public Vector2 Dash;
     public float Slide;
+    public float Hangs;
 
     public EffectLayer Copy() => (EffectLayer)MemberwiseClone();
 }
@@ -440,7 +441,7 @@ public static class EffectRecipe
         {
             layers.Add(new EffectLayer
             {
-                Sprite = "mist", Amount = N(22), Life = 11, Box = new Vector3(ex.X * 0.85f, 0.03f * s * H, ex.Z * 0.85f), At = new Vector3(0, 0.08f * s * H, 0),
+                Sprite = "mist", Amount = N(22), Life = 11, Box = new Vector3(ex.X * 0.85f, 0.03f * s * H, ex.Z * 0.85f), At = new Vector3(0, 0.08f * s * H, 0), Hangs = 0.08f * s * H,
                 Dir = Axis.Right, Spread = 180, Flat = true, VMin = 0.02f * s, VMax = 0.06f * s, Drift = 0.12f * D,
                 SMin = 0.45f * s * P, SMax = 0.75f * s * P, Spin = 6, Curve = new[] { (0f, 0.75f), (1f, 1.25f) },
                 Ramp = new[] { (0f, Fade(c, 0)), (0.3f, Fade(c, 0.3f)), (0.7f, Fade(c, 0.3f)), (1f, Fade(c, 0)) },

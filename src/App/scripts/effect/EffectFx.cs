@@ -164,7 +164,7 @@ public static class EffectFx
             TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
             BlendMode = l.Add ? BaseMaterial3D.BlendModeEnum.Add : BaseMaterial3D.BlendModeEnum.Mix,
             AlbedoTexture = l.Picture && own != null ? own : Sprite(l.Sprite),
-            ProximityFadeEnabled = l.Soft, ProximityFadeDistance = Mathf.Clamp(l.SMax * 0.3f, 0.05f, 3f),
+            ProximityFadeEnabled = l.Soft, ProximityFadeDistance = Mathf.Clamp(l.Hangs > 0 ? Mathf.Min(l.Hangs, l.SMax * 0.3f) : l.SMax * 0.3f, 0.05f, 3f),
         };
         float reachY = l.At.Y + rise * 9 + l.SMax * 3 + 1, reachX = span + l.SMax * 3 + rise * 4 + 2;
         if (l.Points is { Length: > 0 } pts)

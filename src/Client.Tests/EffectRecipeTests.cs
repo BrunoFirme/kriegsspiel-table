@@ -482,4 +482,15 @@ public class EffectRecipeTests
         Assert.True(dashes.Slide > 0 && dashes.VMax == 0 && dashes.Drift == 0);
         Assert.DoesNotContain(Plan(new EffectDef { Kind = "snow" }, 12, 12).Layers, l => l.Dash != Vector2.Zero);
     }
+
+    [Fact]
+    public void Mist_is_laid_with_the_height_it_hangs_at_so_it_can_blend_into_the_ground_no_deeper_than_that()
+    {
+        foreach (var e in new[] { new EffectDef { Kind = "fog" }, new EffectDef { Kind = "fog", Height = 2, Puff = 0.4 } })
+        {
+            var mist = Assert.Single(Plan(e, 10, 6).Layers);
+            Assert.True(mist.Hangs > 0);
+            Assert.Equal(mist.At.Y, mist.Hangs);
+        }
+    }
 }
