@@ -51,7 +51,7 @@ static class MapView
         var cam = new Camera3D
         {
             Projection = Camera3D.ProjectionType.Orthogonal, Size = (float)deep, Near = 1, Far = CameraHeight * 2,
-            KeepAspect = Camera3D.KeepAspectEnum.Height, CullMask = Table.CaptureLayers,
+            KeepAspect = Camera3D.KeepAspectEnum.Height, CullMask = Table.Seen(Table.CaptureLayers, true),
         };
         if (table is Table t && t.Stage.Unshaded() is { } seen) cam.Environment = seen;
         vp.AddChild(cam);

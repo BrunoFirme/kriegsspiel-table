@@ -67,7 +67,12 @@ public partial class Table : Node3D
     public const uint PictureOnlyLayer = 1u << 3;
     public const uint OutOfPictureLayer = 1u << 4;
     public const uint TextLayer = 1u << 7;
+    public const uint FromAboveLayer = 1u << 8;
     public const uint CaptureLayers = WorldLayer | TextLayer | OutOfPictureLayer;
+
+    public static uint Seen(uint layers, bool fromAbove) => fromAbove ? layers | FromAboveLayer : layers & ~FromAboveLayer;
+
+    public static uint CapturedLike(Camera3D main) => Seen(CaptureLayers, main.Projection == Camera3D.ProjectionType.Orthogonal);
 
     public const float ToolPx = 3f;
 

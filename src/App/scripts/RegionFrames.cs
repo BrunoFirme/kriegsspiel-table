@@ -61,6 +61,7 @@ sealed class RegionFrames : IGifFrames
         var shift = (_cut.GetCenter() - window / 2) * perUnit;
         _cam.Near = main.Near;
         _cam.Far = main.Far;
+        _cam.CullMask = Table.CapturedLike(main);
         _cam.Size = _cut.Size.Y * perUnit;
         if (flat)
         {

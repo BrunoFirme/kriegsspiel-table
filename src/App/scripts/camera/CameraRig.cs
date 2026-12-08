@@ -33,7 +33,7 @@ public partial class CameraRig : Node3D
 
     public override void _Ready()
     {
-        Cam = new Camera3D { Near = 0.05f, Far = 10000, Fov = TableFov, CullMask = 0xFFFFF & ~Table.PictureOnlyLayer };
+        Cam = new Camera3D { Near = 0.05f, Far = 10000, Fov = TableFov, CullMask = Table.Seen(0xFFFFF & ~Table.PictureOnlyLayer, false) };
         AddChild(Cam);
         Apply();
     }
@@ -48,6 +48,7 @@ public partial class CameraRig : Node3D
         Cam.Projection = kind;
         bool flat = kind == Camera3D.ProjectionType.Orthogonal;
         if (flat == Flat) return;
+        Cam.CullMask = Table.Seen(Cam.CullMask, flat);
         Flat = flat;
         FlatChanged?.Invoke();
     }

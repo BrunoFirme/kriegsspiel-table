@@ -40,6 +40,8 @@ public sealed class EffectLayer
     public SmokeHeat Heat;
     public float Rise;
     public bool Lying;
+    public Vector2 Dash;
+    public float Slide;
 
     public EffectLayer Copy() => (EffectLayer)MemberwiseClone();
 }
@@ -473,6 +475,8 @@ public static class EffectRecipe
             });
         }
 
+        const float DashRuns = 2.5f;
+
         void Rain()
         {
             float top = 0.55f * s * H, fall = top / 0.6f;
@@ -483,6 +487,14 @@ public static class EffectRecipe
                 Drift = 6f * D, SMin = 0.8f * P, SMax = 1.2f * P, Spin = 0, Soft = false,
                 Ramp = new[] { (0f, Fade(c, 0)), (0.1f, Fade(c, 0.5f)), (0.9f, Fade(c, 0.5f)), (1f, Fade(c, 0)) },
             });
+            var fromAbove = layers[^1].Copy();
+            fromAbove.Dash = fromAbove.Cross;
+            fromAbove.Cross = Vector2.Zero;
+            fromAbove.Box = new Vector3(ex.X, top / 2, ex.Z);
+            fromAbove.At = new Vector3(0, top / 2, 0);
+            fromAbove.VMin = fromAbove.VMax = fromAbove.Drift = 0;
+            fromAbove.Slide = DashRuns * 2 * fromAbove.Dash.Y / (fromAbove.Life * fromAbove.Life);
+            layers.Add(fromAbove);
             layers.Add(new EffectLayer
             {
                 Sprite = "mist", Amount = Math.Clamp((int)Math.Round(14 * A), 4, 60), Fixed = true, Life = 8, Box = new Vector3(ex.X * 0.85f, 0.02f, ex.Z * 0.85f), At = new Vector3(0, 0.05f * s, 0),

@@ -470,4 +470,16 @@ public class EffectRecipeTests
         Assert.True(smoke.At.Y - smoke.Box.Y <= flameTop, $"smoke from {smoke.At.Y - smoke.Box.Y}, flames reach {flameTop}");
         Assert.True(smoke.Ramp.First(k => k.c.A > 0.3f).at <= 0.05f, "seen as it leaves the flames");
     }
+
+    [Fact]
+    public void Rain_is_also_laid_as_dashes_for_the_view_straight_down_as_many_and_as_big_as_its_streaks_and_sliding_with_the_wind()
+    {
+        var plan = Plan(new EffectDef { Kind = "rain" }, 12, 12);
+        var streaks = Assert.Single(plan.Layers, l => l.Cross != Vector2.Zero);
+        var dashes = Assert.Single(plan.Layers, l => l.Dash != Vector2.Zero);
+        Assert.Equal((streaks.Cross, streaks.Amount, streaks.Life), (dashes.Dash, dashes.Amount, dashes.Life));
+        Assert.Equal(streaks.Ramp, dashes.Ramp);
+        Assert.True(dashes.Slide > 0 && dashes.VMax == 0 && dashes.Drift == 0);
+        Assert.DoesNotContain(Plan(new EffectDef { Kind = "snow" }, 12, 12).Layers, l => l.Dash != Vector2.Zero);
+    }
 }

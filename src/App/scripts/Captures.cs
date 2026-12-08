@@ -346,7 +346,7 @@ sealed class Captures : HudPart
         var cam = new Camera3D
         {
             Projection = main.Projection, Fov = main.Fov, Size = main.Size, Near = main.Near, Far = main.Far,
-            KeepAspect = main.KeepAspect, CullMask = Table.CaptureLayers,
+            KeepAspect = main.KeepAspect, CullMask = Table.CapturedLike(main),
         };
         vp.AddChild(cam);
         HudNode.AddChild(vp);
