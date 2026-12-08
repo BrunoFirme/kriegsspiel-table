@@ -1,6 +1,7 @@
 using System.Reflection;
 using KTable.Core;
 using KTable.Core.Model;
+using SkiaSharp;
 
 namespace KTable.Converter;
 
@@ -138,10 +139,39 @@ public sealed partial class DefFactory
         var s = b.Sheet!;
         def.Image = CardCell(pack, s.FaceUrl, s, b.SheetCell, where) ?? Placeholder(pack);
         def.Back = s.BackUrl == null ? null : s.UniqueBack ? CardCell(pack, s.BackUrl, s, b.SheetCell, where) : Asset(pack, s.BackUrl, "image", where);
-        def.Shape = CardShapes.ElementAtOrDefault(s.Type) ?? "rounded";
-        if (s.Type == RoundedHexCard) _rep.Note($"The card '{b.Nickname}' ({b.Guid}) is a hex with rounded corners, drawn here as a hex.");
+        bool cutOut = SeenThrough(pack, def.Image);
+        def.Shape = cutOut ? CutOutShape : CardShapes.ElementAtOrDefault(s.Type) ?? "rounded";
+        if (cutOut) def.LocalUnit = new Size2(def.Size.H / 2, def.Size.H / 2);
+        if (s.Type == RoundedHexCard && !cutOut) _rep.Note($"The card '{b.Nickname}' ({b.Guid}) is a hex with rounded corners, drawn here as a hex.");
         def.Tags = def.Tags.Where(t => t != "block").Append("card").Distinct().ToList();
         if (def.Name == "Piece") def.Name = "Card";
+    }
+
+    public const double SeenThroughShare = 0.01;
+    const string CutOutShape = "alpha";
+    const byte HalfSolid = 128;
+    const int BytesPerPixel = 4, AlphaByte = 3;
+    readonly Dictionary<string, bool> _seenThrough = new();
+
+    bool SeenThrough(PackOut pack, string sha)
+    {
+        if (_seenThrough.TryGetValue(sha, out var known)) return known;
+        bool through = pack.M.Assets.TryGetValue(sha, out var a) && BestEffort.Read(() => ClearShare(Path.Combine(pack.Dir, a.File)), fallback: 0) > SeenThroughShare;
+        _seenThrough[sha] = through;
+        return through;
+    }
+
+    static double ClearShare(string path)
+    {
+        using var codec = SKCodec.Create(path);
+        if (codec == null || codec.Info.AlphaType == SKAlphaType.Opaque) return 0;
+        using var bmp = SKBitmap.Decode(codec, new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        if (bmp == null) return 0;
+        var bytes = bmp.GetPixelSpan();
+        int clear = 0;
+        for (int i = AlphaByte; i < bytes.Length; i += BytesPerPixel)
+            if (bytes[i] < HalfSolid) clear++;
+        return clear / (double)Math.Max(1, bytes.Length / BytesPerPixel);
     }
 
     string? CardCell(PackOut pack, string url, ModuleObj.CardSheet s, int cell, string where)

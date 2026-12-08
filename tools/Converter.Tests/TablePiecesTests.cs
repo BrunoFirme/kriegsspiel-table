@@ -9,7 +9,7 @@ public sealed partial class ConverterTests
 {
     static readonly SKColor[] Cells = { SKColors.Red, SKColors.Green, SKColors.Blue, SKColors.Yellow, SKColors.Cyan, SKColors.Magenta, SKColors.White, SKColors.Black };
 
-    static JsonObject Card(string nick, int sheet, int cell, string face, string back, int across, int down, double rotZ = 0) =>
+    internal static JsonObject Card(string nick, int sheet, int cell, string face, string back, int across, int down, double rotZ = 0) =>
         Obj("CardCustom", nick, 1, new JsonObject
         {
             ["CardID"] = sheet * 100 + cell,
