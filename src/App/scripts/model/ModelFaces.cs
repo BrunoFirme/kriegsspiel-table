@@ -205,16 +205,53 @@ internal sealed class ShapeFaceMap
         var r = f.Rect;
         var look = Look(v, r);
         var pic = Rgba(img);
-        pic.Resize(r.Size.X, r.Size.Y, Image.Interpolation.Lanczos);
-        look.BlendRect(pic, new Rect2I(Vector2I.Zero, r.Size), Vector2I.Zero);
+        var size = Fitted(v, f, img.GetWidth(), img.GetHeight());
+        pic.Resize(size.X, size.Y, Image.Interpolation.Lanczos);
+        look.BlendRect(pic, new Rect2I(Vector2I.Zero, size), (r.Size - size) / 2);
         var doc = FaceDoc(key)!;
         var layer =
             new ArtLayer { Name = NewPieces.Pretty(Path.GetFileNameWithoutExtension(file)), Kind = "image", Src = src, SrcW = img.GetWidth(), SrcH = img.GetHeight(), X = doc.W / 2f, Y = doc.H / 2f,
-                Sx = doc.W / (float)img.GetWidth(), Sy = doc.H / (float)img.GetHeight() };
+                Sx = doc.W * size.X / (float)(r.Size.X * img.GetWidth()), Sy = doc.H * size.Y / (float)(r.Size.Y * img.GetHeight()) };
         doc.Layers.Add(layer);
         doc.Selected = layer.Id;
         TakeFace(key, look, doc);
-        return $"{name} covers the {f.Name.ToLowerInvariant()}.";
+        return size == r.Size ? $"{name} covers the {f.Name.ToLowerInvariant()}." : $"{name} is on the {f.Name.ToLowerInvariant()}, at its own proportions.";
+    }
+
+    const float SameShape = 0.02f;
+
+    static Vector2I Fitted(ModelPartView v, ShapeFace f, int wide, int tall)
+    {
+        var r = f.Rect;
+        var per = UnitsPerTexel(v, f);
+        float across = r.Size.X * per.X, up = r.Size.Y * per.Y;
+        if (across <= 0 || up <= 0 || Mathf.Abs(across * tall / (up * wide) - 1) < SameShape) return r.Size;
+        float fit = Mathf.Min(across / wide, up / tall);
+        return new Vector2I(Math.Clamp(Mathf.RoundToInt(wide * fit / per.X), 1, r.Size.X), Math.Clamp(Mathf.RoundToInt(tall * fit / per.Y), 1, r.Size.Y));
+    }
+
+    static Vector2 UnitsPerTexel(ModelPartView v, ShapeFace f)
+    {
+        var d = v.Data;
+        var size = new Vector2(v.W, v.H);
+        var r = f.Rect;
+        double along = 0, down = 0, area = 0;
+        for (int t = 0; t < d.Tris; t++)
+        {
+            Vector2 a = d.UV[t * 3] * size, b = d.UV[t * 3 + 1] * size, c = d.UV[t * 3 + 2] * size;
+            var middle = (a + b + c) / 3;
+            int x = (int)middle.X - r.Position.X, y = (int)middle.Y - r.Position.Y;
+            if (x < 0 || y < 0 || x >= r.Size.X || y >= r.Size.Y || !f.Mask[y * r.Size.X + x]) continue;
+            Vector2 u1 = b - a, u2 = c - a;
+            float det = u1.X * u2.Y - u2.X * u1.Y;
+            if (Mathf.Abs(det) < 1e-9f) continue;
+            Vector3 e1 = v.Xf.Basis * (d.V[t * 3 + 1] - d.V[t * 3]), e2 = v.Xf.Basis * (d.V[t * 3 + 2] - d.V[t * 3]);
+            float weight = Mathf.Abs(det) / 2;
+            along += ((e1 * u2.Y - e2 * u1.Y) / det).Length() * weight;
+            down += ((e2 * u1.X - e1 * u2.X) / det).Length() * weight;
+            area += weight;
+        }
+        return area > 0 ? new Vector2((float)(along / area), (float)(down / area)) : Vector2.One;
     }
 
     string LayTexture(ModelPartView v, Image tex, string name)

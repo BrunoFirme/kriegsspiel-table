@@ -464,6 +464,45 @@ static class StudioTests
         Check.That(part.FaceDocs?.ContainsKey(front.ToString()) == true, "the front keeps its layers for painting in 2D");
     }
 
+    [ScreenTest]
+    static async Task A_square_picture_put_on_a_face_twice_as_wide_as_tall_keeps_its_shape_and_sits_in_the_middle(TestRunner r)
+    {
+        var h = await Open(r);
+        await h.Studio.NewModelPiece("Plank", ModelImport.Primitive("box"), "box");
+        var model = h.Studio.Model!;
+        var part = model.Doc.Parts.Single();
+        part.Scl = new[] { 2f, 1f, 1f };
+        model.RefreshSelection();
+        await r.Frames(2);
+        var v = model.Views[part.Id];
+        var faces = model.ShapeFaces.FacesOf(v);
+        int front = faces.FindIndex(f => f.Name == "Front");
+        Check.That(front >= 0, "the box has a front");
+        var said = model.ShapeFaces.PutPicture($"p:{part.Id}:{front}", HalvesPicture(h.Store.Root, "badge.png", 64, 64));
+        Check.That(said.Contains("its own proportions"), "it says the picture kept its proportions: " + said);
+        var face = faces[front];
+        bool Pictured(Godot.Vector2I at)
+        {
+            int o = (at.Y * v.W + at.X) * 4;
+            return v.Paint[o + 1] > 200 && v.Paint[o + 2] < 100;
+        }
+        int onFace = 0, covered = 0;
+        for (int y = 0; y < face.Rect.Size.Y; y++)
+            for (int x = 0; x < face.Rect.Size.X; x++)
+            {
+                if (!face.Mask[y * face.Rect.Size.X + x]) continue;
+                onFace++;
+                if (Pictured(face.Rect.Position + new Godot.Vector2I(x, y))) covered++;
+            }
+        float share = covered / (float)onFace;
+        Check.That(share > 0.45f && share < 0.55f, $"a square on a face two wide and one tall covers half of it: {share:0.00}");
+        Check.That(Pictured(face.Rect.Position + face.Rect.Size / 2), "the picture sits in the middle of the face");
+        var corner = face.Rect.Position + face.Rect.Size / 16;
+        var across = face.Rect.Position + new Godot.Vector2I(face.Rect.Size.X / 2, face.Rect.Size.Y / 16);
+        var down = face.Rect.Position + new Godot.Vector2I(face.Rect.Size.X / 16, face.Rect.Size.Y / 2);
+        Check.That(!Pictured(corner) && (Pictured(across) ^ Pictured(down)), "it leaves the face bare along one pair of edges only");
+    }
+
     const int ColourSlack = 3, LeastSeen = 200;
 
     static int Showing(Godot.Image shot, Godot.Color c)
