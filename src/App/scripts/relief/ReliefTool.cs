@@ -457,11 +457,10 @@ sealed class ReliefTool
 
     void Refine()
     {
-        while (_draft!.CanBeFiner() && BandCells(_sheet!, _draft) < ReliefBrush.LeastBandCells)
-        {
-            _draft = _draft.Finer();
-            _c.S.Relief.Aim(_draft);
-        }
+        int times = ReliefBrush.TimesFiner(_draft!, BandCells(_sheet!, _draft!));
+        if (times == 1) return;
+        _draft = _draft!.Finer(times);
+        _c.S.Relief.Aim(_draft);
     }
 
     CellBox Formed(ReliefGrid draft, SheetDef sheet, List<(double u, double v)> uv)

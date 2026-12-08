@@ -956,6 +956,58 @@ public class ReliefTests : IDisposable
     }
 
     [Fact]
+    public void Ground_made_four_times_finer_keeps_a_slanting_painted_edge_slanting_instead_of_cutting_it_into_steps()
+    {
+        const int Side = 17, Times = 4;
+        const byte WoodSalt = 9, WoodDetail = 0x5A, GrassSalt = 3, GrassDetail = 0x11;
+        var g = new ReliefGrid(Side, Side);
+        for (int y = 0; y < Side; y++)
+            for (int x = 0; x < Side; x++)
+            {
+                bool wood = x > y;
+                (g.Kind[y * Side + x], g.Salt[y * Side + x], g.Detail[y * Side + x]) = wood ? (GroundKinds.Wood, WoodSalt, WoodDetail) : (GroundKinds.Grass, GrassSalt, GrassDetail);
+            }
+        var fine = g.Finer(Times);
+        int n = fine.Cols;
+        double worst = 0;
+        for (int y = Times * 2; y < n - Times * 2; y++)
+        {
+            int first = Enumerable.Range(0, n).First(x => fine.Kind[y * n + x] == GroundKinds.Wood);
+            worst = Math.Max(worst, Math.Abs(first - (y + Times / 2.0)));
+        }
+        Assert.True(worst <= 1, $"the edge stays within a fine cell of the slant it was drawn on: {worst}");
+        for (int i = 0; i < fine.Kind.Length; i++)
+            Assert.Equal(fine.Kind[i] == GroundKinds.Wood ? (WoodSalt, WoodDetail) : (GrassSalt, GrassDetail), (fine.Salt[i], fine.Detail[i]));
+    }
+
+    [Fact]
+    public void A_stream_one_cell_wide_is_still_a_whole_stream_after_the_ground_is_made_four_times_finer()
+    {
+        const int Side = 17, Times = 4, Row = 8;
+        var g = new ReliefGrid(Side, Side);
+        Array.Fill(g.Kind, GroundKinds.Grass);
+        for (int x = 0; x < Side; x++) g.Kind[Row * Side + x] = GroundKinds.Water;
+        var fine = g.Finer(Times);
+        int n = fine.Cols;
+        for (int x = Times * 2; x < n - Times * 2; x++)
+        {
+            int wet = Enumerable.Range(0, n).Count(y => fine.Kind[y * n + x] == GroundKinds.Water);
+            Assert.InRange(wet, 3, 4);
+            Assert.Equal(GroundKinds.Water, fine.Kind[Row * Times * n + x]);
+        }
+    }
+
+    [Fact]
+    public void A_band_narrower_than_the_cells_asks_for_ground_as_many_times_finer_as_it_needs_in_one_step()
+    {
+        var coarse = ReliefGrid.Flat(40, 30);
+        Assert.Equal(1, ReliefBrush.TimesFiner(coarse, ReliefBrush.LeastBandCells));
+        Assert.Equal(2, ReliefBrush.TimesFiner(coarse, ReliefBrush.LeastBandCells / 2));
+        Assert.Equal(4, ReliefBrush.TimesFiner(coarse, ReliefBrush.LeastBandCells / 20));
+        Assert.Equal(1, ReliefBrush.TimesFiner(ReliefGrid.Flat(40, 30, 4), ReliefBrush.LeastBandCells / 20));
+    }
+
+    [Fact]
     public void Ground_is_made_finer_only_up_to_the_largest_grid_and_new_ground_is_laid_as_fine_as_asked()
     {
         Assert.True(ReliefGrid.Flat(40, 30).CanBeFiner());

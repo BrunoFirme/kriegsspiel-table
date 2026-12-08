@@ -266,11 +266,13 @@ public sealed class ReliefGrid
             fine.Layered();
             fine.Order = Order;
         }
+        var votes = times >= DrawnEdge.FromTimes ? DrawnEdge.Weights(times) : null;
         for (int y = box.Y0; y <= box.Y1; y++)
             for (int x = box.X0; x <= box.X1; x++)
             {
-                int i = y * fine.Cols + x, from = Math.Min(Rows - 1, (y + times / 2) / times) * Cols + Math.Min(Cols - 1, (x + times / 2) / times);
-                fine.H[i] = times == 1 ? H[from] : HeightAt(x / (double)(fine.Cols - 1), y / (double)(fine.Rows - 1));
+                int i = y * fine.Cols + x, nearest = Math.Min(Rows - 1, (y + times / 2) / times) * Cols + Math.Min(Cols - 1, (x + times / 2) / times);
+                fine.H[i] = times == 1 ? H[nearest] : HeightAt(x / (double)(fine.Cols - 1), y / (double)(fine.Rows - 1));
+                int from = votes == null ? nearest : DrawnEdge.Source(Kind, Cols, Rows, x, y, times, votes, nearest);
                 fine.Kind[i] = Kind[from];
                 fine.Salt[i] = Salt[from];
                 fine.Detail[i] = Detail[from];
@@ -278,9 +280,10 @@ public sealed class ReliefGrid
                 foreach (var (id, cells) in Layers)
                 {
                     var into = fine.Cells(id);
-                    into.Kind[i] = cells.Kind[from];
-                    into.Salt[i] = cells.Salt[from];
-                    into.Detail[i] = cells.Detail[from];
+                    int own = votes == null ? nearest : DrawnEdge.Source(cells.Kind, Cols, Rows, x, y, times, votes, nearest);
+                    into.Kind[i] = cells.Kind[own];
+                    into.Salt[i] = cells.Salt[own];
+                    into.Detail[i] = cells.Detail[own];
                 }
             }
     }

@@ -258,6 +258,13 @@ public static class ReliefBrush
 
     public const double LeastBandCells = 1.5;
 
+    public static int TimesFiner(ReliefGrid g, double halfBandCells)
+    {
+        int times = 1;
+        while (g.CanBeFiner(times * 2) && halfBandCells * times < LeastBandCells) times *= 2;
+        return times;
+    }
+
     public static CellBox Band(ReliefGrid g, IReadOnlyList<(double u, double v)> points, double halfCells, Brush b)
     {
         if (points.Count == 0) return CellBox.None;
