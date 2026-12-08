@@ -43,12 +43,15 @@ sealed class FakePiece : ITablePiece
         var middle = this.MiddleAt(at, rotDeg);
         double rad = rotDeg * Math.PI / 180, dx = point.X - middle.X, dz = point.Z - middle.Z;
         double lx = dx * -Math.Cos(rad) + dz * Math.Sin(rad), lz = dx * -Math.Sin(rad) + dz * -Math.Cos(rad);
-        return Diamond
-            ? Math.Abs(lx) / (Footprint.X / 2) + Math.Abs(lz) / (Footprint.Y / 2) <= 1
-            : Math.Abs(lx) <= Footprint.X / 2 && Math.Abs(lz) <= Footprint.Y / 2;
+        double across = lx / (Footprint.X / 2), deep = lz / (Footprint.Y / 2);
+        if (Ring) return across * across + deep * deep is <= 1 and >= HoleShare * HoleShare;
+        return Diamond ? Math.Abs(across) + Math.Abs(deep) <= 1 : Math.Abs(across) <= 1 && Math.Abs(deep) <= 1;
     }
 
+    const double HoleShare = 0.75;
+
     public bool Diamond { get; init; }
+    public bool Ring { get; init; }
 }
 
 static class HandLayouts

@@ -49,6 +49,49 @@ static class PieceCollisionTests
         t.Table.QueueFree();
     }
 
+    static void Marker(PackageStore store) =>
+        store.RegisterDef(new PackManifest { Id = "test.marker", Name = "Marker" }, new PieceDef { Id = "marker", Name = "Marker", Shape = "circle", Size = new Size2(0.6, 0.6), Thickness = 0.05 });
+
+    static async Task Carry(TestRunner r, OfflineTable t, string[] ids, Vec2 from, Vec2 to)
+    {
+        t.Table.Selection.Set(ids);
+        t.Table.Hand.Start(from);
+        t.Table.Hand.Move(to);
+        await r.Seconds(0.25);
+        t.Table.Hand.Drop();
+        await r.Seconds(0.8);
+    }
+
+    [NodeTest]
+    static async Task A_marker_set_on_a_cut_out_piece_off_its_middle_stays_on_it_alone_and_carried_with_it(TestRunner r)
+    {
+        const float Snug = 0.1f;
+        void Both(PackageStore store)
+        {
+            DiamondToken(store);
+            Marker(store);
+        }
+        var t = OfflineTable.Make(r, pieces: 0, prepare: Both, arrange: g => g.Layers[Layers.Umpire] = new List<PieceInstance>
+        {
+            new() { Id = "banner", Def = "diamond", Pos = new Vec2(0, 0) },
+            new() { Id = "marker", Def = "marker", Pos = new Vec2(5, 0) },
+        });
+        var banner = t.Node("banner");
+        for (int i = 0; i < 300 && banner.Contains(new Vec2(0.9, 0.9)); i++) await r.Frame();
+        var edge = new Vec2(0.62, 0.62);
+        Check.That(!banner.Contains(edge), "the marker's middle will lie off the banner's picture");
+        await Carry(r, t, new[] { "marker" }, new Vec2(5, 0), edge);
+        var marker = t.Node("marker");
+        Check.That(marker.Piece.Y > Thick - Snug, $"set down over the banner's edge the marker rests on it: y {marker.Piece.Y}");
+        Check.That(marker.Position.Y > banner.TopY - Snug, $"it is drawn on the banner, not on the table under it: {marker.Position.Y} against the banner's top {banner.TopY}");
+        await Carry(r, t, new[] { "banner", "marker" }, new Vec2(0, 0), new Vec2(0, 6));
+        marker = t.Node("marker");
+        Check.That((marker.Piece.Pos - new Vec2(0.62, 6.62)).Length < Snug, $"carried with the banner it comes along: {marker.Piece.Pos}");
+        Check.That(marker.Piece.Y > Thick - Snug && marker.Position.Y > t.Node("banner").TopY - Snug, $"it still lies on top: y {marker.Piece.Y}, drawn {marker.Position.Y}");
+        Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+        t.Table.QueueFree();
+    }
+
     [NodeTest]
     static async Task A_piece_turned_where_it_lies_on_another_stays_on_it_and_one_moved_onto_another_climbs_it(TestRunner r)
     {

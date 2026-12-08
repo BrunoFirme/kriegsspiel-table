@@ -160,9 +160,9 @@ sealed class PieceLayer
         if (y > 0)
         {
             if (n.Piece.Locked) return null;
-            var (under, top) = Under(n, pos, y);
-            if (under != null) return under.Tilted ? new Resting(top, under.Up) : null;
-            if (Beneath(n, pos, y, stack) is { } below) return below.HasFloors ? null : new Resting(below.TopAt(Coords.ToWorld(pos)) + gap, below.Up);
+            if (Supported(n, pos, new[] { Coords.ToWorld(pos) }, y, stack, gap, out var rest)) return rest;
+            var middle = KTable.Client.Hand.Footing<PieceNode>.Middle(n, pos, rotDeg).Select(q => Coords.ToWorld(q)).ToList();
+            if (Supported(n, pos, middle, y, stack, gap, out rest)) return rest;
         }
         if (lies) return new Resting((float)ground.DrawnAt(n.MiddleAt(pos, rotDeg)) + GroundFit.Clearance, Vector3.Up, OnGround: true);
         if (stack == 0 && n.Def is { Below: > 0 }) return new Resting(Highest(ground, n.MiddleAt(pos, rotDeg), rotDeg, n.Footprint * (n.HasFloors ? 1 : BuildingCore)), Vector3.Up);
@@ -171,16 +171,37 @@ sealed class PieceLayer
         return new Resting((float)seat.Y + gap + n.StackRise(stack), up);
     }
 
-    PieceNode? Beneath(PieceNode n, Vec2 pos, double y, int stack)
+    bool Supported(PieceNode n, Vec2 pos, IReadOnlyList<Vector3> at, double y, int stack, float gap, out Resting? rest)
     {
-        var world = Coords.ToWorld(pos);
+        rest = null;
+        var (under, top) = Under(n, pos, at, y);
+        if (under != null)
+        {
+            if (under.Tilted) rest = new Resting(top, under.Up);
+            return true;
+        }
+        if (Beneath(n, pos, at, y, stack) is not { } below) return false;
+        if (!below.HasFloors) rest = new Resting(below.TopAt(Coords.ToWorld(pos)) + gap, below.Up);
+        return true;
+    }
+
+    static float? Highest(PieceNode o, IReadOnlyList<Vector3> at)
+    {
+        float? top = null;
+        foreach (var p in at)
+            if (o.SurfaceAt(p) is { } t && (top == null || t > top)) top = t;
+        return top;
+    }
+
+    PieceNode? Beneath(PieceNode n, Vec2 pos, IReadOnlyList<Vector3> at, double y, int stack)
+    {
         PieceNode? best = null;
         float top = float.MinValue;
         foreach (var o in Grid.Near(pos))
         {
             if (o == n || o.Layer != n.Layer || o.IsDie || o.IsEffect || o.Piece.PassesThrough) continue;
             bool lower = o.Piece.Y < y || o.Piece.Y == y && o.Piece.Stack < stack;
-            if (!lower || o.SurfaceAt(world) is not { } t || t <= top) continue;
+            if (!lower || Highest(o, at) is not { } t || t <= top) continue;
             top = t;
             best = o;
         }
@@ -203,16 +224,15 @@ sealed class PieceLayer
         return (float)top;
     }
 
-    (PieceNode? Piece, float Top) Under(PieceNode n, Vec2 pos, double y)
+    (PieceNode? Piece, float Top) Under(PieceNode n, Vec2 pos, IReadOnlyList<Vector3> at, double y)
     {
-        var world = Coords.ToWorld(pos);
         float want = (float)y + Gap, reach = Mathf.Max(n.Footprint.X, n.Footprint.Y) * SupportBelowPerSize + SupportAbove;
         PieceNode? under = null;
         float top = float.MinValue;
         foreach (var o in Grid.Near(pos))
         {
             if (o == n || o.Layer != n.Layer || o.IsDie || o.IsEffect || o.Piece.PassesThrough || o.Placed || (n.FollowsGround && o.FollowsGround)) continue;
-            if (o.SurfaceAt(world) is not { } t || t > want + SupportAbove || t < want - reach || t <= top) continue;
+            if (Highest(o, at) is not { } t || t > want + SupportAbove || t < want - reach || t <= top) continue;
             top = t;
             under = o;
         }

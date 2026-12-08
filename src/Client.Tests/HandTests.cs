@@ -106,6 +106,46 @@ public class HandTests
     }
 
     [Fact]
+    public void A_marker_resting_on_a_shaped_piece_off_its_middle_rides_it_when_both_are_carried()
+    {
+        var flag = new FakePiece("flag", 0, 0, 2, 2, thickness: 0.3f) { Diamond = true, Placed = true };
+        var disc = new FakePiece("disc", 0.62, 0.62, 0.6f, 0.6f, thickness: 0.02f) { Placed = true };
+        var all = new List<FakePiece> { flag, disc };
+        var footing = new Footing<FakePiece>((_, _) => all, _ => false);
+        Assert.Null(flag.SurfaceAt(disc.Piece.Pos));
+        var (at, y) = footing.Rest(disc, disc.Piece.Pos, 180, new HashSet<FakePiece> { disc }, slide: false);
+        Assert.Equal(disc.Piece.Pos, at);
+        Assert.Equal(0.3, y, 5);
+        disc.Piece.Y = y;
+        Assert.True(footing.RestsOn(disc, flag));
+        var hf = new HeldPiece<FakePiece> { Node = flag, Layer = flag.Layer, Id = "flag", Rot = 180 };
+        var hd = new HeldPiece<FakePiece> { Node = disc, Layer = disc.Layer, Id = "disc", Offset = new Vec2(0.62, 0.62), Rot = 180 };
+        var held = new List<HeldPiece<FakePiece>> { hd, hf };
+        var carried = new Footing<FakePiece>((_, _) => all, _ => true);
+        Riders.Seat(held, carried);
+        Assert.Equal(hf, hd.Parent);
+        var landing = new Landing<FakePiece>(carried, held, new Vec2(5, 5), 64);
+        Assert.Equal(0, landing.Move(hf).Y);
+        Assert.Equal(0.3, landing.Move(hd).Y, 5);
+    }
+
+    [Fact]
+    public void A_ring_rests_on_what_its_rim_lies_on_and_drops_round_what_fits_its_hole()
+    {
+        var slab = new FakePiece("slab", 0, 0, 6, 6, thickness: 0.3f);
+        var peg = new FakePiece("peg", 20, 0, 0.5f, 0.5f, thickness: 0.3f);
+        var ring = new FakePiece("ring", 9, 9, 2, 2, thickness: 0.05f) { Ring = true };
+        var footing = new Footing<FakePiece>((_, _) => new[] { slab, peg }, _ => false);
+        Assert.Equal((new Vec2(0.4, -0.3), 0.3), Rounded(footing.Rest(ring, new Vec2(0.4, -0.3), 180, new HashSet<FakePiece> { ring })));
+        Assert.Equal((new Vec2(20, 0), 0.0), Rounded(footing.Rest(ring, new Vec2(20, 0), 180, new HashSet<FakePiece> { ring })));
+        ring.Piece.Pos = new Vec2(0.4, -0.3);
+        ring.Piece.Y = 0.3;
+        Assert.True(footing.RestsOn(ring, slab));
+    }
+
+    static (Vec2, double) Rounded((Vec2 pos, double y) rest) => (rest.pos, Math.Round(rest.y, 5));
+
+    [Fact]
     public void A_piece_in_the_hand_is_under_nothing()
     {
         var block = new FakePiece("base", 0, 0, 6, 6, thickness: 0.3f);

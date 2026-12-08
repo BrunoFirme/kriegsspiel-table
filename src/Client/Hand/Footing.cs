@@ -148,6 +148,7 @@ public sealed class Footing<T> where T : class, ITablePiece
         float size = Mathf.Max(w, d);
         var under = Supports(n.MiddleAt(pos, rot), ProbeRadius(w, d) + (slide && !n.IsProp ? size * SlideReach : 0), n.Layer, n, moving, landed);
         var shaped = Shaped(n, pos, rot, n.MiddleAt(pos, rot), along, back);
+        bool hollow = Hollow(shaped);
         (float middle, float all, float middleTop) Probe(Vec2 at)
         {
             float mid = 0, all = 0, midTop = float.MinValue;
@@ -156,11 +157,11 @@ public sealed class Footing<T> where T : class, ITablePiece
                 for (int j = -2; j <= 2; j++)
                 {
                     if (!shaped[i + 2, j + 2]) continue;
-                    var q = from + new Vec2(along.X * i * w * ProbeStep + back.X * j * d * ProbeStep, along.Z * i * w * ProbeStep + back.Z * j * d * ProbeStep);
+                    var q = Probed(from, along, back, i, j, w, d);
                     float t = PiecesTop(q, under);
                     float rel = Mathf.Max(0, t - GroundAt(q));
                     all = Mathf.Max(all, rel);
-                    if (Math.Abs(i) <= 1 && Math.Abs(j) <= 1) { mid = Mathf.Max(mid, rel); midTop = Mathf.Max(midTop, t); }
+                    if (hollow || Inner(i, j)) { mid = Mathf.Max(mid, rel); midTop = Mathf.Max(midTop, t); }
                 }
             return (mid, all, midTop);
         }
@@ -196,6 +197,44 @@ public sealed class Footing<T> where T : class, ITablePiece
         return inside;
     }
 
+    static bool Inner(int i, int j) => Math.Abs(i) <= 1 && Math.Abs(j) <= 1;
+
+    static bool Hollow(bool[,] shaped)
+    {
+        for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++)
+                if (shaped[i + 2, j + 2]) return false;
+        return true;
+    }
+
+    static Vec2 Probed(Vec2 from, Vec2 along, Vec2 back, int i, int j, float w, float d) =>
+        from + new Vec2(along.X * i * w * ProbeStep + back.X * j * d * ProbeStep, along.Z * i * w * ProbeStep + back.Z * j * d * ProbeStep);
+
+    public static List<Vec2> Middle(T n, Vec2 pos, double rot)
+    {
+        float w = n.Footprint.X, d = n.Footprint.Y;
+        var rad = rot * Math.PI / 180;
+        var along = new Vec2(-Math.Cos(rad), Math.Sin(rad));
+        var back = new Vec2(-Math.Sin(rad), -Math.Cos(rad));
+        var middle = n.MiddleAt(pos, rot);
+        var shaped = Shaped(n, pos, rot, middle, along, back);
+        bool hollow = Hollow(shaped);
+        var points = new List<Vec2>();
+        for (int i = -2; i <= 2; i++)
+            for (int j = -2; j <= 2; j++)
+                if (shaped[i + 2, j + 2] && (hollow || Inner(i, j))) points.Add(Probed(middle, along, back, i, j, w, d));
+        return points;
+    }
+
+    public static float? SurfaceUnder(T support, T n, Vec2 pos, double rot)
+    {
+        if (support.SurfaceAt(pos) is { } centre) return centre;
+        float? top = null;
+        foreach (var q in Middle(n, pos, rot))
+            if (support.SurfaceAt(q) is { } t && (top == null || t > top)) top = t;
+        return top;
+    }
+
     public List<T> RestingOn(T under, IEnumerable<T> near, Func<string, bool> interactive) =>
         near.Where(n => !_inHand(n) && !n.Placed && interactive(n.Layer) && RestsOn(n, under)).ToList();
 
@@ -204,6 +243,6 @@ public sealed class Footing<T> where T : class, ITablePiece
         if (n == under || n.Layer != under.Layer || n.Piece.Locked || n.IsDie || n.Piece.Y <= 0 || BothFollowGround(n, under)) return false;
         double underY = AbsoluteY(under, under.Piece.Pos, under.Piece.RotDeg, under.Piece.Y);
         if (n.Piece.Y <= underY + 0.005) return false;
-        return under.SurfaceAt(n.Piece.Pos) is { } top && Math.Abs(n.Piece.Y + Sink - top) < 0.07;
+        return SurfaceUnder(under, n, n.Piece.Pos, n.Piece.RotDeg) is { } top && Math.Abs(n.Piece.Y + Sink - top) < 0.07;
     }
 }
