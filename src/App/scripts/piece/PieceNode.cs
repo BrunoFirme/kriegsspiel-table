@@ -110,8 +110,7 @@ public partial class PieceNode : Node3D
         var worn = WornModel;
         var shown = worn ?? Def;
         var shownKind = worn?.Kind ?? CurState?.Kind ?? Def?.Kind;
-        var size = shown?.Size ?? new Size2(1.5, 0.75);
-        if (worn == null && CurState?.Size is { } ss) size = ss;
+        var size = worn != null ? PieceUnits.Worn(Def, worn) : CurState?.Size ?? Def?.Size ?? new Size2(1.5, 0.75);
         float w = (float)(size.W * Piece.Scale * Piece.WideBy), h = (float)(size.H * Piece.Scale * Piece.DeepBy);
         Footprint = new Vector2(w, h);
         FootprintCentre = Vector2.Zero;

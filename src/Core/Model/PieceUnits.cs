@@ -3,8 +3,14 @@ namespace KTable.Core.Model;
 public static class PieceUnits
 {
     const double TokenArea = 14;
-    const string Cutout = "alpha";
+    const string Cutout = "alpha", Model = "model";
     const double Unscaled = 0.5;
+
+    public static Size2 Worn(PieceDef? wearer, PieceDef worn)
+    {
+        if (wearer is not { Kind: Model, LocalUnit: { W: > 0, H: > 0 } own } || worn.LocalUnit is not { W: > 0, H: > 0 } theirs) return worn.Size;
+        return new Size2(worn.Size.W * own.W / theirs.W, worn.Size.H * own.H / theirs.H);
+    }
 
     public static Size2? PictureSize(PackageStore? store, PieceInstance p, PieceDef? def)
     {

@@ -137,7 +137,7 @@ public sealed class PackageStore
         var path = AssetPathForDef((worn ?? def).Id, worn?.Mesh ?? state?.Mesh ?? def.Mesh);
         if (path == null) return (0, 0);
         var share = MeshMiddle(path);
-        var size = worn?.Size ?? state?.Size ?? def.Size;
+        var size = worn != null ? PieceUnits.Worn(def, worn) : state?.Size ?? def.Size;
         return (share.X * size.W * p.Scale * p.WideBy, share.Z * size.H * p.Scale * p.DeepBy);
     }
 

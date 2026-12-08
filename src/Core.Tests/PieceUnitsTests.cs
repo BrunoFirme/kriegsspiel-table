@@ -36,4 +36,17 @@ public class PieceUnitsTests
         var (models, m) = With(new PieceDef { Id = "model", Kind = "model", LocalUnit = new Size2(0.2, 0.3), Size = new Size2(5, 5) });
         Assert.Equal(new Size2(0.2, 0.3), PieceUnits.Of(models, m, models.Def("model")));
     }
+
+    [Fact]
+    public void A_stretched_model_wearing_another_model_keeps_its_own_stretch()
+    {
+        var regiment = new PieceDef { Id = "regiment", Kind = "model", LocalUnit = new Size2(1.4, 0.7), Size = new Size2(1.4, 0.763) };
+        var line = new PieceDef { Id = "line", Kind = "model", LocalUnit = new Size2(1.3, 1.3), Size = new Size2(3.9, 0.312) };
+        var worn = PieceUnits.Worn(regiment, line);
+        Assert.Equal(4.2, worn.W, 9);
+        Assert.Equal(0.168, worn.H, 9);
+        Assert.Equal(line.Size, PieceUnits.Worn(new PieceDef { Id = "flag", Size = new Size2(1, 1) }, line));
+        Assert.Equal(line.Size, PieceUnits.Worn(regiment, new PieceDef { Id = "plain", Kind = "model", Size = new Size2(3.9, 0.312) }));
+        Assert.Equal(line.Size, PieceUnits.Worn(null, line));
+    }
 }
