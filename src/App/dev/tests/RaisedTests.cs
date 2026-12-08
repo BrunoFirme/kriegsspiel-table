@@ -287,6 +287,34 @@ static class RaisedTests
     }
 
     [NodeTest]
+    static Task A_wood_too_wide_to_raise_every_tree_is_thinned_evenly_to_the_most_this_PC_may_hold(TestRunner r)
+    {
+        const int Cells = 40;
+        const float Side = 40, WoodUpm = 0.02f, Slack = 0.05f;
+        var sheet = new SheetDef { Id = "w", Name = "Wood", Image = "", Size = new Size2(Side, Side), Height = 1 };
+        var grid = Woods(Cells);
+        var ground = new Ground([sheet], _ => grid);
+        int Planted(float thinned, out int west)
+        {
+            var chunks = new Dictionary<(int, int), RaisedChunk>();
+            foreach (var _ in RaisedForest.Plant(sheet, ground, 0, WoodUpm, 16, chunks, new List<BuiltPainter.Shape>(), thinned: thinned)) { }
+            var at = chunks.Values.SelectMany(c => c.TreesAt).ToList();
+            west = at.Count(t => Ground.UvOf(sheet, Coords.FromWorld(t)).u < 0.5);
+            return at.Count;
+        }
+        int all = Planted(1, out _);
+        double foreseen = RaisedForest.Expected(sheet, grid, WoodUpm);
+        Check.That(System.Math.Abs(foreseen - all) < all * Slack, $"the count foreseen from the painted wood is the count planted: {foreseen:0} against {all}");
+        Check.That(RaisedForest.Thinned(foreseen) == 1 && RaisedForest.Thinned(RaisedForest.MostTrees) == 1, "a wood within the most trees is planted whole");
+        float share = RaisedForest.Thinned(foreseen, all / 4);
+        Check.That(share <= 0.26f && share > 0.19f, $"one four times too big is thinned to about a quarter or the step below: {share}");
+        int kept = Planted(share, out int west);
+        Check.That(kept <= all / 4 * (1 + Slack) && kept > all * share * (1 - 2 * Slack), $"thinned it holds that share of its trees and no more than it may: {kept} of {all}");
+        Check.That(System.Math.Abs(west - kept / 2.0) < kept * Slack, $"they stay spread over the whole wood: {west} of {kept} in its west half");
+        return Task.CompletedTask;
+    }
+
+    [NodeTest]
     static Task Grouped_groves_keep_every_tree_where_it_was_planted(TestRunner r)
     {
         const float ChunkM = 160;

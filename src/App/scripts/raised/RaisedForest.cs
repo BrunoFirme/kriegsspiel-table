@@ -7,10 +7,29 @@ namespace KTable.App;
 static class RaisedForest
 {
     const float OpenApartM = 16, CloseApartM = 9, CrownShare = 0.3f, Jitter = 0.55f, StandM = 250, HouseClearM = 5, WayClearM = 2.5f, FelledM = 12, FelledShare = 0.55f;
-    const float SaltLift = 3.3f, TownTreeM = 3.4f;
+    const float SaltLift = 3.3f, TownTreeM = 3.4f, OpenKept = 0.6f, CloseKept = 0.97f;
+
+    public const int MostTrees = 1_500_000;
+    const double ThinStep = 0.8;
+
+    public static double Expected(SheetDef sheet, ReliefGrid? grid, float upm)
+    {
+        if (grid == null || !grid.Painted || upm <= 0) return 0;
+        double cellM2 = Ground.FullWidth(sheet) * BuiltGeometry.FullHeight(sheet) / ((double)grid.Cols * grid.Rows) / ((double)upm * upm), trees = 0;
+        for (int i = 0; i < grid.Kind.Length; i++)
+        {
+            if (grid.Kind[i] != GroundKinds.Wood) continue;
+            float closed = (grid.Detail[i] & GroundKinds.LevelSteps) / (float)GroundKinds.LevelSteps, apart = Mathf.Lerp(OpenApartM, CloseApartM, closed);
+            trees += cellM2 * Mathf.Lerp(OpenKept, CloseKept, closed) / (apart * apart);
+        }
+        return trees;
+    }
+
+    public static float Thinned(double expected, int most = MostTrees) =>
+        expected <= most ? 1 : (float)System.Math.Pow(ThinStep, System.Math.Ceiling(System.Math.Log(expected / most) / System.Math.Log(1 / ThinStep)));
 
     public static IEnumerable<bool> Plant(SheetDef sheet, Ground ground, float top, float upm, float chunk, Dictionary<(int, int), RaisedChunk> chunks, IReadOnlyList<BuiltPainter.Shape> shapes,
-        int culture = Manners.Continental, IReadOnlySet<(int, int)>? only = null)
+        int culture = Manners.Continental, IReadOnlySet<(int, int)>? only = null, float thinned = 1)
     {
         var grid = ground.GridOf(sheet.Id);
         if (grid == null || !grid.Painted || upm <= 0) yield break;
@@ -20,7 +39,7 @@ static class RaisedForest
         for (int cy = 0; cy < rows; cy++)
         {
             for (int cx = 0; cx < cols; cx++)
-                if (Trees(grid, cx, cy) is { } trees) Cell(sheet, ground, top, upm, chunk, chunks, near, grid, cx, cy, trees, culture, only);
+                if (Trees(grid, cx, cy) is { } trees) Cell(sheet, ground, top, upm, chunk, chunks, near, grid, cx, cy, trees, culture, only, thinned);
             yield return true;
         }
     }
@@ -53,11 +72,11 @@ static class RaisedForest
     }
 
     static void Cell(SheetDef sheet, Ground ground, float top, float upm, float chunk, Dictionary<(int, int), RaisedChunk> chunks, BuiltNear.Field near, ReliefGrid grid, int cx, int cy,
-        float trees, int culture, IReadOnlySet<(int, int)>? only)
+        float trees, int culture, IReadOnlySet<(int, int)>? only, float thinned)
     {
         int cols = grid.Cols, rows = grid.Rows, i = cy * cols + cx, forest = GroundKinds.ForestOf(grid.Detail[i]);
         float salt = grid.Salt[i] + SaltLift;
-        float apart = Mathf.Lerp(OpenApartM, CloseApartM, trees) * upm, keep = Mathf.Lerp(0.6f, 0.97f, trees);
+        float apart = Mathf.Lerp(OpenApartM, CloseApartM, trees) * upm, keep = Mathf.Lerp(OpenKept, CloseKept, trees) * thinned;
         float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
         foreach (var (u, v) in new[] { (cx, cy), (cx + 1, cy), (cx, cy + 1), (cx + 1, cy + 1) })
         {

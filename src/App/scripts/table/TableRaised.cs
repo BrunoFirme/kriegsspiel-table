@@ -40,6 +40,7 @@ sealed class TableRaised
     readonly List<Node> _loose = new();
     HashSet<(int, int)>? _only;
     int _nextSpan = 1;
+    float _thinned = 1, _nextThinned = 1;
     List<RaisedChanges.Grid> _nextGrids = new();
     Dictionary<string, (long Key, Rect2 Box)> _nextThings = new();
     Dictionary<string, int> _nextDominant = new();
@@ -286,6 +287,8 @@ sealed class TableRaised
         _dominant.Clear();
         foreach (var (sheet, culture) in _nextDominant) _dominant[sheet] = culture;
         (Buildings, Trees) = (_showing.Buildings, _showing.Trees);
+        _thinned = _nextThinned;
+        if (_thinned < 1) GD.Print($"[raised] the woods would hold more than {RaisedForest.MostTrees:#,0} trees: {_thinned:P0} of them are raised");
         GD.Print($"[raised] {Buildings} buildings ({_joined} walls joined to a neighbour, {_showing.Near} triangles near, {_showing.Plain} far) and {Trees} trees in {_showing.Pieces} pieces, "
             + $"{(whole ? "all" : _only!.Count + " pieces")} laid again, {_showing.Drawn.Count()} drawn, {_took?.ElapsedMilliseconds ?? 0} ms ({_workedMs:0} ms working), "
             + $"{upload.ElapsedMilliseconds} ms of it in one frame");
@@ -344,9 +347,10 @@ sealed class TableRaised
                 yield return true;
             }
         _nextDominant = shown.ToDictionary(sh => sh.Id, sh => Dominant(bySheet[sh.Id], style));
+        _nextThinned = RaisedForest.Thinned(shown.Sum(sh => RaisedForest.Expected(sh, s.Ground.GridOf(sh.Id), upm)));
         if (_next == null)
         {
-            _only = Changed(laid, chunk);
+            _only = _nextThinned == _thinned ? Changed(laid, chunk) : null;
             if (_only == null) _next = new Node3D { Name = "Raised" };
             else if (_only.Count == 0)
             {
@@ -381,7 +385,7 @@ sealed class TableRaised
             }
         }
         foreach (var sheet in shown)
-            foreach (var done in RaisedForest.Plant(sheet, s.Ground, _c.SheetsTop, upm, chunk, _chunks, bySheet[sheet.Id], _nextDominant[sheet.Id], _only)) yield return done;
+            foreach (var done in RaisedForest.Plant(sheet, s.Ground, _c.SheetsTop, upm, chunk, _chunks, bySheet[sheet.Id], _nextDominant[sheet.Id], _only, _nextThinned)) yield return done;
         _nextSpan = _only == null ? RaisedGroves.Span(_chunks) : _showing.Span;
         foreach (var (key, piece) in _chunks)
         {
