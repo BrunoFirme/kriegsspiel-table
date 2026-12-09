@@ -5,7 +5,7 @@ public sealed record ContourLine(IReadOnlyList<(double u, double v)> Points, dou
 public static class ReliefContours
 {
     const int LeastMargin = 8, Coarsest = 33, Sweeps = 48, BeyondBand = 2;
-    const double MarginShare = 0.25, StepsPerCell = 2, Eagerness = 1.6, ClosedWithin = 1e-6;
+    const double MarginShare = 0.25, StepsPerCell = 2, Eagerness = 1.6;
     const float Diagonal = 1.41421f, Knight = 2.23607f;
 
     public static CellBox Raise(ReliefGrid g, IReadOnlyList<ContourLine> lines)
@@ -32,7 +32,7 @@ public static class ReliefContours
         foreach (var line in drawn) Trace(g, line, box, value, held);
         var near = Distance(held.Select((on, i) => on && !edge[i]).ToArray(), w, h);
         var within = new bool[w * h];
-        foreach (var ring in drawn.Where(Closed)) Fill(ring.Points.Select(p => new Spot(p.u * (g.Cols - 1) - box.X0, p.v * (g.Rows - 1) - box.Y0)).ToList(), within, w, h);
+        if (Hull(drawn.SelectMany(l => l.Points).Select(p => new Spot(p.u * (g.Cols - 1) - box.X0, p.v * (g.Rows - 1) - box.Y0))) is { Count: >= 3 } spanned) Fill(spanned, within, w, h);
         for (int i = 0; i < w * h; i++)
             if (near[i] > margin && !within[i]) held[i] = true;
         Solve(value, held, w, h);
@@ -41,7 +41,25 @@ public static class ReliefContours
         return box;
     }
 
-    static bool Closed(ContourLine line) => line.Points.Count >= 4 && Math.Abs(line.Points[0].u - line.Points[^1].u) + Math.Abs(line.Points[0].v - line.Points[^1].v) < ClosedWithin;
+    static List<Spot> Hull(IEnumerable<Spot> points)
+    {
+        var sorted = points.Distinct().OrderBy(p => p.X).ThenBy(p => p.Y).ToList();
+        if (sorted.Count < 3) return sorted;
+        var hull = new List<Spot>();
+        foreach (var pass in new[] { sorted, Enumerable.Reverse(sorted).ToList() })
+        {
+            int start = hull.Count;
+            foreach (var p in pass)
+            {
+                while (hull.Count >= start + 2 && Turn(hull[^2], hull[^1], p) <= 0) hull.RemoveAt(hull.Count - 1);
+                hull.Add(p);
+            }
+            hull.RemoveAt(hull.Count - 1);
+        }
+        return hull;
+    }
+
+    static double Turn(Spot o, Spot a, Spot b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 
     static void Fill(List<Spot> ring, bool[] within, int w, int h)
     {

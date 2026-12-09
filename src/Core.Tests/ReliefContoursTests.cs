@@ -36,6 +36,16 @@ public class ReliefContoursTests
     }
 
     [Fact]
+    public void Between_two_open_contours_drawn_far_apart_the_ground_climbs_from_one_to_the_other()
+    {
+        var g = new ReliefGrid(Side, Side);
+        ContourLine Across(double y, double height) => new([(Uv(20), Uv(y)), (Uv(60), Uv(y)), (Uv(100), Uv(y))], height);
+        ReliefContours.Raise(g, [Across(40, 0.01), Across(90, 0.03)]);
+        Assert.InRange(At(g, 60, 65), 0.015f, 0.025f);
+        Assert.InRange(At(g, 60, 52), 0.011f, At(g, 60, 65));
+    }
+
+    [Fact]
     public void The_ground_passes_through_each_contour_and_grades_between_them()
     {
         var g = new ReliefGrid(Side, Side);
