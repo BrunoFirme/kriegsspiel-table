@@ -74,6 +74,34 @@ public class EarthworkLineTests
         Assert.True(near.Cut.AsSpan().SequenceEqual(every.Cut));
     }
 
+    static ReliefGrid Rolling(int side)
+    {
+        var grid = new ReliefGrid(side, side);
+        for (int i = 0; i < grid.H.Length; i++) grid.H[i] = (float)(0.004 + 0.003 * Math.Sin(i % side * 0.11) * Math.Cos(i / side * 0.07));
+        return grid;
+    }
+
+    [Fact]
+    public void A_fort_and_a_bastioned_town_skipped_where_the_ground_is_surely_beyond_or_deep_inside_their_works_are_shaped_exactly_as_when_every_cell_is_tried()
+    {
+        var grid = Rolling(121);
+        var site = new BuiltSite { Width = Side, Height = Side, UnitsPerMetre = PerMetre, Grid = grid, HeightUnit = Side, Manner = Manners.Continental };
+        var fort = Forts.Lay(site, "s", new Spot(14, 44), 3.5, 2, 5, 1, 0);
+        var town = Settlements.Lay(site, "s", new Spot(38, 24), 8, 11, 0.6, 1, 0);
+        var bodies = new[] { fort, town }.SelectMany(t => Forts.Bodies(t, PerMetre)).ToList();
+        Assert.Contains(bodies, b => b.Level);
+        Assert.Contains(bodies, b => !b.Level && !b.Whole && !b.Crag);
+
+        var skipped = Earthworks.Lay(grid, [fort, town], Side, Side, PerMetre, Side)!;
+        var every = Earthworks.Lay(grid, [fort, town], Side, Side, PerMetre, Side, everyCell: true)!;
+
+        Assert.True(skipped.Raised.Count(v => v > 0) > 2000 && skipped.Cut.Count(v => v < 0) > 2000);
+        Assert.True(skipped.Raised.AsSpan().SequenceEqual(every.Raised));
+        Assert.True(skipped.Cut.AsSpan().SequenceEqual(every.Cut));
+        var deep = bodies.First(b => b.Level);
+        Assert.True(deep.Apart(deep.Middle) < 0 && deep.Apart(deep.Middle + new Spot(deep.Girth * 2, 0)) > 0 && deep.Apart(deep.Trace[0]) == 0);
+    }
+
     [Fact]
     [Trait("Category", "Timing")]
     public void The_works_of_a_walled_town_are_fitted_to_the_ground_in_a_moment()

@@ -113,6 +113,8 @@ public sealed class ReliefCache
 
     readonly Dictionary<string, (long Key, int Cols, int Rows, ReliefGrid Of, Earthworks.Laid? Laid)> _laid = new();
 
+    public FortGrounds Forts { get; } = new();
+
     public IReadOnlyList<BuiltThing> Seen(SheetDef s)
     {
         double perMetre = UnitsPerMetre(), scale = Ground.FullWidth(s) * (s.Relief is { Length: > 0 } ? s.Height : 1);
@@ -129,7 +131,7 @@ public sealed class ReliefCache
         bool drafted = _drafts.ContainsKey(s.Id) || _previews.ContainsKey(s.Id);
         if (!_laid.TryGetValue(s.Id, out var had) || had.Key != key || had.Cols != grid.Cols || had.Rows != grid.Rows || !drafted && !ReferenceEquals(had.Of, grid))
         {
-            _laid[s.Id] = had = (key, grid.Cols, grid.Rows, grid, Earthworks.Lay(grid, things, Ground.FullWidth(s), BuiltGeometry.FullHeight(s), perMetre, scale));
+            _laid[s.Id] = had = (key, grid.Cols, grid.Rows, grid, Earthworks.Lay(grid, things, Ground.FullWidth(s), BuiltGeometry.FullHeight(s), perMetre, scale, kept: Forts));
             TimesLaid++;
             _dug.Remove(s.Id);
         }

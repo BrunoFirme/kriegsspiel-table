@@ -1,0 +1,91 @@
+using KTable.Core.Model;
+
+namespace KTable.Core.Tests;
+
+public class FortGroundsTests
+{
+    const double Side = 60, PerMetre = 0.02;
+    const int GridSide = 121;
+
+    static ReliefGrid Rolling()
+    {
+        var grid = new ReliefGrid(GridSide, GridSide);
+        for (int i = 0; i < grid.H.Length; i++) grid.H[i] = (float)(0.004 + 0.003 * Math.Sin(i % GridSide * 0.11) * Math.Cos(i / GridSide * 0.07));
+        return grid;
+    }
+
+    static BuiltSite Site(ReliefGrid grid) => new() { Width = Side, Height = Side, UnitsPerMetre = PerMetre, Grid = grid, HeightUnit = Side, Manner = Manners.Continental };
+
+    static Earthworks.Laid Laid(ReliefGrid grid, IReadOnlyList<BuiltThing> things, FortGrounds? kept, bool everyCell = false) =>
+        Earthworks.Lay(grid, things, Side, Side, PerMetre, Side, everyCell, kept)!;
+
+    static void Same(Earthworks.Laid expected, Earthworks.Laid got)
+    {
+        Assert.True(expected.Raised.AsSpan().SequenceEqual(got.Raised), "the raised ground is the same");
+        Assert.True(expected.Cut.AsSpan().SequenceEqual(got.Cut), "the cut ground is the same");
+    }
+
+    [Fact]
+    public void A_fort_s_ground_is_shaped_once_and_laid_again_as_it_was_while_nothing_under_it_changes()
+    {
+        var grid = Rolling();
+        var site = Site(grid);
+        var fort = Forts.Lay(site, "s", new Spot(14, 44), 3.5, 2, 5, 1, 0);
+        var town = Settlements.Lay(site, "s", new Spot(38, 24), 8, 11, 0.6, 1, 0);
+        var village = Settlements.Lay(site, "s", new Spot(52, 52), 2, 3, 0.5, 0, 0);
+        int forts = new[] { fort, town }.SelectMany(t => Forts.Bodies(t, PerMetre)).Count();
+        Assert.True(forts >= 2);
+        var kept = new FortGrounds();
+
+        var first = Laid(grid, [fort, town], kept);
+        Assert.Equal((0L, forts), (kept.Recalled, kept.Count));
+        Same(Laid(grid, [fort, town], null, everyCell: true), first);
+
+        Same(first, Laid(grid, [fort, town], kept));
+        Assert.Equal(forts, kept.Recalled);
+
+        var withVillage = Laid(grid, [fort, town, village], kept);
+        Assert.Equal(2 * forts, kept.Recalled);
+        Same(Laid(grid, [fort, town, village], null, everyCell: true), withVillage);
+    }
+
+    [Fact]
+    public void A_fort_s_ground_is_shaped_afresh_when_the_land_or_a_work_under_it_changes()
+    {
+        var grid = Rolling();
+        var site = Site(grid);
+        var fort = Forts.Lay(site, "s", new Spot(30, 30), 6, 2, 5, 1, 0);
+        var body = Forts.Bodies(fort, PerMetre).First();
+        var kept = new FortGrounds();
+        Laid(grid, [fort], kept);
+
+        var lifted = Rolling();
+        int under = (int)(body.Middle.Y / Side * (GridSide - 1)) * GridSide + (int)(body.Middle.X / Side * (GridSide - 1));
+        lifted.H[under] += 0.002f;
+        Same(Laid(lifted, [fort], null, everyCell: true), Laid(lifted, [fort], kept));
+
+        var causeway = new BuiltThing { Kind = BuiltKinds.Settlement, Sheet = "s" };
+        causeway.Parts.Add(BuiltSite.Line("causeway", [body.Middle - new Spot(body.Girth, 0), body.Middle + new Spot(body.Girth, 0)]));
+        Same(Laid(grid, [causeway, fort], null, everyCell: true), Laid(grid, [causeway, fort], kept));
+
+        long before = kept.Recalled;
+        Same(Laid(grid, [fort], null, everyCell: true), Laid(grid, [fort], kept));
+        Assert.Equal(before + 1, kept.Recalled);
+    }
+
+    [Fact]
+    public void Only_as_much_fort_ground_is_kept_as_the_limit_allows_the_oldest_going_first()
+    {
+        var grid = Rolling();
+        var site = Site(grid);
+        var forts = new[] { new Spot(14, 14), new Spot(44, 14), new Spot(30, 44) }.Select(at => Forts.Lay(site, "s", at, 3, 2, 5, 1, 0)).ToList();
+        var roomy = new FortGrounds();
+        Laid(grid, forts, roomy);
+        Assert.Equal(forts.Count, roomy.Count);
+
+        var tight = new FortGrounds(mostCells: 1);
+        var laid = Laid(grid, forts, tight);
+        Assert.Equal(0, tight.Count);
+        Same(Laid(grid, forts, null, everyCell: true), laid);
+    }
+}

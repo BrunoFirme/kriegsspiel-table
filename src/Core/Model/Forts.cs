@@ -79,6 +79,16 @@ public static class Forts
 
         public double Beyond(Spot p) => Math.Min(Signed(Trace, p) - P.Foot, Outwork(p));
 
+        public double Apart(Spot p)
+        {
+            if (Crag || Whole) return 0;
+            double e = Signed(Trace, p), deep = P.Inner + Blend;
+            if (e < -deep) return e + deep;
+            if (e - P.Foot <= P.Out) return 0;
+            double beyond = Math.Min(e - P.Foot, Outwork(p)) - P.Out;
+            return Math.Max(0, beyond);
+        }
+
         public (double Up, double Natural) At(Spot p)
         {
             double e = Signed(Trace, p);
