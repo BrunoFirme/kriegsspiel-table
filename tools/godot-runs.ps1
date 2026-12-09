@@ -3,6 +3,20 @@ function Find-GodotConsole {
         ForEach-Object { Get-ChildItem $_.FullName -Recurse -Filter "Godot_v*_mono_win64_console.exe" } | Select-Object -First 1
 }
 
+$neverFocused = "[display]`n`nwindow/size/no_focus=true`n"
+
+function Open-WindowsUnfocused($app) {
+    $file = Join-Path $app "override.cfg"
+    if ((Test-Path $file) -and [IO.File]::ReadAllText($file) -ne $neverFocused) { return $null }
+    [IO.File]::WriteAllText($file, $neverFocused)
+    $file
+}
+
+function Close-WindowsUnfocused($app) {
+    $file = Join-Path $app "override.cfg"
+    if ((Test-Path $file) -and [IO.File]::ReadAllText($file) -eq $neverFocused) { Remove-Item -Force $file }
+}
+
 function With-UserFoldersIn($run, [scriptblock]$body) {
     $names = "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "KTABLE_USER_DIR"
     $kept = @{}; foreach ($n in $names) { $kept[$n] = [Environment]::GetEnvironmentVariable($n) }

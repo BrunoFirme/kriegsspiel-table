@@ -17,6 +17,7 @@ REPEATABLE = "seed=1,clock=2030-01-01T00:00:00Z"
 
 OLDER_HARNESSES_LEAVE_THE_POINTER_ALONE = ["--lock-nowarp"]
 SW_SHOWNOACTIVATE = 4
+NEVER_FOCUSED = "[display]\n\nwindow/size/no_focus=true\n"
 
 SHOT_DELTA = 40
 SHOT_FRACTION = 0.002
@@ -316,6 +317,13 @@ def foreground_window() -> int:
     return ctypes.windll.user32.GetForegroundWindow() or 0
 
 
+def never_focused(wt: Path):
+    f = wt / "src" / "App" / "override.cfg"
+    if f.exists() and f.read_text(encoding="utf-8") != NEVER_FOCUSED: return None
+    f.write_text(NEVER_FOCUSED, encoding="utf-8", newline="\n")
+    return f
+
+
 def shown_without_focus():
     if os.name != "nt": return None
     si = subprocess.STARTUPINFO()
@@ -353,6 +361,7 @@ def main():
     if not SEED.exists(): subprocess.run([sys.executable, str(SCRIPTS / "make_seed.py")], check=True)
     builds = [Path(a.wt).resolve()] if a.one else [Path(x).resolve() for x in (a.old, a.new) if x]
     saved_clip = clipboard() if any(uses_os_clipboard(wt) for wt in builds) else None
+    unfocused = [f for f in map(never_focused, builds) if f]
     try:
         if a.one:
             wt = Path(a.wt).resolve()
@@ -390,6 +399,7 @@ def main():
         print(f"{len(todo)} script(s) x {a.runs} run(s) in {time.time()-t0:.0f} s; {'DIFFERENCES, see ' + str(diffs) if any_diff else 'all same'}")
         return 1 if any_diff else 0
     finally:
+        for f in unfocused: f.unlink(missing_ok=True)
         if saved_clip is not None: clipboard(saved_clip or " ")
 
 

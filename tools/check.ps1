@@ -241,7 +241,8 @@ if ($Full) { Step "build app with Steam" { dotnet build src/App --nologo -v q -p
 $appRuns = @()
 $runApp = $runApp -and $failed.Count -eq 0
 if ($runApp) {
-    Write-Host "== app node and screen tests started (a window opens for a moment)"
+    Write-Host "== app node and screen tests started (a window opens without taking the focus)"
+    Open-WindowsUnfocused $app | Out-Null
     $appRuns = @(Start-AllAppTests)
 }
 if ($onlyNames.Count -gt 0) { Step "tests named $Only" { Run-DotnetTests (Only-Filter) } }
@@ -250,6 +251,7 @@ elseif ($testsToRun.Count -gt 0) { Step "tests ($($testsToRun -join ', ')) but t
 if ($runApp) {
     Step "app node tests (headless, under coverage)" { Finish-AppTests "node" }
     Step "app screen tests" { Finish-AppTests "screen" }
+    Close-WindowsUnfocused $app
     Stop-Coverage
     if (-not $quickRun) { Step "app coverage floor" { Check-CoverageFloor } }
 }

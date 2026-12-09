@@ -26,6 +26,7 @@ $scenarios = @(Get-ChildItem (Join-Path $Packages "scenarios") -Directory -Error
 if (-not $Scenario -and $scenarios.Count -eq 1) { $Scenario = $scenarios[0] }
 if (-not $Scenario -or $scenarios -notcontains $Scenario) { throw "choose a scenario with -Scenario, one of: $($scenarios -join ', ') (in $Packages\scenarios; -Packages picks another folder)" }
 $app = Join-Path $repo "src\App"
+Close-WindowsUnfocused $app
 dotnet build $app --nologo -v q; Assert-Ran "the app does not build"
 dotnet build (Join-Path $repo "tools\NetRelay") --nologo -v q; Assert-Ran "the relay does not build"
 $relayDll = (Get-ChildItem (Join-Path $repo "tools\NetRelay\bin\Debug") -Recurse -Filter "NetRelay.dll" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName

@@ -33,6 +33,7 @@ public partial class TestRunner : Node
         KTable.Client.Clippings.FileAt = () => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ktable-testrun-clipboard.json");
         int passed = 0, failed = 0;
         bool screen = DisplayServer.GetName() != "headless";
+        if (screen) KTable.Dev.LockHarness.StayBehind();
         var kind = screen ? "screen tests" : "node tests";
         var only = (System.Environment.GetEnvironmentVariable("KTABLE_TESTS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         try

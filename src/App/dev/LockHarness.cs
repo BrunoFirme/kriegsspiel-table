@@ -59,6 +59,7 @@ public partial class LockHarness : Node
     public override void _Ready()
     {
         if (!_on) return;
+        StayBehind();
         GiveFocusBack();
         Engine.MaxFps = 60;
         ProjectSettings.SetSetting("gui/timers/tooltip_delay_sec", 100000.0);
@@ -476,6 +477,16 @@ public partial class LockHarness : Node
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int wide, int high, uint flags);
+
+    static readonly IntPtr BehindEveryWindow = new(1);
+    const uint KeepSize = 0x0001, KeepPlace = 0x0002, TakeNoFocus = 0x0010;
+
+    internal static void StayBehind()
+    {
+        if (OS.GetName() != "Windows" || !DisplayServer.WindowGetFlag(DisplayServer.WindowFlags.NoFocus)) return;
+        SetWindowPos((IntPtr)DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.WindowHandle), BehindEveryWindow, 0, 0, 0, 0, KeepSize | KeepPlace | TakeNoFocus);
+    }
 
     void GiveFocusBack()
     {

@@ -12,7 +12,7 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1 -Quick [-Only <test nam
 
 Everything a change must pass: the solution, the app and its release build, every test, the app's node tests (headless and under
 coverage, with every folder the app could write moved into a temporary one, fifteen minutes at most), the app's screen
-tests (the same runner in a real 1280×720 window, for what needs one; the window shows for a moment), the coverage
+tests (the same runner in a real 1280×720 window, for what needs one; the window cannot take the focus), the coverage
 floor (`covcheck.py`: the app's line coverage may not fall under its `FLOOR`, which is raised and never lowered),
 `codecheck.py`, and the module surface gate (`module-surface.py`). The node and screen tests run side by side and
 alongside the .NET tests, both connected to one `dotnet-coverage` server (two separate collections at once leave one
@@ -118,10 +118,14 @@ keeps the person's data, and the fixtures. Every run uses the same live path, so
 
 **No hands needed.** The app's harness (`src/App/dev/LockHarness.cs`, `--lock`) feeds the app its input as engine
 events, and the app reads the pointer through `Pointer`, which the harness drives, never the real cursor. The app's
-clipboard is kept in the app for the run (`AppClipboard.KeepInApp`). A lock window that comes to the front, as Windows
-lets a new window do, hands the focus straight back to the window that had it when the script started. Real input
-that reaches a lock window is swallowed; a real key or button press, or the window losing focus while the run holds a
-button, marks the run disturbed and it is played again.
+clipboard is kept in the app for the run (`AppClipboard.KeepInApp`). Real input that reaches a lock window is
+swallowed; a real key or button press marks the run disturbed and it is played again.
+
+**No focus taken.** The lock windows and the check's screen-test window open unable to take the focus: while they
+run, `app_lock.py` and `check.ps1` keep an `override.cfg` beside the app's project that sets the engine's no-focus
+flag on the main window, and remove it when they end. A run that was stopped can leave it behind; the next check or
+lock run removes it, and so does `net-test.ps1` before it opens the windows a person uses. An `override.cfg` with
+anything else in it is somebody's own and is left alone, and its windows then take the focus as usual.
 
 A build from before this, used as `--old`, still reads the real cursor and the real clipboard: the runner tells it not
 to move the cursor and blanks the clipboard before its runs only. Checkpoints that depend on where the pointer is can
