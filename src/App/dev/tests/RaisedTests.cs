@@ -130,6 +130,59 @@ static class RaisedTests
     }
 
     [NodeTest]
+    static Task A_wall_s_battlements_stay_on_the_left_of_its_course_along_a_wavering_run(TestRunner r)
+    {
+        const float LegM = 30, WaverM = 3, MerlonFromM = 0.05f;
+        Vector3[] line = [.. Enumerable.Range(0, 5).Select(i => new Vector3(i * LegM, 0, i % 2 * WaverM) * Upm)];
+        var mesh = new RaisedMesh { PerMetre = Upm };
+        RaisedLines.Add(mesh, StoneWall, line, _ => 0, MapStyles.Survey);
+        float top = RaisedLines.HighM(StoneWall, MapStyles.Survey);
+        float Off(Vector3 p)
+        {
+            int leg = Mathf.Clamp((int)(p.X / Upm / LegM), 0, line.Length - 2);
+            var (a, b) = (line[leg], line[leg + 1]);
+            return (p.Z - Mathf.Lerp(a.Z, b.Z, (p.X - a.X) / (b.X - a.X))) / Upm;
+        }
+        var merlons = mesh.Points.Where(p => p.Y / Upm > top + MerlonFromM).ToList();
+        Check.That(merlons.Count > 0, "the wall has its battlements");
+        Check.That(merlons.All(p => Off(p) < 0), $"every battlement stands on the left of the course, north of a run drawn east: {merlons.Count(p => Off(p) >= 0)} of {merlons.Count} south of it");
+        return Task.CompletedTask;
+    }
+
+    [NodeTest]
+    static Task Each_wall_reaches_the_3D_with_its_outside_on_its_left_and_its_towers_turned_along_it(TestRunner r)
+    {
+        const double Side = 60, MetresToTheUnit = 25;
+        var site = new BuiltSite { Width = Side, Height = Side, UnitsPerMetre = 1 / MetresToTheUnit, Grid = ReliefGrid.Flat(Side, Side), HeightUnit = 1, Manner = Manners.Gothic };
+        var middle = new Spot(Side / 2, Side / 2);
+        var castle = Defences.Lay(site, "s", Defences.Castle, middle, 3, 2, 0, 0, 0);
+        var old = castle.Clone();
+        old.Settings.Remove(Works.Sided);
+        foreach (var part in old.Parts.Where(p => p.Kind == PartKinds.Line && p.Class == Works.Wall))
+            part.At = BuiltGeometry.Flat(BuiltGeometry.Points(part.At).AsEnumerable().Reverse());
+        var centre = new Vector2((float)(middle.X / Side), (float)(middle.Y / Side));
+        foreach (var thing in new[] { castle, old })
+        {
+            var walls = BuiltPainter.ShapesOf(thing, Side, Side, Upm).Where(s => s.Kind == PartKinds.Line && s.Class == Works.Wall).ToList();
+            Check.That(walls.Count > 0, "the castle has its walls");
+            foreach (var wall in walls)
+            {
+                float away = 0;
+                for (int i = 0; i + 1 < wall.Uv.Length; i++)
+                {
+                    var leg = wall.Uv[i + 1] - wall.Uv[i];
+                    away += new Vector2(leg.Y, -leg.X).Dot((wall.Uv[i] + wall.Uv[i + 1]) / 2 - centre);
+                }
+                Check.That(away > 0, $"a wall of the {(thing == old ? "older" : "new")} castle reaches the 3D with its outside on its left");
+            }
+        }
+        var diagonal = Works.Lay(site, "s", [new Spot(10, 10), new Spot(30, 30)], Works.Wall, Works.ManyTowers, false);
+        var towers = BuiltPainter.ShapesOf(diagonal, Side, Side, Upm).Where(s => s.Kind == PartKinds.Sign && s.Class == "tower").ToList();
+        Check.That(towers.Count > 0 && towers.All(t => t.Turn == 450), $"towers stand square to their diagonal wall: {string.Join(", ", towers.Select(t => t.Turn))}");
+        return Task.CompletedTask;
+    }
+
+    [NodeTest]
     static Task A_wall_stair_is_laid_only_where_the_wall_runs_straight_past_it(TestRunner r)
     {
         const float LegM = 18, OnwardM = 40;
@@ -139,7 +192,7 @@ static class RaisedTests
             asked.Add(p);
             return false;
         }
-        Vector3[] line = [Vector3.Zero, new Vector3(LegM, 0, 0) * Upm, new Vector3(LegM, 0, -OnwardM) * Upm];
+        Vector3[] line = [Vector3.Zero, new Vector3(LegM, 0, 0) * Upm, new Vector3(LegM, 0, OnwardM) * Upm];
         RaisedLines.Add(new RaisedMesh { PerMetre = Upm }, StoneWall, line, _ => 0, MapStyles.Survey, Stands);
         float inner = LegM - RaisedLines.WideM(StoneWall, MapStyles.Survey) / 2;
         Check.That(asked.Count > 0, "the long straight leg takes a stair");

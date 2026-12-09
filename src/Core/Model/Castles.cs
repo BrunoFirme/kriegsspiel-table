@@ -107,6 +107,7 @@ public static partial class Castles
 
     static void Curtain(BuiltSite site, Style style, IReadOnlyList<Spot> ring, List<BuiltPart> parts, double towers = 1)
     {
+        ring = Works.Outwards(ring);
         var middle = Middle(ring);
         parts.Add(BuiltSite.Line(style.Wall, ring.Append(ring[0])));
         for (int i = 0; i < ring.Count; i++)
@@ -245,10 +246,10 @@ public static partial class Castles
         outer = Polygon(dice, centre - u * (radius * 0.15), u, radius * 0.7, radius * 0.48, 10, Play);
         Moat(g, outer.Concat(Polygon(dice, mound, u, hill * 1.25, hill * 1.25, 10, 0.05)).ToList() is var both ? Enclosures.Hull(both) : outer, shape);
         parts.Add(BuiltSite.Area(Forts.Platform, outer));
-        var top = Polygon(dice, mound, u, hill, hill, RingSides, 0.03);
+        var top = Works.Outwards(Polygon(dice, mound, u, hill, hill, RingSides, 0.03));
         parts.Add(BuiltSite.Area(Forts.Platform, top));
         parts.Add(BuiltSite.Line(style.Wall, top.Append(top[0])));
-        parts.AddRange(Abutting(outer, top).Select(run => BuiltSite.Line(style.Wall, run)));
+        parts.AddRange(Abutting(Works.Outwards(outer), top).Select(run => BuiltSite.Line(style.Wall, run)));
         if (dice.Chance(0.6)) parts.Add(Round(RoundTower, mound, hill * 0.45, RingSides));
         else parts.Add(BuiltSite.Block("keep", mound, u, hill * 0.8, hill * 0.8));
         parts.Add(BuiltSite.Line("track", [mound - u * hill, centre + u * (radius * 0.2)]));

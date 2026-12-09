@@ -102,6 +102,83 @@ public class WorksTests
         Assert.Empty(Of(Works.Lay(Site(), "s", Square, Works.Hedge, Works.FewTowers, true), PartKinds.Line, Works.Ditch));
     }
 
+    static bool OnLeft(List<Spot> course, Spot p)
+    {
+        int leg = Enumerable.Range(0, course.Count - 1).MinBy(i => p.FromSegment(course[i], course[i + 1]));
+        return (course[leg + 1] - course[leg]).Left.Dot(p - course[leg]) > 0;
+    }
+
+    static void DitchOnLeft(BuiltThing works)
+    {
+        var course = Works.Course(works);
+        var ditch = Of(works, PartKinds.Line, Works.Ditch).SelectMany(Points).ToList();
+        Assert.NotEmpty(ditch);
+        Assert.All(ditch, p => Assert.True(OnLeft(course, p), $"a ditch point at {p} lies on the inner side"));
+    }
+
+    [Fact]
+    public void A_wall_course_is_stored_with_its_outside_on_its_left_and_its_ditch_beyond_it()
+    {
+        var ring = Works.Lay(Site(), "s", Square.AsEnumerable().Reverse().ToList(), Works.Wall, Works.NoTowers, true);
+        Assert.True(Works.OutsideOnLeft(ring, Works.Course(ring)), "a ring drawn either way is stored with its outside on its left");
+        DitchOnLeft(ring);
+        Assert.All(Of(ring, PartKinds.Line, Works.Ditch).SelectMany(Points), p => Assert.False(Enclosures.Inside(Square.Take(4).ToList(), p)));
+
+        Spot east = new(40, 30), west = new(20, 30), townAt = new(30, 40);
+        var town = new BuiltThing { Kind = BuiltKinds.Settlement, Outline = BuiltGeometry.Flat([townAt.Stored, (townAt + new Spot(5, 0)).Stored]) };
+        var facing = Works.Lay(Site(others: town), "s", [east, west], Works.Wall, Works.NoTowers, true);
+        Assert.Equal(west, Works.Course(facing)[0]);
+        DitchOnLeft(facing);
+        Assert.All(Of(facing, PartKinds.Line, Works.Ditch).SelectMany(Points), p => Assert.True(p.Y < east.Y, "a wall by a town digs its ditch away from it"));
+
+        var alone = Works.Lay(Site(), "s", [east, west], Works.Wall, Works.NoTowers, true);
+        Assert.Equal(east, Works.Course(alone)[0]);
+        DitchOnLeft(alone);
+    }
+
+    [Fact]
+    public void Every_stone_wall_a_town_castle_or_camp_lays_is_told_its_outside_away_from_its_middle()
+    {
+        const double LeastShare = 0.85, KeepShare = 0.5;
+        var things = new List<BuiltThing>();
+        for (int seed = 0; seed < 4; seed++)
+        {
+            foreach (int manner in new[] { Manners.Gothic, Manners.Roman })
+                things.Add(Settlements.Lay(Site(manner: manner), "s", Middle, 9, seed, 0.75, 1, Plans.Value(Plans.Offered(manner)[0])));
+            foreach (int manner in new[] { Manners.Gothic, Manners.Continental, Manners.Roman })
+                things.Add(Defences.Lay(Site(manner: manner), "s", Defences.Castle, Middle, 3, seed, 0, 0, 0));
+            things.Add(Defences.Lay(Site(manner: Manners.Roman), "s", Defences.Camp, Middle, 4, seed, 0, 0, 0));
+        }
+        int walls = 0;
+        foreach (var thing in things)
+        {
+            var centre = BuiltThings.Round(thing).At;
+            var keeps = Of(thing, PartKinds.Block, "keep").Select(k => BuiltSite.Round(k).At).ToList();
+            foreach (var line in thing.Parts.Where(p => p.Kind == PartKinds.Line && p.Class == Works.Wall).Select(Points))
+            {
+                var mid = Enclosures.Middle(line);
+                if (thing.Kind == BuiltKinds.Settlement && !Works.Closed(line) && keeps.Any(k => (k - mid).Length < (centre - mid).Length * KeepShare)) continue;
+                if (!Works.OutsideOnLeft(thing, line)) line.Reverse();
+                var inside = Works.Closed(line) ? Enclosures.Middle(line.Take(line.Count - 1).ToList()) : centre;
+                var legs = Enumerable.Range(0, line.Count - 1).Select(i => (Leg: line[i + 1] - line[i], Middle: (line[i] + line[i + 1]) * 0.5)).ToList();
+                double outward = legs.Where(l => l.Leg.Left.Dot(l.Middle - inside) > 0).Sum(l => l.Leg.Length), all = legs.Sum(l => l.Leg.Length);
+                Assert.True(outward >= all * LeastShare, $"a {thing.Kind} wall faces out along {outward / all:P0} of its length");
+                walls++;
+            }
+        }
+        Assert.True(walls > 40, $"{walls} walls looked at");
+    }
+
+    [Fact]
+    public void A_tower_takes_the_bearing_of_the_wall_it_stands_on()
+    {
+        var diagonal = Works.Lay(Site(), "s", [new Spot(10, 10), new Spot(30, 30)], Works.Wall, Works.ManyTowers, false);
+        var towers = Of(diagonal, PartKinds.Sign, "tower");
+        Assert.NotEmpty(towers);
+        Assert.All(towers, t => Assert.Equal(450, Works.LegTurn(diagonal, BuiltSite.Round(t).At)));
+        Assert.Null(Works.LegTurn(new BuiltThing { Kind = BuiltKinds.Works }, Middle));
+    }
+
     [Fact]
     public void A_gate_opens_where_clicked_and_a_click_on_it_shuts_it()
     {

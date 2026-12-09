@@ -4,11 +4,12 @@ public static class Works
 {
     public const string Wall = "wall", Palisade = "palisade", Rampart = "rampart", Ditch = "ditch", Trench = "trench", Wire = "wire", StoneWall = Settlements.GardenWall, Hedge = "hedge",
         Fence = "fence";
-    public const string Work = "work", Towers = "towers", Dug = "dug";
+    public const string Work = "work", Towers = "towers", Dug = "dug", Sided = "sided";
     public const int NoTowers = 0, FewTowers = 1, ManyTowers = 2;
     const string Tower = "tower";
 
     static readonly string[] Classes = [Wall, Palisade, Rampart, Ditch, Trench, Wire, StoneWall, Hedge, Fence];
+    static readonly string[] Circuits = [Wall, Palisade, "wardwall"];
     public static IReadOnlyList<string> All => Classes;
     public static readonly IReadOnlyList<string> Fields = [StoneWall, Hedge, Fence];
 
@@ -47,6 +48,60 @@ public static class Works
         return Closed(course) ? course.Take(course.Count - 1).ToList() : course;
     }
 
+    public static bool OutsideOnLeft(BuiltThing owner, IReadOnlyList<Spot> line)
+    {
+        if (Closed(line)) return Twice(line) >= 0;
+        return owner.Kind == BuiltKinds.Works || owner.Setting(Sided, 0) > 0 || Away(line, BuiltThings.Round(owner).At) >= 0;
+    }
+
+    public static List<Spot> Oriented(BuiltSite site, IReadOnlyList<Spot> course)
+    {
+        var laid = course.ToList();
+        if (laid.Count < 2) return laid;
+        var middle = Enclosures.Middle(laid);
+        var place = site.Others.Where(o => o.Kind == BuiltKinds.Settlement).Select(BuiltThings.Round).Where(r => r.Reach > 0)
+            .OrderBy(r => (r.At - middle).Length - r.Reach).Select(r => ((Spot At, double Reach)?)r).FirstOrDefault();
+        bool near = place is { } p && (p.At - middle).Length < p.Reach * NearPlaceReaches;
+        if (Closed(laid) ? Twice(laid) < 0 : near && Away(laid, place!.Value.At) < 0) laid.Reverse();
+        return laid;
+    }
+
+    public static int? LegTurn(BuiltThing owner, Spot at)
+    {
+        double best = double.MaxValue;
+        Spot? leg = null;
+        foreach (var part in owner.Parts)
+        {
+            if (part.Kind != PartKinds.Line || Array.IndexOf(Circuits, part.Class) < 0) continue;
+            var line = BuiltGeometry.Points(part.At).Select(Spot.Of).ToList();
+            for (int i = 0; i + 1 < line.Count; i++)
+            {
+                double off = at.FromSegment(line[i], line[i + 1]);
+                if (off < best && (line[i + 1] - line[i]).Length > 1e-9) (best, leg) = (off, line[i + 1] - line[i]);
+            }
+        }
+        return leg is { } way ? (int)Math.Round(Math.Atan2(way.Y, way.X) * 1800 / Math.PI) : null;
+    }
+
+    public static List<Spot> Outwards(IReadOnlyList<Spot> ring)
+    {
+        var laid = ring.ToList();
+        if (Twice(laid) < 0) laid.Reverse();
+        return laid;
+    }
+
+    public static BuiltThing Marked(BuiltThing thing)
+    {
+        thing.Settings[Sided] = 1;
+        return thing;
+    }
+
+    static double Twice(IReadOnlyList<Spot> ring) =>
+        Enumerable.Range(0, ring.Count).Sum(i => ring[i].X * ring[(i + 1) % ring.Count].Y - ring[(i + 1) % ring.Count].X * ring[i].Y);
+
+    static double Away(IReadOnlyList<Spot> line, Spot from) =>
+        Enumerable.Range(0, line.Count - 1).Sum(i => (line[i + 1] - line[i]).Left.Dot((line[i] + line[i + 1]) * 0.5 - from));
+
     public static List<Spot> Straightened(IReadOnlyList<Spot> stroke, double tolerance)
     {
         if (stroke.Count < 3) return stroke.ToList();
@@ -76,10 +131,11 @@ public static class Works
     public static BuiltThing Lay(BuiltSite site, string sheet, IReadOnlyList<Spot> course, string cls, int towers, bool ditch, IReadOnlyList<Spot>? gates = null,
         IReadOnlyList<Spot>? kept = null)
     {
+        course = Oriented(site, course);
         var thing = new BuiltThing
         {
             Sheet = sheet, Kind = BuiltKinds.Works, Outline = BuiltGeometry.Flat(course.Select(p => p.Stored)),
-            Settings = { [Work] = Math.Max(0, Array.IndexOf(Classes, cls)), [Towers] = Math.Clamp(towers, NoTowers, ManyTowers), [Dug] = ditch ? 1 : 0, [Manners.Setting] = site.Manner },
+            Settings = { [Work] = Math.Max(0, Array.IndexOf(Classes, cls)), [Towers] = Math.Clamp(towers, NoTowers, ManyTowers), [Dug] = ditch ? 1 : 0, [Manners.Setting] = site.Manner, [Sided] = 1 },
         };
         if (course.Count < 2 || !Is(cls)) return thing;
         Raise(site, thing.Parts, course, cls, towers, ditch && HasDitch(cls), HasGates(cls) ? gates ?? Crossed(site, course) : [], kept ?? []);
@@ -139,7 +195,7 @@ public static class Works
 
     static void DigDitch(BuiltSite site, List<BuiltPart> parts, IReadOnlyList<Spot> course, IReadOnlyList<Spot> gates)
     {
-        var off = Outward(site, course).ToList();
+        var off = Outward(course).ToList();
         var line = course.Select((p, i) => p + off[i] * site.M(DitchOffM)).ToList();
         bool Clear(Spot p) => !site.Wet(p) && site.Downhill(p).Length < BuiltSite.SteepestBuilt;
         var run = new List<Spot>();
@@ -169,20 +225,14 @@ public static class Works
         return off[^1];
     }
 
-    static IEnumerable<Spot> Outward(BuiltSite site, IReadOnlyList<Spot> course)
+    static IEnumerable<Spot> Outward(IReadOnlyList<Spot> course)
     {
         bool closed = Closed(course);
-        var middle = closed ? Enclosures.Middle(course.Take(course.Count - 1).ToList()) : Enclosures.Middle(course);
-        var place = site.Others.Where(o => o.Kind == BuiltKinds.Settlement).Select(BuiltThings.Round).Where(r => r.Reach > 0)
-            .OrderBy(r => (r.At - middle).Length - r.Reach).Select(r => ((Spot At, double Reach)?)r).FirstOrDefault();
         for (int i = 0; i < course.Count; i++)
         {
             Spot into = i > 0 ? (course[i] - course[i - 1]).Unit : closed ? (course[0] - course[^2]).Unit : (course[1] - course[0]).Unit;
             Spot onward = i + 1 < course.Count ? (course[i + 1] - course[i]).Unit : closed ? (course[1] - course[0]).Unit : into;
-            var normal = (into.Left + onward.Left).Unit;
-            var from = closed ? middle : place is { } near && (near.At - course[i]).Length < near.Reach * NearPlaceReaches ? near.At : (Spot?)null;
-            if (from is { } inner && normal.Dot(course[i] - inner) < 0) normal = normal * -1;
-            yield return normal;
+            yield return (into.Left + onward.Left).Unit;
         }
     }
 

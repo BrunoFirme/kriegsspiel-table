@@ -1230,6 +1230,7 @@ sealed class BuildTool
         if (_c.Tool != Tool.Build || _c.Rig == null) return;
         var mat = new StandardMaterial3D { AlbedoColor = Brass, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true };
         if (_ghost != null && _sheet != null) Outline(mat, _sheet, _ghost, GhostPx, default);
+        if (_ghost is { Kind: BuiltKinds.Works } && _sheet != null) Arrows(mat, _sheet, _ghost, default);
         if ((Brushing || Painting) && _c.Ground(Pointer.In(_c.Scene.GetViewport())) is { } at) _overlay.RibbonPx(_overlay.Mesh, mat, Ring(at, Brush), Lift, GhostPx);
         if (Lining && Doing != BuildPrefs.Roads && _path is { Count: >= 3 } outline) _overlay.RibbonPx(_overlay.Mesh, mat, Ring(outline[0], _overlay.Px(ClosePx)), Lift, GhostPx);
         if (Doing == BuildPrefs.Blocks)
@@ -1249,6 +1250,7 @@ sealed class BuildTool
         if (PickedParts is { Count: > 0 } parts)
             foreach (int part in parts) Trace(mat, on, picked.Parts[part], PickedPx, shift);
         else if (!quiet) Outline(mat, on, picked, PickedPx, shift);
+        if (picked.Kind == BuiltKinds.Works && (_grabbed == null || shift != default)) Arrows(mat, on, picked, shift);
         if (_part >= 0 || Adding != null || Corners(picked) is not { } trace) return;
         bool ring = Closes(picked);
         var corners = trace.Corners.ToList();
@@ -1300,6 +1302,25 @@ sealed class BuildTool
         if (points.Count == 1) return Ring(points[0], _overlay.Px(PickPx * 0.6f));
         if (part.Kind is PartKinds.Block or PartKinds.Area) points.Add(points[0]);
         return points;
+    }
+
+    internal const float ArrowFromPx = 6, ArrowPx = 8, ArrowWidePx = 5;
+
+    void Arrows(StandardMaterial3D mat, SheetDef on, BuiltThing works, Vec2 shift)
+    {
+        var course = Works.Course(works);
+        if (course.Count < 2) return;
+        double way = Works.OutsideOnLeft(works, course) ? 1 : -1, from = _overlay.Px(ArrowFromPx), tip = _overlay.Px(ArrowFromPx + ArrowPx), wide = _overlay.Px(ArrowWidePx);
+        var marks = new List<List<Vec2>>();
+        static Vec2 Toward(Vec2 v, double by) => new(v.X / v.Length * by, v.Z / v.Length * by);
+        for (int i = 0; i + 1 < course.Count; i++)
+        {
+            Spot a = course[i], b = course[i + 1], middle = (a + b) * 0.5;
+            Vec2 at = Off(on, middle) + shift, along = Off(on, b) - Off(on, a), outward = Off(on, middle + (b - a).Left * way) + shift - at;
+            if (along.Length < tip * 2 || outward.Length <= 0) continue;
+            marks.Add([at + Toward(outward, from) - Toward(along, wide), at + Toward(outward, tip), at + Toward(outward, from) + Toward(along, wide)]);
+        }
+        if (marks.Count > 0) _overlay.RibbonsPx(_overlay.Mesh, mat, marks, Lift, PickedPx);
     }
 
     static List<Vec2> Ring(Vec2 c, double r, int steps = (int)RingSteps)

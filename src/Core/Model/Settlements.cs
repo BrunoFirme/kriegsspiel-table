@@ -71,7 +71,7 @@ public static class Settlements
     {
         var thing = Laid(site.Near(centre, radius * AroundReaches), sheet, centre, radius, seed, houses, walls, plan, old, byHand, shape);
         if (site.UnitsPerMetre > 0) thing.Settings.TryAdd(BuiltThings.Scale, site.UnitsPerMetre);
-        return thing;
+        return Works.Marked(thing);
     }
 
     static BuiltThing Laid(BuiltSite site, string sheet, Spot centre, double radius, int seed, double houses, double walls, double plan, bool old,

@@ -335,7 +335,7 @@ public static class Defences
 
     public static BuiltThing Lay(BuiltSite site, string sheet, string kind, Spot asked, double radius, int seed, int bastions, double outworks, double turn, bool pierced = true,
         int plan = -1) =>
-        kind switch
+        Works.Marked(kind switch
     {
         Fortress when site.Manner is Manners.Byzantine or Manners.Saracen => LayCastle(site, sheet, asked, radius, seed, turn, 1, pierced, plan),
         Camp or Fortress => Camps.Lay(site, sheet, asked, radius, seed, turn),
@@ -346,7 +346,7 @@ public static class Defences
         Laager => LayLaager(site, sheet, asked, radius, seed, turn),
         Redoubt => Forts.Lay(site, sheet, asked, radius, seed, 0, outworks, turn),
         _ => Forts.Lay(site, sheet, asked, radius, seed, Math.Max(bastions, Forts.FewestBastions), outworks, turn),
-    };
+    });
 
     public static Kind Named(BuiltThing fort) => new[] { Camped, Hilled, Walled, Starred, Kept, Boxed, Fielded, Gunned, Wagoned }.First(kind => kind.Id == KindOf(fort));
 

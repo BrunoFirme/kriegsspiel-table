@@ -233,7 +233,7 @@ public static class Enclosures
         var gates = Gates(site, ring, streets, parts);
         foreach (var gate in opened ?? [])
             if (!gates.Any(g => (g - gate).Length < site.M(HandApartM))) gates.Add(gate);
-        var stepped = Stepped(site, ring).Select(p => Ashore(site, Middle(ring), p)).ToList();
+        var stepped = Stepped(site, Works.Outwards(ring)).Select(p => Ashore(site, Middle(ring), p)).ToList();
         double flank = site.M(masonry ? GateLongM : GapM) / 2;
         bool Shut(int i) => Clear(stepped[i % stepped.Count]) && !gates.Any(g => (g - stepped[i % stepped.Count]).Length < site.M(GateHalfM));
         bool Into(int i) => Sheer(site, stepped[(i + stepped.Count - 1) % stepped.Count], stepped[i]);

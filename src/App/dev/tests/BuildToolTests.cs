@@ -234,6 +234,58 @@ static class BuildToolTests
     static readonly Vector2 OffScreen = new(-100000, -100000);
     const float RingWithin = 0.5f;
 
+    [NodeTest]
+    static async Task A_laid_wall_raises_its_battlements_on_the_side_of_its_ditch(TestRunner r)
+    {
+        var t = await Ground(r);
+        var sheet = t.S.View.Sheets[0];
+        var site = BuildTool.Site(t.S, sheet);
+        Spot On(Vec2 at) => Spot.Of(BuiltGeometry.ToSheet(sheet, at));
+        foreach (var course in new[] { new[] { new Vec2(-15, -15), new Vec2(5, -15) }, [new Vec2(5, 5), new Vec2(-15, 5)] })
+        {
+            var wall = Works.Lay(site, sheet.Id, course.Select(On).ToList(), Works.Wall, Works.NoTowers, true);
+            float upm = (float)site.UnitsPerMetre;
+            var shapes = BuiltPainter.ShapesOf(wall, KTable.Core.Model.Ground.FullWidth(sheet), BuiltGeometry.FullHeight(sheet), upm);
+            Vector3[] World(BuiltPainter.Shape s) => s.Uv.Select(uv => Coords.ToWorld(KTable.Core.Model.Ground.FromUv(sheet, uv.X, uv.Y))).ToArray();
+            var line = World(shapes.First(s => s.Kind == PartKinds.Line && s.Class == Works.Wall));
+            var ditch = World(shapes.First(s => s.Kind == PartKinds.Line && s.Class == Works.Ditch));
+            var mesh = new RaisedMesh { PerMetre = upm };
+            RaisedLines.Add(mesh, shapes.First(s => s.Class == Works.Wall), line, _ => 0, MapStyles.Survey);
+            float top = RaisedLines.HighM(shapes.First(s => s.Class == Works.Wall), MapStyles.Survey) * upm;
+            Vector3 across = new Vector3(-(line[^1] - line[0]).Z, 0, (line[^1] - line[0]).X).Normalized(), mid = (line[0] + line[^1]) / 2;
+            var merlons = mesh.Points.Where(p => p.Y > top * 1.01f).ToList();
+            float ditchSide = ((ditch[0] + ditch[^1]) / 2 - mid).Dot(across);
+            Check.That(merlons.Count > 0 && merlons.All(p => (p - mid).Dot(across) * ditchSide > 0), "the battlements stand over the ditch, on the wall's outside");
+        }
+    }
+
+    [NodeTest]
+    static async Task A_picked_wall_points_an_arrow_out_of_its_outside_and_none_in(TestRunner r)
+    {
+        var t = await Ground(r);
+        var build = t.Table.Build;
+        var sheet = t.S.View.Sheets[0];
+        Spot On(Vec2 at) => Spot.Of(BuiltGeometry.ToSheet(sheet, at));
+        Vec2 from = new(-15, -15), to = new(5, -15), middle = new(-5, -15);
+        t.S.Do(new LayBuilt { Thing = Works.Lay(BuildTool.Site(t.S, sheet), sheet.Id, [On(from), On(to)], Works.Wall, Works.NoTowers, false) });
+        await r.Frames(2);
+        t.Table.Settings.Build.Do(BuildPrefs.Pick);
+        build.Press(middle, false);
+        build.Release();
+        await r.Frames(2);
+        var wall = t.S.View.Built.Last();
+        Check.Equal(wall.Id, build.Picked?.Id, "a click on the wall picks it");
+        var course = Works.Course(wall);
+        var outside = BuiltGeometry.ToWorld(sheet, ((course[0] + course[1]) * 0.5 + (course[1] - course[0]).Left).Stored) - middle;
+        double px = t.Table.Overlay.Px(1), across = outside.Length;
+        var mesh = t.Table.Overlay.Mesh;
+        var marks = Enumerable.Range(0, mesh.GetSurfaceCount()).SelectMany(i => (Vector3[])mesh.SurfaceGetArrays(i)[(int)Mesh.ArrayType.Vertex])
+            .Select(v => new Vec2(v.X, -v.Z) - middle).Where(v => System.Math.Abs(v.X) < BuildTool.ArrowWidePx * 2 * px)
+            .Select(v => (v.X * outside.X + v.Z * outside.Z) / across / px).ToList();
+        Check.That(marks.Any(off => off > BuildTool.ArrowFromPx + BuildTool.ArrowPx / 2), "an arrow stands out on the wall's outside");
+        Check.That(marks.All(off => off > -BuildTool.ArrowFromPx), $"and nothing on its inside: deepest {marks.Min():0.0} px");
+    }
+
     static System.Collections.Generic.List<Vector3> SurfaceMiddles(OfflineTable t)
     {
         var mesh = t.Table.Overlay.Mesh;

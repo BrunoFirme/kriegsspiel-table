@@ -56,6 +56,7 @@ public static class Camps
 
     static void Rampart(BuiltSite site, List<Spot> ring, Spot[] gates, double towersApartM, List<BuiltPart> parts, bool square = false, double size = 0)
     {
+        ring = Works.Outwards(ring);
         var stepped = new List<Spot>();
         for (int i = 0; i < ring.Count; i++)
         {

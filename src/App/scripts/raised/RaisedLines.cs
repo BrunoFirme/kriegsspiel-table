@@ -102,7 +102,6 @@ static class RaisedLines
         }
         if (RunOf(s, style) is not { } run) return;
         float half = run.WideM / 2 * m.PerMetre, high = run.HighM * m.PerMetre, sink = SinkM * m.PerMetre, walked = 0, stairAt = StairFromM * m.PerMetre;
-        var within = RaisedFrame.Middle(world) with { Y = 0 };
         var flat = Array.ConvertAll(world, w => w with { Y = 0 });
         var pieces = new List<(Vector3 From, Vector3 To, int Leg)>(Legged(world, PieceM * m.PerMetre));
         if (pieces.Count == 0) return;
@@ -124,8 +123,7 @@ static class RaisedLines
             var (p, q, leg) = pieces[i];
             var along = (q - p) with { Y = 0 };
             if (along.LengthSquared() < 1e-12f) continue;
-            var side = new Vector3(-along.Z, 0, along.X).Normalized() * half;
-            if (run.Merlons && side.Dot(((p + q) / 2 - within) with { Y = 0 }) < 0) side = -side;
+            var side = -LeftOf(along) * half;
             float tp = crest[i] + high, tq = crest[i + 1] + high;
             if (lastAlong is { } was) Bend(m, p, was, along, half, tp, height, run.Paint);
             firstAlong ??= along;

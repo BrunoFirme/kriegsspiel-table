@@ -91,6 +91,9 @@ public sealed class BuiltPainter
         {
             var uv = BuiltGeometry.Points(part.At).Select(p => new Vector2(p.X, p.Y) * scale).ToArray();
             if (uv.Length == 0) continue;
+            int turn = part.Turn;
+            if (part.Kind == PartKinds.Line && part.Class == Works.Wall && !Works.OutsideOnLeft(thing, BuiltGeometry.Points(part.At).Select(Spot.Of).ToList())) Array.Reverse(uv);
+            else if (part.Kind == PartKinds.Sign && part.Class == "tower" && turn == 0) turn = Works.LegTurn(thing, BuiltSite.Round(part).At) ?? 0;
             var box = new Rect2(uv[0], Vector2.Zero);
             foreach (var p in uv) box = box.Expand(p);
             int own = ZoneOverrides.CultureId(part.Culture) is { } id ? Manners.For(epoch, Manners.Of(id)) : warded(part) ? mix.Ward : -1;
@@ -99,7 +102,7 @@ public sealed class BuiltPainter
             bool drawn = part.Class == "bridge" && gatehouses.Any(g => (g - BuiltSite.Round(part).At).Length / per < BuiltShapes.GateNearM);
             string cls = drawn ? BuiltShapes.Drawbridge : WealthLooks.ClassOf(part, own >= 0 ? own : mix.Lays, laidAt);
             bool core = reach > 0 && part.Kind == PartKinds.Block && (BuiltSite.Round(part).At - middle).Length < reach * CoreShare;
-            shapes.Add(new Shape(part.Kind, cls, uv, box, part.Turn, BuiltHand.Rank(part.Kind, part.Class), per * size, mix.Lays,
+            shapes.Add(new Shape(part.Kind, cls, uv, box, turn, BuiltHand.Rank(part.Kind, part.Class), per * size, mix.Lays,
                 own >= 0 ? own : mix.Builds,
                 own >= 0 ? own : mix.Adorns, own >= 0 ? Mathf.PosMod(town + 0.5f, 1) : town, ravaged, foot, part.Storeys, part.Roof, part.Cover, part.Surface,
                 reach > 0 ? (float)(reach / per) : 0, core));
