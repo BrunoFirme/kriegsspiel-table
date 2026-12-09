@@ -512,22 +512,14 @@ public static class Works
         Wall => WallHalfM, Palisade => PalisadeHalfM, Rampart => RampartHalfM, Ditch => DitchHalfM, Trench or Wire => TrenchHalfM, _ => FieldHalfM,
     };
 
-    public static BuiltThing? Cleared(BuiltThing place, BuiltThing works, double perMetre)
+    public static BuiltThing? Cleared(BuiltThing place, BuiltThing laid, double perMetre)
     {
-        if (place.Kind is not (BuiltKinds.Settlement or BuiltKinds.Details) || works.Kind != BuiltKinds.Works || place.Sheet != works.Sheet) return null;
-        var lines = works.Parts.Where(p => p.Kind == PartKinds.Line && Is(p.Class)).Select(p => BuiltGeometry.Points(p.At).Select(Spot.Of).ToList()).Where(l => l.Count >= 2).ToList();
+        bool works = laid.Kind == BuiltKinds.Works;
+        bool clears = works ? place.Kind is BuiltKinds.Settlement or BuiltKinds.Details : laid.Kind is BuiltKinds.Settlement or BuiltKinds.Fort && place.Kind == BuiltKinds.Details;
+        if (!clears || place.Sheet != laid.Sheet) return null;
+        var lines = laid.Parts.Where(p => works ? p.Kind == PartKinds.Line && Is(p.Class) : BuiltSite.IsDefence(p))
+            .Select(p => BuiltGeometry.Points(p.At).Select(Spot.Of).ToList()).Where(l => l.Count >= 2).ToList();
         if (lines.Count == 0) return null;
-        double half = HalfM(ClassOf(works)) * perMetre;
-        bool InTheWay(BuiltPart part) => part.Kind switch
-        {
-            PartKinds.Block => part.Class != "gatehouse" && lines.Any(l => BuiltRoads.Reach(part, l) < half),
-            PartKinds.Area => part.Class is "garden" or "orchard" or "pond" or "yard" or "churchyard" && lines.Any(l => BuiltRoads.Reach(part, l) < half),
-            PartKinds.Sign => part.Class is not ("bridge" or "ford" or Tower or "cross" or "flag" or "gun") && lines.Any(l => BuiltRoads.Reach(part, l) < half),
-            _ => false,
-        };
-        if (!place.Parts.Any(InTheWay)) return null;
-        var cleared = place.Clone();
-        cleared.Parts.RemoveAll(InTheWay);
-        return cleared;
+        return BuiltRoads.Cleared(place, lines, (works ? HalfM(ClassOf(laid)) : WallHalfM) * perMetre, !works || !Fields.Contains(ClassOf(laid)));
     }
 }

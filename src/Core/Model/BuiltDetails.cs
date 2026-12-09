@@ -210,7 +210,7 @@ public static class BuiltDetails
         Dice Of(int i, int j, int what) => new(seed + what, unchecked(here ^ i * StepSalt ^ j * RowSalt));
         Spot At(int i, int j) => middle + along * (i * step) + across * ((j + Of(i, j, 3).Between(-RowWander, RowWander)) * deep);
         bool Here(Spot q) => (int)Math.Floor(q.X / country) == rx && (int)Math.Floor(q.Y / country) == ry;
-        bool Open(Spot a, Spot b) => site.WaterCrossing(a, b) == null && !roads.Any(r => BuiltSite.Crossing(a, b, r.A, r.B) != null);
+        bool Open(Spot a, Spot b) => site.WaterCrossing(a, b) == null && !roads.Any(r => BuiltSite.Crossing(a, b, r.A, r.B) != null) && !site.DefenceAcross(a, b);
         bool Holds(Spot a, Spot b) => Here(a) && Here(b) && passed(a) && passed(b) && Farmland(site, a) && site.Along(a, b, MostLegSamples).All(q => Farmland(site, q)) && Open(a, b)
             && !site.BuiltAcross(a, b) && !farmed(a, b);
         Spot[] beside = [along * site.M(WetReachM), along * -site.M(WetReachM), across * site.M(WetReachM), across * -site.M(WetReachM)];

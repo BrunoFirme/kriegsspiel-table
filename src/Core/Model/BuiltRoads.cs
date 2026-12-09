@@ -233,28 +233,37 @@ public static class BuiltRoads
     public static BuiltThing? MadeWay(BuiltThing place, BuiltThing line, double unitsPerMetre)
     {
         if (place.Kind is not (BuiltKinds.Settlement or BuiltKinds.Details) || line.Parts.FirstOrDefault(p => p.Kind == PartKinds.Line) is not { } laid) return null;
-        var path = BuiltGeometry.Points(laid.At).Select(Spot.Of).ToList();
-        double half = HalfWidthM(laid.Class) * unitsPerMetre;
+        return Cleared(place, [BuiltGeometry.Points(laid.At).Select(Spot.Of).ToList()], HalfWidthM(laid.Class) * unitsPerMetre, true);
+    }
+
+    static readonly string[] Gapped = ["hedge", "ditch", "palisade", "fence", Settlements.GardenWall];
+
+    public static BuiltThing? Cleared(BuiltThing place, IReadOnlyList<List<Spot>> paths, double half, bool cuts)
+    {
+        bool Near(BuiltPart part, double within) => paths.Any(path => Reach(part, path) < within);
         bool InTheWay(BuiltPart part) => part.Kind switch
         {
-            PartKinds.Block => part.Class != "gatehouse" && Reach(part, path) < half,
-            PartKinds.Area => part.Class is "garden" or "orchard" or "pond" or "yard" or "churchyard" && Reach(part, path) < half,
-            PartKinds.Sign => part.Class is not ("bridge" or "ford" or "tower" or "cross" or "flag" or "gun") && Reach(part, path) < half,
-            _ => part.Class == "fence" && Reach(part, path) <= 0,
+            PartKinds.Block => part.Class != "gatehouse" && Near(part, half),
+            PartKinds.Area => part.Class is "garden" or "orchard" or "pond" or "yard" or "churchyard" && Near(part, half),
+            PartKinds.Sign => part.Class is not ("bridge" or "ford" or "tower" or "cross" or "flag" or "gun") && Near(part, half),
+            _ => part.Class == "fence" && Ringed(part) && paths.Any(path => Reach(part, path) <= 0),
         };
-        bool Hedged(BuiltPart part) => part.Kind == PartKinds.Line && part.Class is "hedge" or "ditch" or "palisade" && Legs(part).Any(leg => Across(leg.A, leg.B, path) != null);
+        bool Hedged(BuiltPart part) => cuts && part.Kind == PartKinds.Line && Array.IndexOf(Gapped, part.Class) >= 0
+            && Legs(part).Any(leg => paths.Any(path => Across(leg.A, leg.B, path) != null));
         if (!place.Parts.Any(p => InTheWay(p) || Hedged(p))) return null;
         var cleared = place.Clone();
         cleared.Parts.RemoveAll(InTheWay);
         for (int i = cleared.Parts.Count - 1; i >= 0; i--)
         {
             if (!Hedged(cleared.Parts[i])) continue;
-            var cut = Cut(cleared.Parts[i], path, half).ToList();
+            var cut = paths.Aggregate(new List<BuiltPart> { cleared.Parts[i] }, (parts, path) => parts.SelectMany(part => Cut(part, path, half)).ToList());
             cleared.Parts.RemoveAt(i);
             cleared.Parts.InsertRange(i, cut);
         }
         return cleared;
     }
+
+    static bool Ringed(BuiltPart part) => BuiltGeometry.Points(part.At) is { Count: > 2 } points && points[0] == points[^1];
 
     static IEnumerable<(Spot A, Spot B)> Legs(BuiltPart part)
     {
@@ -269,20 +278,27 @@ public static class BuiltRoads
         return null;
     }
 
+    static IEnumerable<Spot> Crossings(Spot a, Spot b, IReadOnlyList<Spot> path)
+    {
+        for (int i = 0; i + 1 < path.Count; i++)
+            if (BuiltSite.Crossing(a, b, path[i], path[i + 1]) is { } at) yield return at;
+    }
+
     static IEnumerable<BuiltPart> Cut(BuiltPart hedge, IReadOnlyList<Spot> path, double half)
     {
         var points = BuiltGeometry.Points(hedge.At).Select(Spot.Of).ToList();
         var run = new List<Spot> { points[0] };
         for (int k = 1; k < points.Count; k++)
         {
-            if (Across(points[k - 1], points[k], path) is { } at)
+            Spot from = points[k - 1], to = points[k], along = (to - from).Unit;
+            foreach (var at in Crossings(from, to, path).OrderBy(c => (c - from).Length))
             {
-                var along = (points[k] - points[k - 1]).Unit;
-                if ((at - points[k - 1]).Length > half) run.Add(at - along * half);
+                var stop = at - along * half;
+                if (run.Count > 0 && (stop - run[^1]).Dot(along) > 0) run.Add(stop);
                 if (run.Count > 1) yield return BuiltSite.Line(hedge.Class, run);
-                run = (points[k] - at).Length > half ? [at + along * half] : [];
+                run = (to - at).Length > half ? [at + along * half] : [];
             }
-            run.Add(points[k]);
+            run.Add(to);
         }
         if (run.Count > 1) yield return BuiltSite.Line(hedge.Class, run);
     }

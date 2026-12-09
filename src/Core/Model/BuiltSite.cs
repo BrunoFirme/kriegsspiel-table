@@ -56,7 +56,7 @@ public sealed class BuiltSite
     const int DryBearings = 16, DryRings = 5, MostDrySteps = 24;
     static readonly string[] RoadClasses = ["track", "lane", "street", "road", "chaussee", "highway"];
     static readonly string[] WaterClasses = ["stream", "river", "moat", "ditch"];
-    List<(Spot A, Spot B, string Class)>? _waters, _roads;
+    List<(Spot A, Spot B, string Class)>? _waters, _roads, _defences;
     List<(Spot At, double Reach)>? _stands, _standing;
     List<(Spot At, double Reach, List<Spot>? Ring)>? _places;
     List<(Spot A, Spot B, double Half)>? _ways;
@@ -212,13 +212,24 @@ public sealed class BuiltSite
 
     public IReadOnlyList<(Spot A, Spot B, string Class)> Waters => _waters ??= Parts.Where(IsWater).SelectMany(Legs).ToList();
 
+    static readonly string[] DefenceClasses = [Works.Wall, Works.Palisade, Works.Rampart, Works.Ditch, Works.Trench, "wardwall", "fosse", Castles.Cut];
+
+    public static bool IsDefence(BuiltPart part) => part.Kind == PartKinds.Line && Array.IndexOf(DefenceClasses, part.Class) >= 0;
+
+    IReadOnlyList<(Spot A, Spot B, string Class)> DefenceLegs =>
+        _defences ??= Others.Where(t => t.Kind != BuiltKinds.Details).SelectMany(t => t.Parts).Where(IsDefence).SelectMany(Legs).ToList();
+
+    LegGrid DefenceGrid => _defenceGrid ??= new LegGrid(DefenceLegs.Select(leg => (leg.A, leg.B)), Width, Height);
+
+    public bool DefenceAcross(Spot a, Spot b) => DefenceGrid.Along(a, b).Any(i => Crossing(a, b, DefenceLegs[i].A, DefenceLegs[i].B) != null);
+
     public static Spot? Crossing(Spot a, Spot b, Spot c, Spot d)
     {
         double sc = Side(c, d, a), sd = Side(c, d, b);
         return Side(a, b, c) * Side(a, b, d) < 0 && sc * sd < 0 ? a + (b - a) * (sc / (sc - sd)) : null;
     }
 
-    LegGrid? _roadGrid, _waterGrid;
+    LegGrid? _roadGrid, _waterGrid, _defenceGrid;
 
     LegGrid RoadGrid => _roadGrid ??= new LegGrid(RoadLegs.Select(leg => (leg.A, leg.B)), Width, Height);
 

@@ -849,6 +849,9 @@ sealed class BuildTool
             if (BuiltDetails.Cleared(other, stroke, laid.Setting(BuiltDetails.Radius, 0)) is { } cleared)
                 batch.Items.Insert(0, cleared.Parts.Count == 0 ? new RemoveBuilt { Id = other.Id } : new SetBuilt { Thing = cleared });
         double perMetre = s.View.BuiltPerMetre ?? 0;
+        if (laid.Kind is BuiltKinds.Settlement or BuiltKinds.Fort)
+            foreach (var other in s.View.Built.Where(b => b.Sheet == laid.Sheet && b.Kind == BuiltKinds.Details).ToList())
+                if (Works.Cleared(other, laid, perMetre) is { } fields) batch.Items.Add(new SetBuilt { Thing = fields });
         if (laid.Kind == BuiltKinds.Works)
         {
             foreach (var other in s.View.Built.Where(b => b.Sheet == laid.Sheet && b.Id != laid.Id).ToList())

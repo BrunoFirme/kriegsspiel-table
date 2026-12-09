@@ -335,6 +335,60 @@ public class BuiltJoinTests
         Assert.Contains(hedges, h => Points(h).Any(p => Math.Abs(p.X - (25 - half)) < 0.01));
     }
 
+    static BuiltThing Fields(double y, params string[] classes)
+    {
+        var country = new BuiltThing { Kind = BuiltKinds.Details, Sheet = "s" };
+        foreach (var (cls, i) in classes.Select((c, i) => (c, i))) country.Parts.Add(BuiltSite.Line(cls, [new Spot(5, y + i), new Spot(55, y + i)]));
+        return country;
+    }
+
+    static bool CutAt(BuiltThing cleared, string cls, double x) =>
+        Of(cleared, PartKinds.Line, cls) is { Count: 2 } pieces && pieces.SelectMany(Points).All(p => Math.Abs(p.X - x) > 0.01);
+
+    [Fact]
+    public void A_wall_laid_across_field_bounds_cuts_a_gap_in_each()
+    {
+        string[] bounds = ["hedge", "fence", "ditch"];
+        var wall = Works.Lay(Site(), "s", [new Spot(30, 5), new Spot(30, 55)], Works.Wall, Works.NoTowers, false);
+        var cleared = Works.Cleared(Fields(20, bounds), wall, 1 / MetresToTheUnit);
+        Assert.NotNull(cleared);
+        Assert.All(bounds, cls => Assert.True(CutAt(cleared!, cls, 30), $"the {cls} is cut where the wall crosses it"));
+        var hedge = Works.Lay(Site(), "s", [new Spot(30, 5), new Spot(30, 55)], Works.Hedge, Works.NoTowers, false);
+        Assert.Null(Works.Cleared(Fields(20, bounds), hedge, 1 / MetresToTheUnit));
+    }
+
+    [Fact]
+    public void A_walled_town_or_fort_cuts_the_field_bounds_its_walls_and_ditches_cross()
+    {
+        var site = Site();
+        var town = Settlements.Lay(site, "s", Middle, 6, 4, 0.7, 1, 0);
+        var fort = Forts.Lay(site, "s", Middle, 4, 2, 5, 0.5, 0);
+        foreach (var laid in new[] { town, fort })
+        {
+            var defences = laid.Parts.Where(BuiltSite.IsDefence).Select(Points).ToList();
+            Assert.NotEmpty(defences);
+            var cleared = Works.Cleared(Fields(Middle.Y, "hedge"), laid, 1 / MetresToTheUnit);
+            Assert.NotNull(cleared);
+            var legs = Of(cleared!, PartKinds.Line, "hedge").SelectMany(h => Points(h).Zip(Points(h).Skip(1))).ToList();
+            Assert.True(legs.Count > 1, "the hedge is cut");
+            Assert.DoesNotContain(legs, leg => defences.Any(d => d.Zip(d.Skip(1)).Any(l => BuiltSite.Crossing(leg.First, leg.Second, l.First, l.Second) != null)));
+        }
+    }
+
+    [Fact]
+    public void Field_bounds_stop_at_a_wall_or_ditch_already_laid()
+    {
+        var wall = Works.Lay(Site(), "s", [new Spot(30, 5), new Spot(30, 55)], Works.Wall, Works.NoTowers, true);
+        var lines = wall.Parts.Where(BuiltSite.IsDefence).Select(Points).ToList();
+        foreach (int seed in new[] { 3, 5, 7 })
+        {
+            var country = BuiltDetails.Lay(Site(null, wall), "s", [new Spot(15, 30), new Spot(45, 30)], 14, seed, 0.9, 0);
+            var legs = Bounds(country).ToList();
+            Assert.True(legs.Count > 5, $"seed {seed}: {legs.Count} field bounds");
+            Assert.DoesNotContain(legs, leg => lines.Any(l => l.Zip(l.Skip(1)).Any(w => BuiltSite.Crossing(leg.A, leg.B, w.First, w.Second) != null)));
+        }
+    }
+
     [Fact]
     public void A_camp_keeps_off_even_a_narrow_river()
     {
