@@ -78,7 +78,7 @@ sealed class TableKeys
         }
         if (k.Keycode is Key.Enter or Key.KpEnter && _c.Tool == Tool.Sighting && _sighting.Draft != null) { if (!RequestPublish()) _sighting.End(); return; }
         if (k.Keycode is Key.Enter or Key.KpEnter && _router.RaiseRelief()) return;
-        if (k.Keycode == Key.Backspace && _router.UnpointBuild()) return;
+        if (k.Keycode == Key.Backspace && (_router.UnpointBuild() || _router.UnpointRelief())) return;
         if (k.Keycode is Key.Enter or Key.KpEnter && NameAlone && _names.Picked is { } open) { _names.Edit(open); return; }
         if (k.Keycode is >= Key.Key1 and <= Key.Key9 && !k.AltPressed && k.CtrlPressed != k.ShiftPressed) { NumberWithModifier((int)(k.Keycode - Key.Key1) + 1, k.CtrlPressed); return; }
         if (!k.CtrlPressed && !k.AltPressed && PieceActions.StateKey(k.Keycode) is int stateNo && _actions.SetStateNumber(stateNo)) return;
@@ -192,7 +192,7 @@ sealed class TableKeys
         else if (km.Is(k, "undo"))
         {
             if (_c.Tool == Tool.Sighting && _sighting.Draft != null) _sighting.UndoStroke();
-            else if (!_router.UnpointBuild()) S.UndoLast();
+            else if (!_router.UnpointBuild() && !_router.UnpointRelief()) S.UndoLast();
         }
         else if (km.Is(k, "redo")) { if (_c.Tool == Tool.Sighting && _sighting.Draft != null) _sighting.RedoStroke(); else S.RedoLast(); }
         else if (km.Is(k, "sighting")) { if (S.IsUmpire) _c.SetTool(Tool.Sighting); }

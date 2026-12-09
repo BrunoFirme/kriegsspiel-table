@@ -597,6 +597,8 @@ sealed class TableInput
 
     public bool UnpointBuild() => _c.Tool == Tool.Build && _build.Unpoint();
 
+    public bool UnpointRelief() => _c.Tool == Tool.Relief && _relief.Unpoint();
+
     public bool DeleteBuilt() => _build.Delete();
 
     public bool TurnBuilt(double degrees) => _build.Turn(degrees);

@@ -675,14 +675,14 @@ public partial class Table : Node3D
     {
         ReliefTool.HillMode => "Drag from the summit to the foot · release lays the hill at its Height · a click lays one of the Radius",
         ReliefTool.SlopeMode => "Drag from the top to the foot · release grades the ground evenly between them",
-        _ => "Click along the line, then the last point again or double-click to lay it · Esc drops it",
+        _ => "Click along the line, then the last point again or double-click to lay it · Backspace takes one back · Esc drops it",
     };
 
     string ReliefLine() => !_c.Settings.ReliefMode.StartsWith("paint:", StringComparison.Ordinal)
         ? ReliefTool.Forms(_c.Settings.ReliefMode) ? FormLine()
         : ReliefTool.Finishes(_c.Settings.ReliefMode) ? "Point at a sheet to see its whole ground take the pass · a click lays it · one undo"
         : _c.Settings.ReliefMode == ReliefTool.ContoursMode
-            ? "Click along a contour · the last point again ends it, the first closes it · each line takes the Height · the yellow ground is not laid yet: Enter or Raise the ground lays it · Esc drops the line"
+            ? "Click along a contour · the last point again ends it, the first closes it · Backspace takes one back · each line takes the Height · the yellow ground is not laid yet: Enter or Raise the ground lays it · Esc drops the line"
         : _c.Settings.ReliefMode is "raise" or "lower"
             ? "Hold to raise or lower at the Rate · Ctrl turns one into the other · Alt+click takes the height there · = and − size the brush"
             : "Drag to shape the ground · Shift+click runs straight on · Alt+click takes the height there · = and − size the brush"
@@ -690,11 +690,11 @@ public partial class Table : Node3D
         : _c.Settings.ReliefPaint switch
         {
             ReliefTool.Line => "Drag the line across the ground · it lays a band of the Width, finer cells under a narrow one · Alt+click takes what is there",
-            ReliefTool.Curve => "Click along its course, then the last point again or double-click to lay a band of the Width · Esc drops it",
+            ReliefTool.Curve => "Click along its course, then the last point again or double-click to lay a band of the Width · Backspace takes one back · Esc drops it",
             "fill" => "Click a patch of ground to fill it up to other ground types, or a bare sheet whole; on its own kind, lays it afresh · Alt+click takes what is there",
             "rect" => "Drag the rectangle across the ground · Shift for a square",
             "ellipse" => "Drag the ellipse across the ground · Shift for a circle · a click lays a circle of the Radius",
-            "polygon" => "Click the polygon's corners, then the first again or double-click to close it · Esc drops it",
+            "polygon" => "Click the polygon's corners, then the first again or double-click to close it · Backspace takes one back · Esc drops it",
             _ => "Drag over a sheet to paint the ground · Shift+click goes straight on from the last stroke · Alt+click takes what is there · = and − or Ctrl+wheel size the brush",
         };
 

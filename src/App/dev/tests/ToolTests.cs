@@ -593,6 +593,45 @@ static class ToolTests
     const int ShapeWaitFrames = 300;
 
     [NodeTest]
+    static async Task Backspace_takes_back_the_last_corner_of_a_shape_traced_on_the_ground(TestRunner r)
+    {
+        var t = OfflineTable.Make(r, pieces: 0);
+        await r.Frame();
+        var flat = ReliefGrid.Flat(40, 40);
+        var (sha, _) = ReliefImport.Save(flat, t.S.Store.Root);
+        t.S.Relief.Remember(sha, flat);
+        t.S.Do(new KTable.Core.Protocol.AddSheet
+        {
+            Sheet = new SheetDef { Id = "g", Name = "Ground", Image = "", Package = KTable.Core.Protocol.UploadAsset.ReliefPackage, Size = new Size2(40, 40), RotDeg = 180, Relief = sha, Height = 1 },
+        });
+        t.S.Do(new KTable.Core.Protocol.SetCalibration { UnitsPerMeter = 0.02 });
+        int shared = 0;
+        t.Table.ReliefShaped += (_, c) => { shared++; t.S.Do(c); };
+        await r.Frame();
+        t.Table.SetTool(Tool.Relief);
+        t.Table.Settings.ReliefMode = "paint:water";
+        t.Table.Settings.ReliefPaint = "polygon";
+        var relief = t.Table.Relief;
+        void Click(Vec2 at)
+        {
+            relief.Press(at, false, false);
+            relief.Release();
+        }
+        Check.That(!t.Table.Router.UnpointRelief(), "with no shape open Backspace is not taken");
+        foreach (var corner in new[] { new Vec2(-15, 5), new Vec2(15, 5), new Vec2(18, 18) }) Click(corner);
+        Check.That(t.Table.Router.UnpointRelief(), "the stray corner is taken back");
+        Click(new Vec2(0, 15));
+        Click(new Vec2(-15, 5));
+        for (int i = 0; i < ShapeWaitFrames && shared < 1; i++) await r.Frame();
+        Check.Equal(1, shared, "the polygon laid once closed");
+        Check.Equal(GroundKinds.Water, t.S.Ground.KindAt(new Vec2(0, 8)), "water inside the corners kept");
+        Check.Equal(GroundKinds.None, t.S.Ground.KindAt(new Vec2(14, 13)), "none where the stray corner reached");
+        Click(new Vec2(-5, -15));
+        Check.That(t.Table.Router.UnpointRelief(), "Backspace on the first corner");
+        Check.That(!relief.DropShape(), "drops the shape");
+    }
+
+    [NodeTest]
     static async Task A_rectangle_and_a_polygon_painted_on_the_ground_fill_their_outlines_and_each_is_one_change(TestRunner r)
     {
         var t = OfflineTable.Make(r, pieces: 0);

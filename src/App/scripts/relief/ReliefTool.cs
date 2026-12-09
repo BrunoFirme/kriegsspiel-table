@@ -563,6 +563,14 @@ sealed class ReliefTool
         return open;
     }
 
+    public bool Unpoint()
+    {
+        if (_corners == null) return false;
+        if (_corners.Count > 1) _corners.RemoveAt(_corners.Count - 1);
+        else DropShape();
+        return true;
+    }
+
     bool ForgetCorners()
     {
         bool open = _corners != null;
