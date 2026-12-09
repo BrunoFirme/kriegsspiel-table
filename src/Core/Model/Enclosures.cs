@@ -226,6 +226,13 @@ public static class Enclosures
             if (walls.Any(w => w.Any(q => (q - corner).Length < near)) && !Towered(corner)) parts.Add(BuiltSite.Sign("tower", corner));
     }
 
+    static void Dug(BuiltSite site, IReadOnlyList<Spot> ring, IReadOnlyList<Spot> stepped, IReadOnlyList<Spot> gates, Func<Spot, bool> clear, List<BuiltPart> parts)
+    {
+        var middle = Middle(ring);
+        var ditch = stepped.Select(p => p + (p - middle).Unit * site.M(DitchOffM)).ToList();
+        parts.AddRange(Runs(ditch, p => clear(p) && site.Downhill(p).Length < BuiltSite.SteepestBuilt).Select(dug => BuiltSite.Line("ditch", dug)));
+    }
+
     static void Walled(BuiltSite site, IReadOnlyList<Spot> ring, IEnumerable<Settlements.Street> streets, bool masonry, List<BuiltPart> parts, IEnumerable<Spot>? opened, bool dug)
     {
         var works = Ringworks(site);
@@ -239,8 +246,10 @@ public static class Enclosures
         bool Into(int i) => Sheer(site, stepped[(i + stepped.Count - 1) % stepped.Count], stepped[i]);
         int first = Enumerable.Range(0, stepped.Count).FirstOrDefault(i => !Shut(i) || Into(i), -1), every = Math.Max(2, (int)(TowersApartM / StepM));
         string cls = masonry ? "wall" : "palisade";
+        bool earthen = !masonry && site.Manner == Manners.Tribal;
         if (first < 0)
         {
+            if (earthen) parts.Add(BuiltSite.Line(Works.Rampart, stepped.Append(stepped[0])));
             parts.Add(BuiltSite.Line(cls, stepped.Append(stepped[0])));
             if (masonry) parts.AddRange(Enumerable.Range(0, stepped.Count / every).Select(i => BuiltSite.Sign("tower", stepped[i * every])));
         }
@@ -261,19 +270,20 @@ public static class Enclosures
             if (run.Count > 1)
             {
                 Flanked(run, gates, flank, site.M(GateHalfM) * FlankReach);
+                if (earthen) parts.Add(BuiltSite.Line(Works.Rampart, run));
                 parts.Add(BuiltSite.Line(cls, run));
                 if (masonry) parts.AddRange(new[] { run[0], run[^1] }.Select(p => BuiltSite.Sign("tower", p)));
             }
             run = new();
             if (cliff && Shut(i)) run.Add(stepped[i]);
         }
+        if (earthen && dug) Dug(site, ring, stepped, gates, p => Clear(p) && !gates.Any(g => (g - p).Length < site.M(DitchOffM + GapM)), parts);
         if (!masonry) return;
         gates = gates.Where(Clear).ToList();
         parts.AddRange(gates.Select(gate => BuiltSite.Block("gatehouse", gate, Nearest(ring, gate).Along, site.M(GateLongM), site.M(GateDeepM))));
         if (!dug) return;
         var middle = Middle(ring);
-        var ditch = stepped.Select(p => p + (p - middle).Unit * site.M(DitchOffM)).ToList();
-        parts.AddRange(Runs(ditch, p => Clear(p) && site.Downhill(p).Length < BuiltSite.SteepestBuilt).Select(dug => BuiltSite.Line("ditch", dug)));
+        Dug(site, ring, stepped, gates, Clear, parts);
         parts.AddRange(gates.Select(gate => BuiltSite.GateBridge(gate + (gate - middle).Unit * site.M(Works.HalfM(Works.Wall)),
             gate + (gate - middle).Unit * site.M(DitchOffM + Works.HalfM(Works.Ditch) + BuiltSite.BridgeLandM), site.Drawn)));
     }

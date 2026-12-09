@@ -15,6 +15,29 @@ public class VillageFormTests
 
     static List<BuiltPart> Of(BuiltThing t, string kind, string cls) => t.Parts.Where(p => p.Kind == kind && p.Class == cls).ToList();
 
+    [Fact]
+    public void A_tribal_town_is_walled_by_a_bank_with_a_palisade_on_it_and_a_ditch_with_gaps_at_its_gates()
+    {
+        var town = Settlements.Lay(Site().In(Manners.Tribal), "s", Middle, 5, 4, 0.8, 0.5, Plans.Value(Plans.Grown));
+        void Earthen(BuiltThing t)
+        {
+            var palisades = Of(t, PartKinds.Line, "palisade");
+            Assert.NotEmpty(palisades);
+            Assert.All(palisades, p => Assert.Contains(Of(t, PartKinds.Line, Works.Rampart), bank => bank.At.SequenceEqual(p.At)));
+            Assert.Equal(palisades.Count, Of(t, PartKinds.Line, Works.Rampart).Count);
+            Assert.NotEmpty(Of(t, PartKinds.Line, "ditch"));
+            Assert.Empty(Of(t, PartKinds.Line, "wall"));
+            Assert.Empty(Of(t, PartKinds.Block, "gatehouse"));
+            bool OnIt(BuiltPart sign) => palisades.Any(w => BuiltThings.Reach(w, BuiltSite.Round(sign).At) < 2 / MetresToTheUnit);
+            Assert.DoesNotContain(t.Parts, p => p.Kind == PartKinds.Sign && (p.Class == "tower" && OnIt(p) || BuiltSite.IsBridge(p.Class)));
+        }
+        Earthen(town);
+        var trace = Walls.Of(town)!;
+        Assert.False(trace.Masonry);
+        Earthen(Walls.Gated(Site(), town, trace.Corners[0], 1 / MetresToTheUnit)!);
+        Assert.NotEmpty(Of(Settlements.Lay(Site(), "s", Middle, 5, 4, 0.8, 0.5, Plans.Value(Plans.Grown)), PartKinds.Line, "wall"));
+    }
+
     static List<Spot> Points(BuiltPart part) => BuiltGeometry.Points(part.At).Select(Spot.Of).ToList();
 
     static Spot Centre(BuiltPart part) => new(Points(part).Average(p => p.X), Points(part).Average(p => p.Y));

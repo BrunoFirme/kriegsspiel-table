@@ -381,7 +381,7 @@ public static class Settlements
             var ring = bound?.ToList() ?? Enclosures.Round(site, held, site.M(town ? WallRoomM : FenceRoomM));
             if (town) parts.RemoveAll(p => (p.Kind == PartKinds.Area && p.Class is "garden" or "orchard" || p.Kind == PartKinds.Line && p.Class == "fence") && Points(p).Any(q => !Enclosures.Inside(ring, q)));
             int walled = parts.Count;
-            Enclosures.Wall(site, ring, streets, town && site.Manner != Manners.Rus, parts);
+            Enclosures.Wall(site, ring, streets, town && site.Manner is not (Manners.Rus or Manners.Tribal), parts);
             if (keep is { } hold && site.Manner is Manners.Gothic or Manners.Byzantine or Manners.Saracen or Manners.Rus)
                 Castled(site, dice, hold, within, parts, Defences.Castle, site.Manner == Manners.Rus ? CastleShare : CitadelShare, core, parts.Skip(walled).Where(Circuit).ToHashSet());
             else if (town && site.Manner != Manners.Rus && site.Epoch != Manners.Medieval) Props.Keep(site, ring, held, parts);

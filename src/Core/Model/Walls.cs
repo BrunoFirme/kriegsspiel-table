@@ -53,7 +53,7 @@ public static class Walls
 
     static bool Work(BuiltPart part, HashSet<(int, int)> posts) => part.Kind switch
     {
-        PartKinds.Line => part.Class is "wall" or "palisade" or "ditch",
+        PartKinds.Line => part.Class is "wall" or "palisade" or "ditch" || part.Class == Works.Rampart && posts.Contains((part.At[0], part.At[1])),
         PartKinds.Block => part.Class == "gatehouse",
         PartKinds.Sign => part.Class == "tower" && part.At.Count >= 2 && posts.Contains((part.At[0], part.At[1])),
         _ => false,
@@ -61,6 +61,7 @@ public static class Walls
 
     public static BuiltThing Rebuilt(BuiltSite site, BuiltThing place, Trace trace, bool kept = true)
     {
+        site = site.In(Manners.Of(place));
         var rebuilt = Without(place);
         int from = rebuilt.Parts.Count;
         var streets = rebuilt.Parts.Where(BuiltSite.IsRoad).Select(p => new Settlements.Street(Points(p), p.Class, false)).ToList();
