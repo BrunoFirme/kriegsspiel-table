@@ -16,6 +16,25 @@ public class ReliefContoursTests
 
     static float At(ReliefGrid g, int x, int y) => g.H[y * Side + x];
 
+    static double Sampled(ReliefGrid g, double x, double y)
+    {
+        int x0 = (int)Math.Floor(x), y0 = (int)Math.Floor(y);
+        double fx = x - x0, fy = y - y0;
+        return At(g, x0, y0) * (1 - fx) * (1 - fy) + At(g, x0 + 1, y0) * fx * (1 - fy) + At(g, x0, y0 + 1) * (1 - fx) * fy + At(g, x0 + 1, y0 + 1) * fx * fy;
+    }
+
+    [Fact]
+    public void Outside_one_ring_the_ground_falls_away_alike_toward_a_side_and_toward_a_corner()
+    {
+        var g = new ReliefGrid(Side, Side);
+        ReliefContours.Raise(g, [Ring(16, 0.02)]);
+        foreach (double d in new[] { 2.0, 4.0, 6.0 })
+        {
+            double r = 16 + d, side = Sampled(g, 64 + r, 64), corner = Sampled(g, 64 + r / Math.Sqrt(2), 64 + r / Math.Sqrt(2));
+            Assert.True(Math.Abs(side - corner) <= 0.15 * Math.Max(side, corner), $"{d} cells out: {side:0.0000} toward the side, {corner:0.0000} toward the corner");
+        }
+    }
+
     [Fact]
     public void The_ground_passes_through_each_contour_and_grades_between_them()
     {

@@ -4,8 +4,9 @@ public sealed record ContourLine(IReadOnlyList<(double u, double v)> Points, dou
 
 public static class ReliefContours
 {
-    const int LeastMargin = 8, Coarsest = 33, Sweeps = 48;
-    const double MarginShare = 0.25, StepsPerCell = 2, Eagerness = 1.6;
+    const int LeastMargin = 8, Coarsest = 33, Sweeps = 48, BeyondBand = 2;
+    const double MarginShare = 0.25, StepsPerCell = 2, Eagerness = 1.6, ClosedWithin = 1e-6;
+    const float Diagonal = 1.41421f, Knight = 2.23607f;
 
     public static CellBox Raise(ReliefGrid g, IReadOnlyList<ContourLine> lines)
     {
@@ -14,7 +15,8 @@ public static class ReliefContours
         var cells = drawn.SelectMany(l => l.Points).Select(p => (X: p.u * (g.Cols - 1), Y: p.v * (g.Rows - 1))).ToList();
         double x0 = cells.Min(c => c.X), x1 = cells.Max(c => c.X), y0 = cells.Min(c => c.Y), y1 = cells.Max(c => c.Y);
         int margin = Math.Max(LeastMargin, (int)Math.Ceiling(Math.Max(x1 - x0, y1 - y0) * MarginShare));
-        var box = new CellBox((int)Math.Floor(x0) - margin, (int)Math.Floor(y0) - margin, (int)Math.Ceiling(x1) + margin, (int)Math.Ceiling(y1) + margin).Clip(g.Cols, g.Rows);
+        int room = margin + BeyondBand;
+        var box = new CellBox((int)Math.Floor(x0) - room, (int)Math.Floor(y0) - room, (int)Math.Ceiling(x1) + room, (int)Math.Ceiling(y1) + room).Clip(g.Cols, g.Rows);
         int w = box.Width, h = box.Height;
         var value = new float[w * h];
         var held = new bool[w * h];
@@ -26,11 +28,56 @@ public static class ReliefContours
                 bool rim = x == 0 || y == 0 || x == w - 1 || y == h - 1, sheetEdge = gx == 0 || gy == 0 || gx == g.Cols - 1 || gy == g.Rows - 1;
                 held[y * w + x] = rim && !sheetEdge;
             }
+        var edge = (bool[])held.Clone();
         foreach (var line in drawn) Trace(g, line, box, value, held);
+        var near = Distance(held.Select((on, i) => on && !edge[i]).ToArray(), w, h);
+        var within = new bool[w * h];
+        foreach (var ring in drawn.Where(Closed)) Fill(ring.Points.Select(p => new Spot(p.u * (g.Cols - 1) - box.X0, p.v * (g.Rows - 1) - box.Y0)).ToList(), within, w, h);
+        for (int i = 0; i < w * h; i++)
+            if (near[i] > margin && !within[i]) held[i] = true;
         Solve(value, held, w, h);
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) g.H[(box.Y0 + y) * g.Cols + box.X0 + x] = Math.Max(0, value[y * w + x]);
         return box;
+    }
+
+    static bool Closed(ContourLine line) => line.Points.Count >= 4 && Math.Abs(line.Points[0].u - line.Points[^1].u) + Math.Abs(line.Points[0].v - line.Points[^1].v) < ClosedWithin;
+
+    static void Fill(List<Spot> ring, bool[] within, int w, int h)
+    {
+        var crossings = new List<double>();
+        for (int y = 0; y < h; y++)
+        {
+            crossings.Clear();
+            for (int i = 0; i < ring.Count; i++)
+            {
+                Spot a = ring[i], b = ring[(i + 1) % ring.Count];
+                if (a.Y > y != b.Y > y) crossings.Add(a.X + (y - a.Y) / (b.Y - a.Y) * (b.X - a.X));
+            }
+            crossings.Sort();
+            for (int k = 0; k + 1 < crossings.Count; k += 2)
+                for (int x = Math.Max(0, (int)Math.Ceiling(crossings[k])); x <= Math.Min(w - 1, (int)Math.Floor(crossings[k + 1])); x++) within[y * w + x] = true;
+        }
+    }
+
+    static float[] Distance(bool[] from, int w, int h)
+    {
+        var d = from.Select(on => on ? 0f : float.MaxValue).ToArray();
+        (int X, int Y, float Cost)[] ahead = [(-1, 0, 1), (-1, -1, Diagonal), (0, -1, 1), (1, -1, Diagonal), (-2, -1, Knight), (-1, -2, Knight), (1, -2, Knight), (2, -1, Knight)];
+        void Pass(int x, int y, int sign)
+        {
+            int i = y * w + x;
+            foreach (var (dx, dy, cost) in ahead)
+            {
+                int nx = x + dx * sign, ny = y + dy * sign;
+                if (nx >= 0 && ny >= 0 && nx < w && ny < h && d[ny * w + nx] + cost < d[i]) d[i] = d[ny * w + nx] + cost;
+            }
+        }
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) Pass(x, y, 1);
+        for (int y = h - 1; y >= 0; y--)
+            for (int x = w - 1; x >= 0; x--) Pass(x, y, -1);
+        return d;
     }
 
     static void Trace(ReliefGrid g, ContourLine line, CellBox box, float[] value, bool[] held)
