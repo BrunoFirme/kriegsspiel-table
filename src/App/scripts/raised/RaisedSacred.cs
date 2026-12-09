@@ -131,6 +131,8 @@ static class RaisedSacred
         RaisedProps.Add(r.M, "altar", f.Centre with { Y = floor }, f.Along, pick);
     }
 
+    internal static RaisedFrame AisleLean(RaisedFrame aisle, float from) => from > 0.5f ? RaisedFrame.Of([aisle.A3, aisle.A2, aisle.A1, aisle.A0]) : aisle;
+
     static void Church(RaisedRoofs.Raise r, int builders, int adorners, System.Func<float, float> chance)
     {
         var f = r.F;
@@ -150,8 +152,7 @@ static class RaisedSacred
                 var aisle = f.Part(0, ApseAt, from, to);
                 float low = r.Bottom + (r.Eaves - r.Bottom) * AisleShare;
                 RaisedRoofs.Walls(r, aisle.Ring, low, windows);
-                var lean = from < 0.5f ? RaisedFrame.Of([aisle.A3, aisle.A2, aisle.A1, aisle.A0]) : aisle;
-                RaisedRoofs.Lean(r with { F = lean, Eaves = low, Pitch = r.Pitch * 0.5f });
+                RaisedRoofs.Lean(r with { F = AisleLean(aisle, from), Eaves = low, Pitch = r.Pitch * 0.5f });
             }
         Apse(r, f);
         if (lancets && !crossed) Buttresses(r, f, aisled ? AisleShare * 0.9f : ButtressShare);

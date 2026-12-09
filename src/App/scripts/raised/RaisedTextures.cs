@@ -14,7 +14,7 @@ static class RaisedTextures
         "white_rough_plaster", "castle_brick_01", "red_brick_03", "wood_plank_wall", "clay_plaster", "weathered_plank_siding", "concrete_wall_004", "white_stucco_02",
         "clay_roof_tiles_02", "ceramic_roof_01", "roof_slates_03", "roof_slates_02", "thatch_roof_angled", "reed_roof_04", "reed_roof_03", "grey_roof_tiles",
         "corrugated_iron", "rusty_corrugated_iron", "roof_planks", "red_slate_roof_tiles_01", "weathered_planks", "bark_brown_02",
-        "worn_plaster_wall", "brick_wall_02", "rustic_stone_wall", "clay_roof_tiles",
+        "worn_plaster_wall", "brick_wall_02", "rustic_stone_wall", "clay_roof_tiles", "rubble",
     ];
 
     sealed record Made(List<Image> Albedo, List<Image> Normal, Godot.Collections.Array<Vector3> Means, Image Grain);

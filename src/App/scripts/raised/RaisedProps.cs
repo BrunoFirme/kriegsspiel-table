@@ -115,6 +115,9 @@ static partial class RaisedProps
             case "bench":
                 Box(s, s.At, 1.8f, 0.4f, 0, 0.45f, WoodPaint);
                 return true;
+            case "mill":
+                Sails(s, cloth with { Tint = Cloths[^1] });
+                return true;
         }
         return Ware(s, cls, cloth) || Mark(s, cls, cloth) || Life(s, cls);
     }
@@ -207,17 +210,53 @@ static partial class RaisedProps
         s.M.Face(back, -a, side, back[0], paint);
     }
 
+    public const float SailHubM = 11, SailReachM = 10;
+    const float SailOutM = 4.8f, SailInM = 1.4f, SailHalfM = 1, SailOffM = 0.15f;
+
+    static void Sails(Spot s, RaisedMesh.Paint cloth)
+    {
+        var hub = s.Off(SailOutM, 0) + Vector3.Up * s.U(SailHubM);
+        Axle(s, s.Off(SailOutM / 2, 0), s.X, 0.25f, SailOutM, WoodPaint, SailHubM);
+        Axle(s, s.Off(SailOutM, 0), s.X, 0.5f, 0.5f, WoodPaint, SailHubM);
+        for (int arm = 0; arm < 4; arm++)
+        {
+            float a = Mathf.Pi / 4 + arm * Mathf.Pi / 2;
+            Vector3 way = s.Z * Mathf.Cos(a) + Vector3.Up * Mathf.Sin(a), side = s.Z * -Mathf.Sin(a) + Vector3.Up * Mathf.Cos(a);
+            Vector3 inner = hub + way * s.U(SailInM) + s.X * s.U(SailOffM), outer = hub + way * s.U(SailReachM) + s.X * s.U(SailOffM);
+            Vector3 half = side * s.U(SailHalfM), spar = side * s.U(0.1f);
+            s.M.Face([inner - half, outer - half, outer + half, inner + half], s.X, way, inner, cloth);
+            s.M.Face([inner + half, outer + half, outer - half, inner - half], -s.X, way, inner, cloth);
+            s.M.Face([hub - spar, outer - spar, outer + spar, hub + spar], s.X, way, hub, WoodPaint);
+            s.M.Face([hub + spar, outer + spar, outer - spar, hub - spar], -s.X, way, hub, WoodPaint);
+        }
+    }
+
+    const float BarrowTrayM = 1, BarrowWideM = 0.6f, BarrowWheelM = 0.2f, BarrowLegM = 0.35f, BarrowGripM = 0.55f;
+
     static void Cart(Spot s, bool barrow)
     {
-        float longM = barrow ? 1.4f : 3.2f, wideM = barrow ? 0.6f : 1.5f;
-        Box(s, s.At, longM, wideM, barrow ? 0.4f : 0.6f, barrow ? 0.4f : 0.6f, P(Wood.Lightened(0.1f), RaisedCodes.Timber));
         if (barrow)
         {
-            Axle(s, s.Off(longM / 2, 0), s.Z, 0.3f, 0.1f, WoodPaint, 0.3f);
+            Barrow(s);
             return;
         }
+        float longM = 3.2f, wideM = 1.5f;
+        Box(s, s.At, longM, wideM, 0.6f, 0.6f, P(Wood.Lightened(0.1f), RaisedCodes.Timber));
         foreach (int end in new[] { 1, -1 }) Axle(s, s.Off(end * longM * 0.3f, 0), s.Z, 0.55f, wideM * 1.25f, WoodPaint, 0.55f);
         Box(s, s.Off(longM / 2 + 0.9f, 0), 1.8f, 0.1f, 0.6f, 0.1f, WoodPaint);
+    }
+
+    static void Barrow(Spot s)
+    {
+        Box(s, s.At, BarrowTrayM, BarrowWideM, BarrowLegM, 0.3f, P(Wood.Lightened(0.1f), RaisedCodes.Timber));
+        float wheelAt = BarrowTrayM / 2 + BarrowWheelM;
+        Axle(s, s.Off(wheelAt, 0), s.Z, BarrowWheelM, 0.08f, WoodPaint, BarrowWheelM);
+        foreach (int side in new[] { 1, -1 })
+        {
+            Box(s, s.Off(-BarrowTrayM * 0.4f, side * BarrowWideM * 0.35f), 0.05f, 0.05f, 0, BarrowLegM, WoodPaint);
+            Box(s, s.Off(-BarrowTrayM * 0.9f, side * BarrowWideM * 0.4f), BarrowTrayM * 0.8f, 0.05f, BarrowGripM, 0.05f, WoodPaint);
+            Box(s, s.Off(BarrowTrayM / 2 + BarrowWheelM / 2, side * 0.06f), BarrowWheelM, 0.04f, BarrowWheelM, 0.05f, WoodPaint);
+        }
     }
 
     static void Heap(Spot s, string cls)
@@ -299,6 +338,11 @@ static partial class RaisedProps
                 Box(s, s.At, 2.4f, 2.4f, 0, 0.5f, StonePaint);
                 Box(s, s.At, 1.4f, 1.4f, 0.5f, 0.4f, StonePaint);
                 Drum(s, s.At, cls == "statue" ? 0.4f : 0.22f, 0.9f, cls == "statue" ? 1.9f : 3.5f, cls == "statue" ? P(new Color(0.36f, 0.42f, 0.38f), RaisedCodes.Iron) : StonePaint, 8);
+                if (cls == "marketcross")
+                {
+                    Box(s, s.At, 1.1f, 0.2f, 3.65f, 0.2f, StonePaint);
+                    Box(s, s.At, 0.2f, 0.2f, 4.4f, 0.45f, StonePaint);
+                }
                 break;
         }
     }

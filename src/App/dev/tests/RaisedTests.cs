@@ -204,6 +204,56 @@ static class RaisedTests
         return Task.CompletedTask;
     }
 
+    [NodeTest]
+    static Task A_windmill_turns_its_sails_above_its_tower_a_barrow_stands_on_its_wheel_and_legs_and_a_market_cross_has_its_head(TestRunner r)
+    {
+        RaisedMesh Prop(string cls)
+        {
+            var mesh = new RaisedMesh { PerMetre = Upm };
+            Check.That(RaisedProps.Add(mesh, cls, Vector3.Zero, Vector3.Right, 0.5f), $"{cls} has a model");
+            return mesh;
+        }
+        var mill = Prop("mill");
+        float top = mill.Points.Max(p => p.Y) / Upm, low = mill.Points.Min(p => p.Y) / Upm;
+        Check.That(top > RaisedProps.SailHubM + RaisedProps.SailReachM * 0.6f, $"the sails reach up to {top:0.0} m");
+        Check.That(low > RaisedProps.SailHubM - RaisedProps.SailReachM * 0.8f, $"and stay clear of the ground: lowest {low:0.0} m");
+        var barrow = Prop(Markets.Barrow);
+        Check.That(barrow.Points.Min(p => p.Y) <= 0.001f && barrow.Points.Max(p => p.X) / Upm > 0.6f && barrow.Points.Min(p => p.X) / Upm < -0.8f,
+            "a barrow stands on the ground with its wheel ahead and its handles behind");
+        var cross = Prop("marketcross");
+        Check.That(cross.Points.Where(p => p.Y / Upm > 3.6f).Max(p => Mathf.Abs(p.X)) / Upm > 0.5f, "a market cross has arms at its head");
+        return Task.CompletedTask;
+    }
+
+    [NodeTest]
+    static Task A_church_s_aisle_roofs_rise_to_the_nave_on_both_sides(TestRunner r)
+    {
+        var f = RaisedFrame.Of([new Vector3(0, 0, 0), new Vector3(30, 0, 0), new Vector3(30, 0, 16), new Vector3(0, 0, 16)]);
+        float Off(Vector3 p) => Mathf.Abs((p - f.Centre).Dot(f.Across));
+        foreach (var (from, to) in new[] { (0f, 0.2f), (0.8f, 1f) })
+        {
+            var lean = RaisedSacred.AisleLean(f.Part(0, 0.85f, from, to), from);
+            Check.That(Off((lean.A2 + lean.A3) / 2) < Off((lean.A0 + lean.A1) / 2), $"the aisle from {from} to {to} rises toward the nave");
+        }
+        return Task.CompletedTask;
+    }
+
+    [NodeTest]
+    static Task Every_building_texture_is_shipped_and_sized_and_rubble_lies_under_its_own(TestRunner r)
+    {
+        string shader = FileAccess.GetFileAsString("res://shaders/raised.gdshader");
+        foreach (string table in new[] { "means", "TILE_M", "TINTED", "CONTRAST", "ALT" })
+        {
+            var size = System.Text.RegularExpressions.Regex.Match(shader, table + @"\[(\d+)\]");
+            Check.That(size.Success && int.Parse(size.Groups[1].Value) == RaisedTextures.Layers.Length, $"the shader's {table} holds every texture");
+        }
+        foreach (var id in RaisedTextures.Layers)
+            Check.That(ResourceLoader.Exists("res://textures/raised/" + id + "_diff.jpg") && ResourceLoader.Exists("res://textures/raised/" + id + "_nor.jpg"), $"{id} is shipped");
+        var rubble = System.Text.RegularExpressions.Regex.Match(shader, $@"code == {RaisedCodes.Rubble}\) return (\d+);");
+        Check.That(rubble.Success && int.Parse(rubble.Groups[1].Value) == System.Array.IndexOf(RaisedTextures.Layers, "rubble"), "rubble is painted with the rubble photo");
+        return Task.CompletedTask;
+    }
+
     static BuiltPainter.Shape Shaped(string kind, string cls, Vector2[] uv, int culture, float ravaged = 0) =>
         new(kind, cls, uv, new Rect2(uv[0], Vector2.One * 0.01f), 0, 0, Upm, culture, Ravaged: ravaged);
 

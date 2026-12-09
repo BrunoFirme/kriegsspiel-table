@@ -248,7 +248,7 @@ static class RaisedBuildings
         var p = site.At;
         var middle = RaisedFrame.Middle(p);
         var top = middle with { Y = site.Floor + RubbleM * m.PerMetre };
-        var paint = new RaisedMesh.Paint(RaisedColours.Plinth.Darkened(0.15f), (int)Fabric.Stone);
+        var paint = new RaisedMesh.Paint(RaisedColours.Plinth.Darkened(0.15f), RaisedCodes.Rubble);
         float spill = BuiltShapes.RubbleSpillM * m.PerMetre;
         var spread = new Vector3[p.Length];
         for (int i = 0; i < p.Length; i++) spread[i] = p[i] + ((p[i] - middle) with { Y = 0 }).Normalized() * spill;

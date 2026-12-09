@@ -10,7 +10,7 @@ global uniform vec3 table_shift;
 #include "res://shaders/cloud_shade.gdshaderinc"
 uniform sampler2DArray albedos : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray normals : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 means[26];
+uniform vec3 means[27];
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 
 varying vec4 info;
@@ -57,10 +57,10 @@ const vec3 SOOT = vec3(0.16, 0.14, 0.12);
 const float SNOW_BAND = 0.1;
 const vec3 MOSS = vec3(0.045, 0.06, 0.025);
 const float PLAIN_GLAZED = 0.7, PLAIN_FRAMED = 0.6, PLAIN_WALL = 0.75, PLAIN_ROOF = 0.73, PLAIN_LIT = 0.05;
-const float TILE_M[26] = float[](2.0, 1.5, 1.0, 1.0, 2.0, 1.57, 2.0, 2.4, 2.5, 3.5, 3.0, 3.0, 1.4, 2.5, 2.5, 3.0, 1.12, 2.0, 1.5, 2.5, 2.0, 1.0, 1.8, 2.0, 1.52, 4.0);
-const float TINTED[26] = float[](1.0, 0.35, 0.35, 0.4, 0.9, 0.8, 0.5, 0.8, 0.65, 0.5, 0.3, 0.75, 0.8, 0.6, 0.3, 0.3, 0.4, 0.2, 0.4, 0.3, 0.5, 0.3, 0.9, 0.35, 0.35, 0.6);
-const float CONTRAST[26] = float[](0.3, 1.0, 1.0, 1.0, 0.55, 1.0, 0.6, 0.4, 0.85, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.6, 1.0, 1.0, 0.85);
-const int ALT[26] = int[](22, 24, 23, -1, -1, -1, -1, -1, 25, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1);
+const float TILE_M[27] = float[](2.0, 1.5, 1.0, 1.0, 2.0, 1.57, 2.0, 2.4, 2.5, 3.5, 3.0, 3.0, 1.4, 2.5, 2.5, 3.0, 1.12, 2.0, 1.5, 2.5, 2.0, 1.0, 1.8, 2.0, 1.52, 4.0, 2.0);
+const float TINTED[27] = float[](1.0, 0.35, 0.35, 0.4, 0.9, 0.8, 0.5, 0.8, 0.65, 0.5, 0.3, 0.75, 0.8, 0.6, 0.3, 0.3, 0.4, 0.2, 0.4, 0.3, 0.5, 0.3, 0.9, 0.35, 0.35, 0.6, 0.3);
+const float CONTRAST[27] = float[](0.3, 1.0, 1.0, 1.0, 0.55, 1.0, 0.6, 0.4, 0.85, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.6, 1.0, 1.0, 0.85, 1.0);
+const int ALT[27] = int[](22, 24, 23, -1, -1, -1, -1, -1, 25, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1);
 const vec3 SHUTTERS[4] = vec3[](vec3(0.25, 0.35, 0.25), vec3(0.3, 0.36, 0.42), vec3(0.36, 0.24, 0.16), vec3(0.45, 0.2, 0.16));
 const int ROOF_LAYER[19] = int[](8, 10, 12, 11, -1, 4, 7, 14, 19, -1, 15, 17, 6, 13, 18, 16, 9, 4, -1);
 const int WALL_LAYER[9] = int[](0, 1, 2, 0, 3, 4, 5, 6, 7);
@@ -72,6 +72,7 @@ int layer_of(int code) {
 	if (code == 104) return 21;
 	if (code == 108) return 12;
 	if (code == 109) return 4;
+	if (code == 111) return 26;
 	if (code >= 100) return -1;
 	return code % 16 < 9 ? WALL_LAYER[code % 16] : -1;
 }
