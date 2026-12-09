@@ -194,6 +194,12 @@ const vec3 SHEET_PAPER = vec3(0.765, 0.714, 0.580);
 const vec3 OLIVE_PAPER = vec3(0.333, 0.392, 0.224);
 #define SURVEY_PAPER (ground_style == STAFF ? SHEET_PAPER : OLIVE_PAPER)
 const vec3 ANCIENT_PAPER = vec3(0.690, 0.573, 0.384);
+const float WEAVE_UNDER_PAINT = 0.4;
+
+vec3 under_paint(vec3 sheet) {
+	return mix(vec3(1.0), sheet / ANCIENT_PAPER, WEAVE_UNDER_PAINT);
+}
+
 const vec3 MODERN_PAPER = vec3(0.792, 0.757, 0.627);
 const float W1 = 0.012;
 const float W2 = 0.025;

@@ -204,7 +204,7 @@ vec3 wash(vec3 tint, vec3 sheet, vec3 ref, vec2 p, float edge, float strength) {
 
 vec3 plain(int style, vec3 tint, vec3 sheet, vec2 p, float edge) {
 	if (style == MODERN) return tint * (sheet / MODERN_PAPER);
-	if (style == ANCIENT) return tint * (sheet / ANCIENT_PAPER);
+	if (style == ANCIENT) return tint * under_paint(sheet);
 	if (style == MEDIEVAL) return wash(tint, sheet, MEDIEVAL_PAPER, p, edge, 0.6);
 	return wash(tint, sheet, SURVEY_PAPER, p, edge, 1.0);
 }

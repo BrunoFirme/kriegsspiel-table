@@ -13,7 +13,7 @@ static class GroundColourTests
 {
     const int SettleFrames = 40;
     const float ViewAcross = 4, Close = 0.03f;
-    const int Band = 150, Inking = 15, Floor = 25;
+    const int Block = 16, Band = 150, Inking = 15, Floor = 25;
     const double Half = 0.5, SurveyScale = 0.02, LeastInk = 0.1, OneLine = 1.3;
     const byte Field = 2;
 
@@ -123,6 +123,15 @@ static class GroundColourTests
         return Below(edge - Inking, edge - Inking - Floor - 5) + Below(edge, edge + Inking + 5);
     }
 
+    static double[] Blocks(Image shot)
+    {
+        int across = shot.GetWidth() / Block, down = shot.GetHeight() / Block;
+        double Mean(int i) => Enumerable.Range(0, Block * Block).Average(k => shot.GetPixel(i % across * Block + k % Block, i / across * Block + k / Block).Luminance);
+        var seen = Enumerable.Range(0, across * down).Select(Mean).ToArray();
+        double all = seen.Average();
+        return seen.Select(v => v / all - 1).ToArray();
+    }
+
     [ScreenTest]
     static async Task A_field_against_grass_is_bounded_by_its_own_line_alone_in_the_survey_style(TestRunner r)
     {
@@ -135,6 +144,16 @@ static class GroundColourTests
         int edge = Enumerable.Range(c - 2 * Floor, 4 * Floor).First(x => grass[x] < mid);
         double against = Inked(grass, edge), alone = Inked(bare, edge);
         Check.That(alone > LeastInk && against < alone * OneLine, $"the field's edge inks {against:0.###} against grass and {alone:0.###} against bare paper");
+    }
+
+    [ScreenTest]
+    static async Task Paint_on_papyrus_lets_the_weave_show_through_softly(TestRunner r)
+    {
+        var h = await TopDown(r);
+        var bare = Blocks(await Banded(r, h, MapStyles.Ancient, _ => GroundKinds.None));
+        var grass = Blocks(await Banded(r, h, MapStyles.Ancient, _ => GroundKinds.Grass));
+        double through = bare.Zip(grass).Sum(z => z.First * z.Second) / bare.Sum(v => v * v);
+        Check.That(through is > 0.15 and < 0.7, $"{through:0.##} of the papyrus weave shows through painted grass");
     }
 
     [ScreenTest]

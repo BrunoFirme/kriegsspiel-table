@@ -150,7 +150,7 @@ vec4 sea_marks(vec2 p, Lot l, float fw, vec3 cream) {
 }
 
 vec3 ancient(int k, int beside, vec3 tint, vec3 sheet, vec2 p, vec2 uv, mat2 to_uv, float own, vec2 levels, vec2 along, float follow, vec2 lie, float ledges, float fw, float edge, float border, out float cover) {
-	vec3 c = tint * (sheet / ANCIENT_PAPER) * (1.0 + (fbm(p * 0.18 + 4.0) - 0.5) * MINERAL_PLAY + (noise(p * 6.0) - 0.5) * 0.03);
+	vec3 c = tint * under_paint(sheet) * (1.0 + (fbm(p * 0.18 + 4.0) - 0.5) * MINERAL_PLAY + (noise(p * 6.0) - 0.5) * 0.03);
 	cover = 0.0;
 	float rim = 1.0;
 	float weight = W2;
@@ -160,7 +160,7 @@ vec3 ancient(int k, int beside, vec3 tint, vec3 sheet, vec2 p, vec2 uv, mat2 to_
 		if (l.room > metres(20.0) && hash(l.id + 5.5) < 0.08) {
 			float body;
 			float o = pond(p, l, fw, body);
-			c = mix(c, palette[ANCIENT * KINDS + WATER].rgb * (sheet / ANCIENT_PAPER), body);
+			c = mix(c, palette[ANCIENT * KINDS + WATER].rgb * under_paint(sheet), body);
 			c = mix(c, ANCIENT_INK, o * 0.9);
 		}
 		rim = 0.0;
@@ -169,7 +169,7 @@ vec3 ancient(int k, int beside, vec3 tint, vec3 sheet, vec2 p, vec2 uv, mat2 to_
 		weight = W1;
 	} else if (k == WOOD) {
 		float open = clearing_at(p, own) * (1.0 - smoothstep(CLOSED_FROM, CLOSED_FULL, levels.x));
-		c = mix(c, palette[ANCIENT * KINDS + GRASS].rgb * (sheet / ANCIENT_PAPER), open);
+		c = mix(c, palette[ANCIENT * KINDS + GRASS].rgb * under_paint(sheet), open);
 		c = ancient_wood(c, tint, p, uv, to_uv, fw, ledges, metres(mix(TREES_OPEN_M, TREES_CLOSED_M, levels.x)) * 1.2, levels.x, cover);
 	} else if (k == MARSH) {
 		c = mix(c, ANCIENT_INK, marks(p, own, 0.16, 0.05, W1 * 0.6, 0.0, 0.0, 0.8, fw) * 0.85);
