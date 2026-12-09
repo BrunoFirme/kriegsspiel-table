@@ -137,4 +137,86 @@ public class CastleTests
         var camps = Enumerable.Range(1, 3).Select(seed => Defences.Lay(Site(Manners.Roman), "s", Defences.Camp, Middle, 3, seed, 0, 0, 0)).ToList();
         Assert.Single(camps.Select(Print).Distinct());
     }
+    static bool TowerPart(BuiltPart p) => p.Kind == PartKinds.Sign && p.Class == "tower" || p.Kind == PartKinds.Block && p.Class is "watchtower" or Castles.RoundTower;
+
+    static double FromWall(BuiltThing castle, Spot at) => castle.Parts.Where(Walls.Circuit).Min(w => BuiltThings.Reach(w, at));
+
+    [Fact]
+    public void The_tower_tool_raises_a_tower_on_a_castle_wall_and_takes_down_its_wall_towers_but_never_its_keep()
+    {
+        double reach = 4 / MetresToTheUnit;
+        int raised = 0, downed = 0;
+        foreach (int seed in Enumerable.Range(1, 8))
+        {
+            var castle = Castle(Manners.Gothic, seed);
+            Assert.True(Walls.Towers(castle));
+            var wall = BuiltGeometry.Points(castle.Parts.First(Walls.Circuit).At).Select(Spot.Of).ToList();
+            var mid = (wall[0] + wall[1]) * 0.5;
+            if (castle.Parts.Where(TowerPart).All(t => (BuiltSite.Round(t).At - mid).Length > 3 * reach + BuiltSite.Round(t).Reach))
+            {
+                var towered = Walls.Towered(castle, mid + (wall[1] - wall[0]).Unit.Left * reach * 0.5, reach)!;
+                var tower = Assert.Single(towered.Parts.Skip(castle.Parts.Count));
+                Assert.True(tower.Kind == PartKinds.Sign && tower.Class == "tower" && tower.Kept);
+                Assert.True(FromWall(towered, BuiltSite.Round(tower).At) < 1e-4, $"seed {seed}: the tower stands on the wall");
+                var beside = BuiltSite.Round(tower).At + (wall[1] - wall[0]).Unit * (1 / MetresToTheUnit);
+                Assert.Equal(towered.Parts.Count - 1, BuiltThings.Nearest(towered, beside, 0, 1 / MetresToTheUnit).Part);
+                raised++;
+            }
+            var standing = castle.Parts.Where(TowerPart).Where(t => FromWall(castle, BuiltSite.Round(t).At) < BuiltSite.Round(t).Reach * 0.5).ToList();
+            foreach (var one in standing.Take(2))
+            {
+                var down = Walls.Towered(castle, BuiltSite.Round(one).At, reach)!;
+                Assert.Equal(castle.Parts.Count - 1, down.Parts.Count);
+                downed++;
+            }
+            bool Keep(BuiltPart p) => p.Kind == PartKinds.Block && (p.Class == "keep" || p.Class == Castles.RoundTower && FromWall(castle, BuiltSite.Round(p).At) > BuiltSite.Round(p).Reach);
+            foreach (var keep in castle.Parts.Where(Keep))
+            {
+                var after = Walls.Towered(castle, BuiltSite.Round(keep).At, reach);
+                Assert.True(after == null || after.Parts.Count > castle.Parts.Count, $"seed {seed}: a click on the keep never takes it down");
+            }
+        }
+        Assert.True(raised > 2 && downed > 6, $"{raised} towers raised, {downed} taken down");
+    }
+
+    [Fact]
+    public void A_concentric_castle_lays_its_inner_wall_and_its_towers_taller_than_the_outer()
+    {
+        int plan = Castles.Plans.ToList().IndexOf(Castles.Concentric), checkedTowers = 0;
+        foreach (int seed in Enumerable.Range(1, 4))
+        {
+            var castle = Defences.Lay(Site(Manners.Gothic), "s", Defences.Castle, Middle, 3, seed, 0, 0, 0, plan: plan);
+            var walls = castle.Parts.Where(Walls.Circuit).ToList();
+            double outmost = walls.Max(w => BuiltGeometry.Points(w.At).Max(q => (Spot.Of(q) - Middle).Length));
+            bool Inner(BuiltPart w) => BuiltGeometry.Points(w.At).Max(q => (Spot.Of(q) - Middle).Length) < outmost * 0.8;
+            Assert.Contains(walls, Inner);
+            Assert.All(walls, w => Assert.Equal(Inner(w) ? Castles.InnerWallStoreys : 0, w.Storeys));
+            foreach (var tower in castle.Parts.Where(TowerPart))
+            {
+                var (at, radius) = BuiltSite.Round(tower);
+                double inner = walls.Where(Inner).Min(w => BuiltThings.Reach(w, at)), outer = walls.Where(w => !Inner(w)).Min(w => BuiltThings.Reach(w, at));
+                if (Math.Min(inner, outer) > radius * 0.5) continue;
+                Assert.Equal(inner < outer ? Castles.InnerTowerStoreys : 0, tower.Storeys);
+                checkedTowers++;
+            }
+        }
+        Assert.True(checkedTowers > 12, $"{checkedTowers} wall towers");
+        foreach (var other in Enumerable.Range(1, 6).Select(seed => Castle(Manners.Gothic, seed)).Where(c => c.Setting("plan", -1) != plan))
+            Assert.All(other.Parts.Where(p => Walls.Circuit(p) || TowerPart(p)), p => Assert.Equal(0, p.Storeys));
+    }
+
+    [Fact]
+    public void A_wall_tower_takes_a_shape_of_any_culture_and_a_height_in_storeys()
+    {
+        var towered = new BuiltThing { Kind = BuiltKinds.Fort, Parts = { BuiltSite.Line("wall", [new Spot(10, 30), new Spot(50, 30)]), BuiltSite.Sign("tower", Middle) } };
+        int tower = towered.Parts.FindIndex(Looks.Towered);
+        Assert.Equal(1, tower);
+        var log = Looks.WithTower(towered, tower, 5, "log");
+        Assert.Equal((5, "log", true), (log.Parts[tower].Storeys, log.Parts[tower].Roof, log.Parts[tower].Kept));
+        var plain = Looks.WithTower(log, tower, Looks.MostStoreys + 3, "spire");
+        Assert.Equal((Looks.MostStoreys, (string?)null), (plain.Parts[tower].Storeys, plain.Parts[tower].Roof));
+        Assert.Equal(Looks.TowerShapes.Count, Looks.TowerShapes.Distinct().Count());
+        Assert.Equal(3, Looks.TowerShapeOf("lead"));
+        Assert.Equal(-1, Looks.TowerShapeOf(null));
+    }
 }

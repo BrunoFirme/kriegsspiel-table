@@ -410,6 +410,36 @@ public sealed class BuiltSite
 
     public static double DeckHalfOf(BuiltPart part) => part.Class == Drawbridge ? DeckHalfM : DeckWideM / 2 * part.Size;
 
+    public const double TowerBeyondM = 1.2, TowerDeepM = 6, TowerLeastLongM = 7;
+
+    public static (Spot On, Spot Way)? OnDeck(BuiltPart bridge, Spot at, double perMetre)
+    {
+        if (!Looks.Spans(bridge) || perMetre <= 0) return null;
+        var ends = BuiltGeometry.Points(bridge.At).Select(Spot.Of).ToList();
+        Spot from = ends[1], run = ends[2] - from;
+        double length = run.Length;
+        if (length < 1e-9) return null;
+        var way = run.Unit;
+        double along = (at - from).Dot(way), off = (at - from).Dot(way.Left);
+        return along >= 0 && along <= length && Math.Abs(off) <= DeckHalfOf(bridge) * perMetre ? (from + way * along, way) : null;
+    }
+
+    public static bool Gateway(BuiltPart part) => part.Kind == PartKinds.Block && part.Class == "gatehouse" && part.At.Count >= 6;
+
+    public static BuiltPart? DeckUnder(BuiltThing thing, BuiltPart part, double perMetre) =>
+        Gateway(part) ? thing.Parts.FirstOrDefault(p => OnDeck(p, Round(part).At, perMetre) != null) : null;
+
+    public static (BuiltThing Thing, BuiltPart Gate)? Decked(IEnumerable<BuiltThing> things, string sheet, BuiltPart gate, double perMetre)
+    {
+        if (!Gateway(gate)) return null;
+        var at = Round(gate).At;
+        foreach (var thing in things.Where(t => t.Sheet == sheet))
+            foreach (var bridge in thing.Parts)
+                if (OnDeck(bridge, at, perMetre) is { } on)
+                    return (thing, Block("gatehouse", on.On, on.Way.Left, Math.Max(2 * (DeckHalfOf(bridge) + TowerBeyondM), TowerLeastLongM) * perMetre, TowerDeepM * perMetre));
+        return null;
+    }
+
     public static string BridgeSurface(int manner, string road, string? surface)
     {
         if (surface is Looks.Planks or Looks.Cobbles or Looks.Flags or Looks.Tar) return surface == Looks.Planks ? Looks.Planks : Looks.Flags;

@@ -138,29 +138,52 @@ static class RaisedArcades
             Run(m, world[i], world[i + 1], deck[i], deck[i + 1], ground, AqueductWideM / 2 * upm, AqueductBayM, AqueductPierM, ChannelM, stone, true);
     }
 
+    readonly record struct Profile(Vector3 A, Vector3 B, Vector3 Flat, Vector3 Across, float Length, float LowA, float LowB, float Crown)
+    {
+        public float At(float x) => Humped(x, Length, LowA, LowB, Crown);
+
+        public float Over(Vector3 p) => At(Mathf.Clamp(((p - A) with { Y = 0 }).Dot(Flat), 0, Length));
+    }
+
+    static Profile DeckOf(float upm, Vector3 centre, Vector3 axis, float spanM, Func<Vector3, float> ground, bool timber)
+    {
+        float half = (spanM / 2 + (timber ? BuiltShapes.TrestleLandM : AbutmentM)) * upm;
+        var flat = (axis with { Y = 0 }).Normalized();
+        Vector3 a = centre - flat * half, b = centre + flat * half;
+        float lift = timber ? Mathf.Min(TrestleLiftM + spanM * TrestleRiseShare, MostTrestleRiseM) : Mathf.Min(BridgeLiftM + spanM * RiseShare, MostRiseM);
+        return new Profile(a, b, flat, new Vector3(-flat.Z, 0, flat.X), 2 * half, ground(a) + BankM * upm, ground(b) + BankM * upm, Mathf.Max(ground(a), ground(b)) + lift * upm);
+    }
+
+    public static (float Floor, float Bed) Stood(float upm, Vector3 centre, Vector3 axis, float spanM, Func<Vector3, float> ground, bool timber, Vector3[] ring)
+    {
+        var deck = DeckOf(upm, centre, axis, spanM, ground, timber);
+        float floor = float.PositiveInfinity, bed = float.PositiveInfinity;
+        foreach (var p in ring)
+        {
+            floor = Mathf.Min(floor, deck.Over(p));
+            bed = Mathf.Min(bed, ground(p));
+        }
+        return (floor, Mathf.Min(bed, floor) - (WaterDeepM + SinkM) * upm);
+    }
+
     public static void Bridge(RaisedMesh m, Vector3 centre, Vector3 axis, float spanM, float wideM, Func<Vector3, float> ground, RaisedMesh.Paint stone)
     {
-        float upm = m.PerMetre, half = (spanM / 2 + AbutmentM) * upm, length = 2 * half;
-        var flat = (axis with { Y = 0 }).Normalized();
-        Vector3 a = centre - flat * half, b = centre + flat * half, across = new Vector3(-flat.Z, 0, flat.X);
-        float lowA = ground(a) + BankM * upm, lowB = ground(b) + BankM * upm;
-        float crown = Mathf.Max(ground(a), ground(b)) + Mathf.Min(BridgeLiftM + spanM * RiseShare, MostRiseM) * upm;
-        float Deck(float x) => Humped(x, length, lowA, lowB, crown);
+        float upm = m.PerMetre;
+        var deck = DeckOf(upm, centre, axis, spanM, ground, false);
         float halfWide = wideM / 2 * upm, parapet = ParapetWideM / 2 * upm;
-        Run(m, a, b, Deck, DeckSteps, ground, halfWide, BridgeBayM, BridgePierM, BridgeDeckM, stone, true, WaterDeepM);
-        var knots = Knots(length, Bays(length, BridgeBayM * upm), DeckSteps);
+        Run(m, deck.A, deck.B, deck.At, DeckSteps, ground, halfWide, BridgeBayM, BridgePierM, BridgeDeckM, stone, true, WaterDeepM);
+        var knots = Knots(deck.Length, Bays(deck.Length, BridgeBayM * upm), DeckSteps);
         foreach (int face in new[] { 1, -1 })
-            Band(m, a + across * (face * (halfWide - parapet)), flat, across * parapet, knots, Deck, x => Deck(x) + ParapetM * upm, stone);
+            Band(m, deck.A + deck.Across * (face * (halfWide - parapet)), deck.Flat, deck.Across * parapet, knots, deck.At, x => deck.At(x) + ParapetM * upm, stone);
     }
 
     public static void Trestle(RaisedMesh m, Vector3 centre, Vector3 axis, float spanM, float wideM, Func<Vector3, float> ground, RaisedMesh.Paint wood)
     {
-        float upm = m.PerMetre, half = (spanM / 2 + BuiltShapes.TrestleLandM) * upm, length = 2 * half;
-        var flat = (axis with { Y = 0 }).Normalized();
-        Vector3 a = centre - flat * half, b = centre + flat * half, across = new Vector3(-flat.Z, 0, flat.X);
-        float lowA = ground(a) + BankM * upm, lowB = ground(b) + BankM * upm;
-        float crown = Mathf.Max(ground(a), ground(b)) + Mathf.Min(TrestleLiftM + spanM * TrestleRiseShare, MostTrestleRiseM) * upm;
-        float Deck(float x) => Humped(x, length, lowA, lowB, crown);
+        float upm = m.PerMetre;
+        var deck = DeckOf(upm, centre, axis, spanM, ground, true);
+        Vector3 a = deck.A, flat = deck.Flat, across = deck.Across;
+        float length = deck.Length;
+        float Deck(float x) => deck.At(x);
         float halfWide = wideM / 2 * upm, plank = PlankM * upm, cap = CapM * upm, pile = PileM / 2 * upm, rail = RailPostM / 2 * upm;
         int bays = Bays(length, TrestleBayM * upm), piles = Math.Max(2, (int)Math.Round(wideM / PileEveryM) + 1);
         var knots = Knots(length, bays, TrestleSteps);

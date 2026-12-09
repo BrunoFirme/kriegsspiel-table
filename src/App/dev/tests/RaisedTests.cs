@@ -664,6 +664,43 @@ static class RaisedTests
     }
 
     [NodeTest]
+    static Task A_wall_tower_takes_its_shape_and_storeys_and_a_gatehouse_on_a_deck_stands_on_a_pier_with_the_road_through_it(TestRunner r)
+    {
+        RaisedMesh Tower(RaisedTowers.Kind kind, int storeys)
+        {
+            var m = new RaisedMesh { PerMetre = Upm, Fine = new RaisedMesh { PerMetre = Upm } };
+            RaisedTowers.Add(m, Manners.Gothic, Vector3.Zero, Vector3.Right, 0.4f, kind, storeys);
+            return m;
+        }
+        Check.Equal(RaisedTowers.Kind.Log, RaisedTowers.KindOf("log", Manners.Gothic), "a tower's own shape wins over its culture's");
+        Check.Equal(RaisedTowers.KindOf(Manners.Gothic), RaisedTowers.KindOf(null, Manners.Gothic), "with none it takes its culture's");
+        Check.Equal(Looks.TowerShapes.Count, System.Enum.GetValues<RaisedTowers.Kind>().Length, "every tower shape has its model");
+        foreach (var kind in System.Enum.GetValues<RaisedTowers.Kind>())
+        {
+            float usual = Tower(kind, 0).Points.Max(p => p.Y), six = Tower(kind, 6).Points.Max(p => p.Y);
+            Check.That(six - usual > 5 * Upm, $"{kind}: six storeys stand taller ({usual / Upm:0.0} m, then {six / Upm:0.0} m)");
+        }
+        const float BedM = -3, HalfWaterM = 10, SpanM = 24;
+        float Ground(Vector3 p) => Mathf.Abs(p.X) < HalfWaterM * Upm ? BedM * Upm : 0;
+        Vector3[] ring = [new Vector3(-3, 0, -4.8f) * Upm, new Vector3(-3, 0, 4.8f) * Upm, new Vector3(3, 0, 4.8f) * Upm, new Vector3(3, 0, -4.8f) * Upm];
+        var (floor, under) = RaisedArcades.Stood(Upm, Vector3.Zero, Vector3.Right, SpanM, Ground, false, ring);
+        Check.That(floor > 1 * Upm, $"the tower stands at the deck's height, above the banks ({floor / Upm:0.0} m)");
+        Check.That(under < (BedM - 1) * Upm, $"its pier is founded below the river bed ({under / Upm:0.0} m)");
+        var gate = new RaisedMesh { PerMetre = Upm, Fine = new RaisedMesh { PerMetre = Upm } };
+        RaisedBuildings.Add(gate, House("gatehouse", Manners.Gothic, new Vector2(0.37f, 0.41f)), new RaisedBuildings.Site(ring, floor, under, StyleOf(Manners.Gothic), Pier: true));
+        Check.That(gate.Points.Min(p => p.Y) <= under + 0.01f * Upm, "its pier reaches down into the river");
+        Vector3 Walk(float x, float z, float y) => new(x * Upm, y, z * Upm);
+        float walking = floor + 2 * Upm, beneath = floor - 1.5f * Upm;
+        Check.That(!Blocked(gate, Walk(-20, 0, walking), Walk(20, 0, walking)), "the road passes through it along the deck");
+        Check.That(Blocked(gate, Walk(0, -20, walking), Walk(0, 20, walking)), "and it stands shut across the deck");
+        Check.That(Blocked(gate, Walk(-20, 0, beneath), Walk(20, 0, beneath)), "under the deck its pier is solid");
+        var ashore = new RaisedMesh { PerMetre = Upm, Fine = new RaisedMesh { PerMetre = Upm } };
+        RaisedBuildings.Add(ashore, House("gatehouse", Manners.Gothic, new Vector2(0.37f, 0.41f)), new RaisedBuildings.Site(ring, floor, under, StyleOf(Manners.Gothic)));
+        Check.That(ashore.Points.Min(p => p.Y) > floor - Upm, "a gatehouse on the ground has no pier");
+        return Task.CompletedTask;
+    }
+
+    [NodeTest]
     static Task Roman_towns_stand_low_with_square_towers_and_a_gatehouse_lets_the_road_through(TestRunner r)
     {
         string roman = StyleOf(Manners.Roman);
@@ -673,9 +710,9 @@ static class RaisedTests
             .Select(i => RaisedLooks.Of(House("insula", Manners.Roman, new Vector2(0.2f + i * 0.0137f, 0.4f)) with { ReachM = 1500, Core = i % 2 == 0 }, roman, 14, 18).Storeys).ToList();
         Check.That(rome.Min() >= 4 && rome.Max() == 6, $"Rome's insulae stand four to six storeys, within Augustus's seventy feet ({rome.Min()} to {rome.Max()})");
         var square = new RaisedMesh { PerMetre = Upm, Fine = new RaisedMesh { PerMetre = Upm } };
-        RaisedTowers.Add(square, Manners.Roman, Vector3.Zero, Vector3.Right, 0.4f);
+        RaisedTowers.Add(square, Manners.Roman, Vector3.Zero, Vector3.Right, 0.4f, RaisedTowers.KindOf(Manners.Roman));
         var round = new RaisedMesh { PerMetre = Upm, Fine = new RaisedMesh { PerMetre = Upm } };
-        RaisedTowers.Add(round, Manners.Gothic, Vector3.Zero, Vector3.Right, 0.4f);
+        RaisedTowers.Add(round, Manners.Gothic, Vector3.Zero, Vector3.Right, 0.4f, RaisedTowers.KindOf(Manners.Gothic));
         Check.That(square.Points.Max(p => p.Y) < round.Points.Max(p => p.Y), "a Roman wall tower has a low tiled roof, a Gothic one a tall cone");
         var ring = Footprint(Vector3.Zero);
         var gate = new RaisedMesh { PerMetre = Upm, Fine = new RaisedMesh { PerMetre = Upm } };

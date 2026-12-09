@@ -660,12 +660,14 @@ sealed class BuildPanel : HudPart
         if (T.Build.PickedLead is { } lead && picked.Parts.Count > 1) AddWhere(picked, lead);
         if (BuiltThings.Named(picked) && whole) AddName(picked);
         if (whole && !held) AddSettings(picked);
+        if (whole && !held && picked.Kind == BuiltKinds.Fort && KTable.Core.Model.Walls.Towers(picked)) _box.AddChild(Picked([TowerAdd], T.Build.Adding ?? "", Armed));
         if (T.Build.Shaped is { } stretching)
         {
             AddLength(BuiltThings.Sides(stretching));
             _box.AddChild(Picked([(BuildTool.Wing, "Wing", "A wing drawn out from a side of the building")], T.Build.Adding ?? "", Armed));
         }
         if (T.Build.PickedLead is { } looked && Looks.Takes(looked) && S.CanEdit(Layers.Umpire)) AddLook(looked);
+        if (T.Build.PickedLead is { } tower && Looks.Towered(tower) && S.CanEdit(Layers.Umpire)) AddTowerLook(tower);
         if (T.Build.PickedLead is { } housed && Looks.Takes(housed) && S.CanEdit(Layers.Umpire)) _zone.Building(picked, housed, _box);
         if (T.Build.PickedLead is { } way && (Looks.Paved(way) || Looks.Spans(way)) && S.CanEdit(Layers.Umpire))
         {
@@ -737,9 +739,11 @@ sealed class BuildPanel : HudPart
     {
         var adds = new List<(string Key, string Text, string Tip)>();
         if (Works.HasGates(cls)) adds.Add((BuildTool.Gate, "Gate", "A gate in the wall where clicked; a click on a gate closes it"));
-        if (Works.HasTowers(cls)) adds.Add((BuildTool.Tower, "Tower", "A tower on the wall where clicked; a click on a tower takes it down"));
+        if (Works.HasTowers(cls)) adds.Add(TowerAdd);
         return adds.ToArray();
     }
+
+    static readonly (string Key, string Text, string Tip) TowerAdd = (BuildTool.Tower, "Tower", "A tower on the wall where clicked; a click on a tower takes it down");
 
     void AddWhere(BuiltThing picked, BuiltPart lead)
     {
@@ -759,12 +763,27 @@ sealed class BuildPanel : HudPart
     static (string Key, string Text, string Tip, Texture2D? Sign)[] Listed(IEnumerable<string> names) =>
         names.Select(n => (n, n == "halfhip" ? "Half hip" : char.ToUpperInvariant(n[0]) + n[1..], "", (Texture2D?)null)).ToArray();
 
+    static void AddStoreys(GridContainer form, BuiltPart part, Action<int> set)
+    {
+        form.AddChild(new Label { Text = "Storeys" });
+        form.AddChild(Ui.Picker(Own(Enumerable.Range(1, Looks.MostStoreys).Select(n => n.ToString()), "As many storeys as its culture gives it"), part.Storeys > 0 ? part.Storeys.ToString() : "",
+            key => set(key.Length == 0 ? 0 : int.Parse(key))));
+    }
+
+    void AddTowerLook(BuiltPart part)
+    {
+        var form = Ui.Form(Ui.PanelLabels);
+        form.AddChild(new Label { Text = "Shape" });
+        form.AddChild(Ui.Picker(Own(Looks.TowerShapes, "The shape its culture gives it"), part.Roof ?? "", key => T.Build.LookTower(part.Storeys, key.Length == 0 ? null : key)));
+        AddStoreys(form, part, storeys => T.Build.LookTower(storeys, part.Roof));
+        Ui.AlignForm(form);
+        _box.AddChild(form);
+    }
+
     void AddLook(BuiltPart part)
     {
         var form = Ui.Form(Ui.PanelLabels);
-        form.AddChild(new Label { Text = "Storeys" });
-        form.AddChild(Ui.Picker(Own(Enumerable.Range(1, Looks.MostStoreys).Select(n => n.ToString()), "As many storeys as its culture gives it"), part.Storeys > 0 ? part.Storeys.ToString() : "",
-            key => T.Build.Look(key.Length == 0 ? 0 : int.Parse(key), part.Roof, part.Cover)));
+        AddStoreys(form, part, storeys => T.Build.Look(storeys, part.Roof, part.Cover));
         form.AddChild(new Label { Text = "Roof" });
         form.AddChild(Ui.Picker(Own(Looks.Roofs, "The roof its culture gives it"), part.Roof ?? "", key => T.Build.Look(part.Storeys, key.Length == 0 ? null : key, part.Cover)));
         form.AddChild(new Label { Text = "Covering" });

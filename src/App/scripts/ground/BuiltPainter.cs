@@ -10,7 +10,8 @@ namespace KTable.App;
 public sealed class BuiltPainter
 {
     public readonly record struct Shape(string Kind, string Class, Vector2[] Uv, Rect2 Box, int Turn, int Rank, float PerMetre, int Manner, int Builds = -1, int Adorns = -1, float Town = -1,
-        float Ravaged = 0, int Foot = -1, int Storeys = 0, string? Roof = null, string? Cover = null, string? Paved = null, float ReachM = 0, bool Core = false, float Wide = 1)
+        float Ravaged = 0, int Foot = -1, int Storeys = 0, string? Roof = null, string? Cover = null, string? Paved = null, float ReachM = 0, bool Core = false, float Wide = 1,
+        Vector2[]? Deck = null, bool DeckTimber = false)
     {
         public int Built => Builds < 0 ? Manner : Builds;
 
@@ -103,10 +104,12 @@ public sealed class BuiltPainter
             bool drawn = part.Class == "bridge" && part.At.Count == 2 && gatehouses.Any(g => (g - BuiltSite.Round(part).At).Length / per < BuiltShapes.GateNearM);
             string cls = drawn ? BuiltShapes.Drawbridge : WealthLooks.ClassOf(part, own >= 0 ? own : mix.Lays, laidAt);
             bool core = reach > 0 && part.Kind == PartKinds.Block && (BuiltSite.Round(part).At - middle).Length < reach * CoreShare;
-            shapes.Add(new Shape(part.Kind, cls, uv, box, turn, BuiltHand.Rank(part.Kind, part.Class), per * size, mix.Lays,
+            var under = BuiltSite.DeckUnder(thing, part, per);
+            shapes.Add(new Shape(part.Kind, cls, uv, box, turn, under != null ? BuiltHand.MostRank : BuiltHand.Rank(part.Kind, part.Class), per * size, mix.Lays,
                 own >= 0 ? own : mix.Builds,
                 own >= 0 ? own : mix.Adorns, own >= 0 ? Mathf.PosMod(town + 0.5f, 1) : town, ravaged, foot, part.Storeys, part.Roof, part.Cover, part.Surface,
-                reach > 0 ? (float)(reach / per) : 0, core, wide));
+                reach > 0 ? (float)(reach / per) : 0, core, wide, under == null ? null : BuiltGeometry.Points(under.At).Select(p => new Vector2(p.X, p.Y) * scale).ToArray(),
+                under?.Surface == Looks.Planks));
         }
         return shapes;
     }

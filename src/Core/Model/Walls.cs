@@ -156,24 +156,37 @@ public static class Walls
 
     static double Area(IReadOnlyList<Spot> ring) => Enumerable.Range(0, ring.Count).Sum(i => ring[i].X * ring[(i + 1) % ring.Count].Y - ring[(i + 1) % ring.Count].X * ring[i].Y) / 2;
 
+    public static bool Towers(BuiltThing place) => Of(place) != null || place.Kind == BuiltKinds.Fort && place.Parts.Any(Run);
+
+    const double OnWallShare = 0.5;
+
+    static List<List<Spot>> Courses(BuiltThing place) =>
+        place.Kind == BuiltKinds.Fort ? place.Parts.Where(Run).Select(Points).ToList() : Of(place) is { } trace ? [trace.Corners.Append(trace.Corners[0]).ToList()] : [];
+
+    static double TowerOff(BuiltPart part, Spot at, List<List<Spot>> courses, bool fort)
+    {
+        if (part.Kind == PartKinds.Sign && part.Class == "tower") return (BuiltSite.Round(part).At - at).Length;
+        if (!fort || part.Kind != PartKinds.Block || part.Class is not ("watchtower" or Castles.RoundTower)) return double.MaxValue;
+        var (centre, radius) = BuiltSite.Round(part);
+        return courses.Min(course => Works.Nearest(course, centre).Reach) < radius * OnWallShare ? BuiltThings.Reach(part, at) : double.MaxValue;
+    }
+
     public static BuiltThing? Towered(BuiltThing place, Spot at, double reach)
     {
-        if (Of(place) is not { } trace) return null;
+        var courses = Courses(place);
+        if (courses.Count == 0) return null;
+        bool fort = place.Kind == BuiltKinds.Fort;
         var towered = place.Clone();
         int near = -1;
         double least = reach;
         for (int i = 0; i < towered.Parts.Count; i++)
-        {
-            var part = towered.Parts[i];
-            if (part.Kind != PartKinds.Sign || part.Class != "tower" || (BuiltSite.Round(part).At - at).Length >= least) continue;
-            (near, least) = (i, (BuiltSite.Round(part).At - at).Length);
-        }
+            if (TowerOff(towered.Parts[i], at, courses, fort) is var gone && gone < least) (near, least) = (i, gone);
         if (near >= 0)
         {
             towered.Parts.RemoveAt(near);
             return towered;
         }
-        var (on, _, off) = Enclosures.Nearest(trace.Corners, at);
+        var (on, _, off) = courses.Select(course => Works.Nearest(course, at)).MinBy(n => n.Reach);
         if (off > reach) return null;
         var tower = BuiltSite.Sign("tower", on);
         tower.Kept = true;

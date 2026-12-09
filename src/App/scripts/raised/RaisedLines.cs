@@ -16,7 +16,9 @@ static class RaisedLines
 
     static readonly Color Whitewash = new(0.9f, 0.88f, 0.82f);
 
-    static Run? RunOf(BuiltPainter.Shape s, string? style)
+    static Run? RunOf(BuiltPainter.Shape s, string? style) => s.Storeys > 0 && Usual(s, style) is { } run ? run with { HighM = s.Storeys * RaisedLooks.StoreyM - run.CrownHighM } : Usual(s, style);
+
+    static Run? Usual(BuiltPainter.Shape s, string? style)
     {
         int builders = RaisedLooks.Aged(style, s.Built);
         float pick = BuiltCanvas.Chanced(s.Uv[0] * BuiltCanvas.KeyScale, StonePick);

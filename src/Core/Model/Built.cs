@@ -105,6 +105,27 @@ public static class Looks
 
     public static bool Spans(BuiltPart part) => part.Kind == PartKinds.Sign && part.Class == "bridge" && part.At.Count >= 6;
 
+    public static readonly IReadOnlyList<string> TowerShapes = ["round", "tiled", "crenellated", "lead", "log", "pavilion", "platform", "blockhouse"];
+
+    public static int TowerShapeOf(string? shape)
+    {
+        for (int i = 0; i < TowerShapes.Count; i++)
+            if (TowerShapes[i] == shape) return i;
+        return -1;
+    }
+
+    public static bool Towered(BuiltPart part) => part.Kind == PartKinds.Sign && part.Class == "tower" && part.At.Count >= 2;
+
+    public static BuiltThing WithTower(BuiltThing thing, int part, int storeys, string? shape)
+    {
+        var set = thing.Clone();
+        var one = set.Parts[part];
+        one.Storeys = Math.Clamp(storeys, 0, MostStoreys);
+        one.Roof = TowerShapeOf(shape) >= 0 ? shape : null;
+        one.Kept = true;
+        return set;
+    }
+
     public static readonly IReadOnlyList<string> Decks = [Flags, Planks];
 
     public static string? Surface(string? asked) => asked != null && Surfaces.Contains(asked) ? asked : null;

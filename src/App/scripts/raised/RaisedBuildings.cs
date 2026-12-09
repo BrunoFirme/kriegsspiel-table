@@ -16,7 +16,7 @@ static class RaisedBuildings
     const int Debris = 7;
     static readonly Color Charred = new(0.13f, 0.11f, 0.09f);
 
-    public readonly record struct Site(Vector3[] At, float Floor, float Bottom, string? Style, float[]? Gaps = null, float[]? Opens = null);
+    public readonly record struct Site(Vector3[] At, float Floor, float Bottom, string? Style, float[]? Gaps = null, float[]? Opens = null, bool Pier = false);
 
     public static void Add(RaisedMesh m, BuiltPainter.Shape s, Site site)
     {
@@ -97,6 +97,7 @@ static class RaisedBuildings
         }
         if (s.Class == "gatehouse" && !round)
         {
+            if (site.Pier) RaisedRoofs.Block(m, f.Ring, site.Bottom, site.Floor, raise.Wall with { Code = raise.Wall.Code % 16, Door = -1 });
             Passage(raise, f, site.Floor);
             Roof(raise, look, s.Class, round);
             return;

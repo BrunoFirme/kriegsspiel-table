@@ -699,7 +699,10 @@ its course and let go, or **Shift+click** its corners and click the last; **Back
   second tile is the age's fieldwork: a **Redoubt** in the 18th century, a **Battery** of gun pits in the
   Modern style, none on an ancient map. The drag sets its size and the way it faces. A castle takes a **Plan** of
   its culture's (Gothic: Motte, Enclosure, Quadrangle, Concentric or Spur; Byzantine: Kastron, Enclosure or Concentric;
-  Saracen: Citadel or Concentric), or **Any** to roll one; a picked castle's **Plan** lays it again in another.
+  Saracen: Citadel or Concentric), or **Any** to roll one; a picked castle's **Plan** lays it again in another. A
+  concentric castle's inner wall and towers stand taller than the outer, so its defenders shoot over the outer ring.
+  A picked castle or fort with walls takes **Tower**: a click on its wall stands a tower there, a click on one of its
+  wall towers takes it down.
 - **Fortifications → Works** and **Fields** draw walls where you want them: **Wall**, **Palisade**, **Rampart** and **Ditch**
   (the Modern style has **Trench** and **Wire** in place of the palisade and rampart), and in every age **Stone wall**,
   **Hedge** and **Fence**. Drag the course and let go, or Shift+click its corners and click the last; letting go or
@@ -864,7 +867,9 @@ its course and let go, or **Shift+click** its corners and click the last; **Back
   corner to the opposite one; **Q / E** and **= / −** turn and size the last one stood. The building just stood
   is picked: drag a side to move that side alone, a corner to move two, and in Pick choose **Wing** and drag out
   from a side to add a wing, which makes L, T and U shapes and courtyards. Inside a settlement it joins it, clearing what stood there, and
-  stays when the place is laid again; elsewhere it stands alone, in the **Culture** chosen.
+  stays when the place is laid again; elsewhere it stands alone, in the **Culture** chosen. **Arms → Bridge tower**
+  stands across the deck of the bridge clicked, turned to its road, on a pier down to the water, the road running
+  through its gate; it joins the bridge's road and stays when the road is laid again.
 - **Change → Houses**: on **Fill**, drag over streets to front them with packed houses, in a place or along a road
   outside it; on **Thin**, drag over houses to take about half of them and leave gardens. It works on any
   settlement under the brush, none picked first, and both stay when the place is laid again.
@@ -901,7 +906,9 @@ its course and let go, or **Shift+click** its corners and click the last; **Back
   other umpires see them.
   **Q / E** turn what is picked, a whole place, one building or one part; **= / −** size a building or a part, a well, tree or shrine too.
   A picked building part shows its **Size X** (along its front) and **Size Y** (front to back) in metres, to set one alone.
-  A picked building also shows its **Storeys**, **Roof** and **Covering**, to set by hand; the map and the raised house take them alike, and **As built** gives each back to its culture. A picked road shows its **Surface**; a picked bridge shows its **Surface** too, **Flags** for stone or **Planks** for timber,
+  A picked building also shows its **Storeys**, **Roof** and **Covering**, to set by hand; the map and the raised house take them alike, and **As built** gives each back to its culture.
+  A picked wall tower shows its **Shape**, any culture's (**Round**, **Tiled**, **Crenellated**, **Lead**, **Log**, **Pavilion**,
+  **Platform**, **Blockhouse**), and its **Storeys**. A picked road shows its **Surface**; a picked bridge shows its **Surface** too, **Flags** for stone or **Planks** for timber,
   and **= / −** make its deck wider or narrower.
   **Keep** on a part holds it where it is when the place is laid again; whatever you move, turn, size or stand is
   kept already. **Keep** on a whole place holds all of it: **Again** and its settings go until you let it go.

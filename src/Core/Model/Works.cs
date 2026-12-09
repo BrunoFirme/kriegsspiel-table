@@ -393,7 +393,7 @@ public static class Works
     static BuiltThing Recoursed(BuiltSite site, BuiltThing old, List<Spot> course) =>
         Again(site, old, course, ClassOf(old), TowersOf(old), DitchOf(old), GatesOf(site, old).Select(g => Nearest(course, g).At).ToList());
 
-    static (Spot At, int Leg, double Reach) Nearest(IReadOnlyList<Spot> course, Spot p)
+    internal static (Spot At, int Leg, double Reach) Nearest(IReadOnlyList<Spot> course, Spot p)
     {
         (Spot At, int Leg, double Reach) best = (course[0], 0, double.MaxValue);
         for (int i = 0; i + 1 < course.Count; i++)

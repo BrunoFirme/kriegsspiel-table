@@ -71,7 +71,7 @@ sealed class RaisedChunk
     }
 
     public void Add(BuiltPainter.Shape shape, Vector3[] world, string? style, Ground ground, float top, float upm, Vector3 across, float[]? gaps = null, float[]? opens = null,
-        System.Func<Vector3, bool>? stands = null)
+        System.Func<Vector3, bool>? stands = null, Vector3[]? deck = null)
     {
         Prepare(shape, upm);
         float Height(Vector3 p) => top + (float)ground.DrawnAt(Coords.FromWorld(p));
@@ -79,10 +79,17 @@ sealed class RaisedChunk
         if (shape.Kind == PartKinds.Block)
         {
             var floor = TableRaised.Footing(world, _mesh.PerMetre, out float bottom, shape.Foot);
-            if (shape.Foot == (int)Footing.Stilts)
+            bool pier = deck is { Length: >= 3 };
+            if (pier)
+            {
+                var (centre, axis, span) = Spanned(deck!, _mesh.PerMetre);
+                (float on, bottom) = RaisedArcades.Stood(_mesh.PerMetre, centre, axis, span, Height, shape.DeckTimber, world);
+                floor = new Vector3(0, on, 0);
+            }
+            else if (shape.Foot == (int)Footing.Stilts)
                 foreach (var m in new[] { _mesh, _plain }) RaisedLines.Stilts(m, world, floor.Y);
             int from = _mesh.Count;
-            var site = new RaisedBuildings.Site(flat, floor.Y, bottom, style, gaps, opens);
+            var site = new RaisedBuildings.Site(flat, floor.Y, bottom, style, gaps, opens, pier);
             RaisedBuildings.Add(_mesh, shape, site);
             RaisedBuildings.Add(_plain, shape, site);
             float roof = float.NegativeInfinity;
@@ -107,8 +114,9 @@ sealed class RaisedChunk
         {
             int builders = RaisedLooks.Aged(style, shape.Built);
             float pick = BuiltCanvas.Chanced(shape.Uv[0] * BuiltCanvas.KeyScale, PropPick);
-            RaisedTowers.Add(_mesh, builders, world[0], across, pick);
-            RaisedTowers.Add(_plain, builders, world[0], across, pick);
+            var kind = RaisedTowers.KindOf(shape.Roof, builders);
+            RaisedTowers.Add(_mesh, builders, world[0], across, pick, kind, shape.Storeys);
+            RaisedTowers.Add(_plain, builders, world[0], across, pick, kind, shape.Storeys);
         }
         else if (shape.Kind == PartKinds.Sign && shape.Class == "tree")
         {
@@ -119,10 +127,12 @@ sealed class RaisedChunk
         else if (shape.Kind == PartKinds.Sign) RaisedProps.Add(_mesh.Small, shape.Class, world[0], across, BuiltCanvas.Chanced(shape.Uv[0] * BuiltCanvas.KeyScale, PropPick));
     }
 
+    static (Vector3 Centre, Vector3 Axis, float SpanM) Spanned(Vector3[] world, float upm) => (world[0], world[2] - world[1], ((world[2] - world[1]) with { Y = 0 }).Length() / upm);
+
     void Bridge(BuiltPainter.Shape shape, Vector3[] world, Vector3 across, System.Func<Vector3, float> height, string? style)
     {
         var at = world[0];
-        float upm = _mesh.PerMetre, span = world.Length >= 3 ? ((world[2] - world[1]) with { Y = 0 }).Length() / upm : 0;
+        float upm = _mesh.PerMetre, span = world.Length >= 3 ? Spanned(world, upm).SpanM : 0;
         var axis = world.Length >= 3 ? world[2] - world[1] : across;
         if (shape.Class == BuiltShapes.Drawbridge)
         {

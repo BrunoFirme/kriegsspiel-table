@@ -9,6 +9,7 @@ public static partial class Castles
     const int SlopeBearings = 12;
     const double TurretM = 8, GateLongM = 11, GateDeepM = 7, HallLongM = 28, HallDeepM = 14, MotteShare = 0.3, RangeDeepM = 9, WellOffM = 6, Play = 0.12;
     const int RingSides = 24, DrumSides = 12;
+    public const int InnerWallStoreys = 4, InnerTowerStoreys = 6;
 
     enum Towers { Round, Square, Drum }
 
@@ -88,37 +89,35 @@ public static partial class Castles
         At = BuiltGeometry.Flat(Enumerable.Range(0, sides).Select(i => (centre + Spot.Toward(i * 2 * Math.PI / sides) * radius).Stored)),
     };
 
-    static void Tower(BuiltSite site, Style style, Spot at, Spot inward, double scale, List<BuiltPart> parts)
+    static void Tower(BuiltSite site, Style style, Spot at, Spot inward, double scale, List<BuiltPart> parts, int storeys = 0)
     {
         double size = site.M(Math.Max(style.TowerM, TurretM) * scale);
-        switch (style.Towers)
+        var tower = style.Towers switch
         {
-            case Towers.Round when scale <= 1.05:
-                parts.Add(BuiltSite.Sign("tower", at));
-                break;
-            case Towers.Square:
-                parts.Add(BuiltSite.Block("watchtower", at + inward * (size * 0.2), inward, size, size));
-                break;
-            default:
-                parts.Add(Round(RoundTower, at + inward * (size * 0.15), size / 2));
-                break;
-        }
+            Towers.Round when scale <= 1.05 => BuiltSite.Sign("tower", at),
+            Towers.Square => BuiltSite.Block("watchtower", at + inward * (size * 0.2), inward, size, size),
+            _ => Round(RoundTower, at + inward * (size * 0.15), size / 2),
+        };
+        tower.Storeys = storeys;
+        parts.Add(tower);
     }
 
-    static void Curtain(BuiltSite site, Style style, IReadOnlyList<Spot> ring, List<BuiltPart> parts, double towers = 1)
+    static void Curtain(BuiltSite site, Style style, IReadOnlyList<Spot> ring, List<BuiltPart> parts, double towers = 1, int storeys = 0, int towerStoreys = 0)
     {
         ring = Works.Outwards(ring);
         var middle = Middle(ring);
-        parts.Add(BuiltSite.Line(style.Wall, ring.Append(ring[0])));
+        var wall = BuiltSite.Line(style.Wall, ring.Append(ring[0]));
+        wall.Storeys = storeys;
+        parts.Add(wall);
         for (int i = 0; i < ring.Count; i++)
         {
             Spot a = ring[i], b = ring[(i + 1) % ring.Count];
-            Tower(site, style, a, (middle - a).Unit, towers, parts);
+            Tower(site, style, a, (middle - a).Unit, towers, parts, towerStoreys);
             int between = (int)((b - a).Length / site.M(style.ApartM));
             for (int k = 1; k < between; k++)
             {
                 var at = a + (b - a) * (k / (double)between);
-                Tower(site, style, at, (middle - at).Unit, towers * 0.85, parts);
+                Tower(site, style, at, (middle - at).Unit, towers * 0.85, parts, towerStoreys);
             }
         }
     }
@@ -147,7 +146,7 @@ public static partial class Castles
             foreach (var house in houses) runs = runs.SelectMany(run => Enclosures.Outside(house, run)).ToList();
             if (runs.Count == 1 && runs[0].SequenceEqual(points)) continue;
             parts.RemoveAt(i);
-            parts.InsertRange(i, runs.Where(run => run.Count >= 2).Select(run => BuiltSite.Line(line.Class, run) is var piece ? Kept(piece, line.Kept) : piece));
+            parts.InsertRange(i, runs.Where(run => run.Count >= 2).Select(run => Like(BuiltSite.Line(line.Class, run), line)));
         }
     }
 
@@ -176,9 +175,10 @@ public static partial class Castles
         return u is >= 0 and <= 1 && t > 0 ? t : double.MaxValue;
     }
 
-    static BuiltPart Kept(BuiltPart piece, bool kept)
+    static BuiltPart Like(BuiltPart piece, BuiltPart line)
     {
-        piece.Kept = kept;
+        piece.Kept = line.Kept;
+        piece.Storeys = line.Storeys;
         return piece;
     }
 
@@ -292,7 +292,7 @@ public static partial class Castles
         parts.Add(BuiltSite.Area(Forts.Platform, outer));
         parts.Add(BuiltSite.Area(Forts.Platform, inner));
         Curtain(site, style, outer, parts, 0.95);
-        Curtain(site, style with { ApartM = style.ApartM * 0.8 }, inner, parts, 1.25);
+        Curtain(site, style with { ApartM = style.ApartM * 0.8 }, inner, parts, 1.25, InnerWallStoreys, InnerTowerStoreys);
         Keep(site, dice, centre + u * (radius * 0.12), u, site.M(dice.Between(18, 24)), parts);
         parts.Add(BuiltSite.Block("public", centre - u * (radius * 0.18) + v * (radius * 0.12), u, site.M(HallLongM * 0.8), site.M(HallDeepM)));
         Faith(site, dice, centre - u * (radius * 0.1) - v * (radius * 0.2), u, parts, 0.5);

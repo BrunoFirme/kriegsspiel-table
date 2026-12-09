@@ -118,7 +118,7 @@ sealed class AgentBuiltTools
                 new Arg("remove", "boolean", "take the mix off the list")]), CultureMix);
         yield return new AgentTool("edit_built",
             "Changes a built thing by hand, as Pick does (list_built with id numbers the parts and gives the wall's corners): " +
-            "move puts the thing's middle, or a part, at x, z; turn turns it; size resizes a part; stretch gives a building part its length and width; look sets a building part's storeys, roof and cover; keep holds a part, or the whole thing, as it is when the place is laid again and free lets it go; " +
+            "move puts the thing's middle, or a part, at x, z; turn turns it; size resizes a part; stretch gives a building part its length and width; look sets a building part's storeys, roof and cover, or a tower's storeys and its shape as roof; keep holds a part, or the whole thing, as it is when the place is laid again and free lets it go; " +
             "remove_part takes a part out; fill and thin add or take houses along a stroke; lamps_out and lamps_lit put out or light lamps along one; " +
             "wall_corner moves a wall's corner (a bastion's tip) to x, z; corner_add adds one at x, z after corner; corner_remove takes corner out; " +
             "gate opens or closes a gate in the wall at x, z, tower a tower; name letters a settlement's or fort's name; " +
@@ -127,7 +127,7 @@ sealed class AgentBuiltTools
                 new Arg("part", "number", "a part's number; left out, the whole thing"), new Arg("x", "number", "map units"), new Arg("z", "number", "map units"),
                 new Arg("degrees", "number", "turn: degrees clockwise"), new Arg("by", "number", $"size: times its size, {LeastSizing}–{MostSizing}"),
                 new Arg("length", "number", "stretch: its length along its front, map units"), new Arg("width", "number", "stretch: its depth, map units"),
-                new Arg("storeys", "number", $"look: 1–{Looks.MostStoreys}"), new Arg("roof", "string", string.Join(", ", Looks.Roofs)),
+                new Arg("storeys", "number", $"look: 1–{Looks.MostStoreys}"), new Arg("roof", "string", string.Join(", ", Looks.Roofs) + "; a tower: " + string.Join(", ", Looks.TowerShapes)),
                 new Arg("cover", "string", "as tile, thatch, lead, mud"),
                 new Arg("points", Args.Points, "the stroke of fill, thin and the lamps: [[x, z], …]"), new Arg("radius", "number", "the stroke's radius, map units"),
                 new Arg("corner", "number", "the corner's number"), new Arg("name", "string", "name: empty for none"),
@@ -304,7 +304,9 @@ sealed class AgentBuiltTools
             Look => Looks.Takes(thing.Parts[part])
                 ? (Looks.With(thing, part, (int)(a.Num("storeys") ?? thing.Parts[part].Storeys), a.Str("roof") is { } roof ? roof.Trim().ToLowerInvariant() : thing.Parts[part].Roof,
                     a.Str("cover") is { } cover ? cover.Trim().ToLowerInvariant() : thing.Parts[part].Cover), null)
-                : (null, "look takes a building part."),
+                : Looks.Towered(thing.Parts[part])
+                ? (Looks.WithTower(thing, part, (int)(a.Num("storeys") ?? thing.Parts[part].Storeys), a.Str("roof") is { } shape ? shape.Trim().ToLowerInvariant() : thing.Parts[part].Roof), null)
+                : (null, "look takes a building part or a tower."),
             Keep or Free => (BuiltThings.WithKept(thing, part, action == Keep), null),
             RemovePart => thing.Parts.Count > 1 ? (Traces.Without(site, thing, part), null) : (null, "It is the thing's last part: remove_built removes the thing."),
             Fill or Thin => Swept(site, sheet, thing, a, action == Fill),
@@ -313,7 +315,7 @@ sealed class AgentBuiltTools
             CornerAdd => (corner < 0 ? null : works ? Works.CornerAdded(site, thing, corner, On(sheet, to!.Value)) : Walls.CornerAdded(site, thing, corner, On(sheet, to!.Value)), NoCorner),
             CornerRemove => (corner < 0 ? null : works ? Works.CornerRemoved(site, thing, corner) : Walls.CornerRemoved(site, thing, corner), NoCorner + " A wall keeps two corners, a ring three."),
             Gate => (works ? Works.Gated(site, thing, On(sheet, to!.Value), site.M(GateReachM)) : Walls.Gated(site, thing, On(sheet, to!.Value), site.M(GateReachM)), "No wall of this place runs there, or it takes no gate."),
-            Tower => (works ? Works.Towered(thing, On(sheet, to!.Value), site.M(GateReachM)) : Walls.Towered(thing, On(sheet, to!.Value), site.M(GateReachM)), "No stone wall of this place runs there."),
+            Tower => (works ? Works.Towered(thing, On(sheet, to!.Value), site.M(GateReachM)) : Walls.Towered(thing, On(sheet, to!.Value), site.M(GateReachM)), "No wall of this place runs there."),
             Place => AgentPlaces.Placed(s, sheet, thing, part, a),
             _ => BuiltThings.Named(thing) ? (Named(thing, a.Str("name")), null) : ((BuiltThing?)null, "Only a settlement or a fort carries a name."),
         };
@@ -448,6 +450,8 @@ sealed class AgentBuiltTools
             var cls = (a.Str("class") ?? "house").Trim().ToLowerInvariant();
             if (Unfit(s, cls, false) is { } unfit) return ToolResult.Fail("class is " + unfit);
             var parts = BuildTool.Heathen(new BuiltThing { Parts = Traces.Thing(site, cls, at, facing.Left, a.Num("length") is > 0 and var length ? length : 0) }, BuildTool.Ancient(s)).Parts;
+            if (parts is [var gate] && BuiltSite.Decked(s.View.Built, sheet.Id, gate, s.View.BuiltPerMetre ?? 0) is { } decked)
+                return await Joined(s, BuiltThings.WithPart(decked.Thing, decked.Gate), "stood a " + cls + " on the bridge");
             if (Traces.Holder(s.View.Built, sheet.Id, at) is { } holder) return await Joined(s, Traces.Stood(holder, parts), "stood a " + cls);
             var building = Traces.Alone(site, sheet.Id, parts);
             return Sided(s, a, mix, building) is { } sideRefused ? ToolResult.Fail(sideRefused) : await Laid(s, building, cls);

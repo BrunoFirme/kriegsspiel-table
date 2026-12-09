@@ -21,9 +21,9 @@ sealed partial class BuiltLayer
         Leafed(at, r, hand.Tree, which);
     }
 
-    void Tower(BuiltHand hand, Vector2 at, Vector2 across, Vector2 along)
+    void Tower(BuiltHand hand, Vector2 at, Vector2 across, Vector2 along, string? shape)
     {
-        var kind = RaisedTowers.KindOf(_builders);
+        var kind = RaisedTowers.KindOf(shape, _builders);
         if (kind is not (RaisedTowers.Kind.Round or RaisedTowers.Kind.RoundLead))
         {
             var (side, fill, stuff) = kind switch
@@ -86,7 +86,7 @@ sealed partial class BuiltLayer
                 Tree(hand, at, True(TreeM * (0.8f + 0.4f * Chance(5.5f)), TreeLeastPx));
                 break;
             case "tower":
-                Tower(hand, at, across, along);
+                Tower(hand, at, across, along, s.Roof);
                 break;
             case "bridge" or Drawbridge:
                 Deck(hand, s, at, across, along);

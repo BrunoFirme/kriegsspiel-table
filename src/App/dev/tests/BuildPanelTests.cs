@@ -226,6 +226,75 @@ static class BuildPanelTests
         Check.Equal(Looks.Planks, Bridge().Surface, "Planks makes it a timber bridge");
     }
 
+    [NodeTest]
+    static async Task A_bridge_tower_stands_across_the_deck_clicked_and_a_castle_takes_towers_of_any_shape_and_height(TestRunner r)
+    {
+        var p = await Open(r);
+        var build = p.H.Table.Build;
+        var sheet = p.H.S.View.Sheets.First(s => s.Id == "g");
+        Spot At(double x, double y) => Spot.Of(BuiltGeometry.ToSheet(sheet, new Vec2(x, y)));
+        Vec2 World(Spot at) => BuiltGeometry.ToWorld(sheet, at.Stored);
+        p.H.S.Do(new LayBuilt { Thing = new BuiltThing { Id = "w", Sheet = sheet.Id, Kind = BuiltKinds.Water, Parts = { BuiltSite.Line("river", [At(0, -15), At(0, 15)]) } } });
+        await r.Frames(2);
+        p.H.S.Do(new LayBuilt { Thing = BuiltRoads.Lay(BuildTool.Site(p.H.S, sheet), sheet.Id, [At(-10, 0), At(10, 0)], "road", false) });
+        await r.Frames(2);
+        BuiltThing Road() => p.H.S.View.Built.Single(b => b.Kind == BuiltKinds.Road);
+        var bridge = Road().Parts.Single(Looks.Spans);
+        p.Prefs.Do(BuildPrefs.Things);
+        p.Prefs.Block = BuildTool.BridgeTowerId;
+        Check.That(build.Hint().StartsWith("Click a bridge"), $"the hint line says where it goes: {build.Hint()}");
+        build.Press(World(Spot.Of(BuiltGeometry.Points(bridge.At)[0])), false);
+        build.Release();
+        for (int i = 0; i < MostSettleFrames && !Road().Parts.Any(BuiltSite.Gateway); i++) await r.Frame();
+        var gate = Road().Parts.Single(BuiltSite.Gateway);
+        Check.That(gate.Kept && BuiltSite.DeckUnder(Road(), gate, p.H.S.View.BuiltPerMetre ?? 0) != null, "a click on the bridge stands the tower on its deck, as a part of its road");
+        Check.That(build.PickedPart is { Class: "gatehouse" }, "and the tower is in hand");
+
+        var site = BuildTool.Site(p.H.S, sheet);
+        static bool Standing(BuiltPart t) => Looks.Towered(t) || t.Kind == PartKinds.Block && t.Class is "watchtower" or Castles.RoundTower;
+        var laid = Defences.Lay(site, sheet.Id, Defences.Castle, At(12, 10), site.M(60), 3, 0, 0, 0);
+        laid.Parts.RemoveAll(Standing);
+        p.H.S.Do(new LayBuilt { Thing = laid });
+        await r.Frames(2);
+        BuiltThing Castle() => p.H.S.View.Built.Single(b => b.Kind == BuiltKinds.Fort);
+        p.Prefs.Do(BuildPrefs.Pick);
+        build.Press(World(BuiltThings.Round(Castle()).At), false);
+        build.Release();
+        await r.Frames(2);
+        p.Relief.Rebuild();
+        Check.That(build.Picked?.Id == Castle().Id && p.Has("Tower"), "a picked castle offers Tower");
+        var wall = BuiltGeometry.Points(Castle().Parts.First(Walls.Circuit).At).Select(Spot.Of).ToList();
+        var clear = (wall[0] + wall[1]) * 0.5;
+        build.Arm(BuildTool.Tower);
+        int was = Castle().Parts.Count;
+        build.Press(World(clear), false);
+        build.Release();
+        for (int k = 0; k < MostSettleFrames && Castle().Parts.Count == was; k++) await r.Frame();
+        var raised = Castle().Parts.FindIndex(t => Looks.Towered(t) && t.Kept);
+        Check.That(raised >= 0 && Castle().Parts.Count == was + 1, "Tower raises a tower on the castle's wall where clicked");
+        build.Arm(null);
+        var on = World(BuiltSite.Round(Castle().Parts[raised]).At);
+        for (int click = 0; click < MostPickClicks && !(build.PickedLead is { } lead && Looks.Towered(lead)); click++)
+        {
+            build.Press(on, false);
+            build.Release();
+            await r.Frames(2);
+        }
+        Check.That(build.PickedLead is { } tower && Looks.Towered(tower), "a click on the tower picks it");
+        p.Relief.Rebuild();
+        var shape = p.Picker("Shape");
+        Check.That(shape.ItemCount == Looks.TowerShapes.Count + 1, $"its Shape row offers As built and {Looks.TowerShapes.Count} shapes");
+        Check.That(p.Faults.Length == 0, p.Faults);
+        shape.EmitSignal(OptionButton.SignalName.ItemSelected, Index(shape, "Log"));
+        for (int i = 0; i < MostSettleFrames && Castle().Parts[raised].Roof != "log"; i++) await r.Frame();
+        Check.Equal("log", Castle().Parts[raised].Roof, "Log makes it a log tower");
+        p.Relief.Rebuild();
+        var storeys = p.Picker("Storeys");
+        storeys.EmitSignal(OptionButton.SignalName.ItemSelected, Index(storeys, "6"));
+        for (int i = 0; i < MostSettleFrames && Castle().Parts[raised].Storeys != 6; i++) await r.Frame();
+        Check.That(Castle().Parts[raised] is { Storeys: 6, Roof: "log" }, "6 storeys raises it and keeps its shape");
+    }
+
     static void Crowds(Opened p, bool on)
     {
         var light = Json.Clone(p.H.S.View.Lighting);

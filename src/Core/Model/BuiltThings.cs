@@ -246,8 +246,13 @@ public static class BuiltThings
         return moved;
     }
 
-    static double Decked(BuiltPart part, double reach, double perMetre) =>
-        part.Kind == PartKinds.Sign && BuiltSite.IsBridge(part.Class) && part.At.Count >= 6 ? reach - BuiltSite.DeckHalfOf(part) * perMetre : reach;
+    static double Decked(BuiltThing thing, BuiltPart part, double reach, double perMetre)
+    {
+        if (part.Kind == PartKinds.Sign && BuiltSite.IsBridge(part.Class) && part.At.Count >= 6) return reach - BuiltSite.DeckHalfOf(part) * perMetre;
+        if (Looks.Towered(part)) return reach - TowerReachM * perMetre;
+        if (reach > 0 || BuiltSite.DeckUnder(thing, part, perMetre) is not { } bridge) return reach;
+        return reach - BuiltSite.Round(part).Reach - BuiltSite.DeckHalfOf(bridge) * perMetre;
+    }
 
     public static double Reach(BuiltPart part, Spot p)
     {
@@ -270,7 +275,7 @@ public static class BuiltThings
     }
 
     public const string Quarter = "quarter", Scale = "scale", Whole = "kept";
-    const double BehindEveryPart = 1e6, BehindWhatStandsOnIt = 1e-6;
+    const double BehindEveryPart = 1e6, BehindWhatStandsOnIt = 1e-6, TowerReachM = 3;
 
     public static bool StandsOver(BuiltThing thing, Spot p) => thing.Parts.Any(part => part.Class == Quarter && Reach(part, p) <= 0);
 
@@ -282,7 +287,7 @@ public static class BuiltThings
         {
             var part = thing.Parts[i];
             double back = part.Kind == PartKinds.Area ? within : 0;
-            double reach = Decked(part, Reach(part, p), perMetre) + (part.Class == Quarter ? BehindEveryPart : part.Kind == PartKinds.Area ? BehindWhatStandsOnIt : 0) + back;
+            double reach = Decked(thing, part, Reach(part, p), perMetre) +(part.Class == Quarter ? BehindEveryPart : part.Kind == PartKinds.Area ? BehindWhatStandsOnIt : 0) + back;
             if (reach >= least) continue;
             least = reach;
             behind = back;

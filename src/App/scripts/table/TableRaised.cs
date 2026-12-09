@@ -376,7 +376,8 @@ sealed class TableRaised
                 for (int i = 0; i < shapes.Count; i++)
                 {
                     if (_only != null && !_only.Contains(anchors[i])) continue;
-                    Into(worlds[i][0], chunk).Add(shapes[i], worlds[i], style, s.Ground, _c.SheetsTop, upm, Across(sheet, shapes[i]), gaps[i], opens[i], Stands);
+                    var deck = shapes[i].Deck?.Select(uv => OnGround(Ground.FromUv(sheet, uv.X, uv.Y), s.Ground)).ToArray();
+                    Into(worlds[i][0], chunk).Add(shapes[i], worlds[i], style, s.Ground, _c.SheetsTop, upm, Across(sheet, shapes[i]), gaps[i], opens[i], Stands, deck);
                     yield return true;
                 }
             }

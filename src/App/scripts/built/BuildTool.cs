@@ -22,7 +22,7 @@ sealed class BuildTool
     const float HandlePx = 5, HandleReachPx = 8, HandleSlackPx = 3;
     const int HandleSteps = 8;
     const float HandlesFromReaches = 3;
-    public const string Gate = "gate", Wing = "wing", Tower = "tower";
+    public const string Gate = "gate", Wing = "wing", Tower = "tower", BridgeTowerId = "bridgetower";
     const double LeastSideM = 1.5;
     const float NameBoxWide = 180;
     static readonly Vector2 NameBoxOffset = new(8, -14);
@@ -416,6 +416,11 @@ sealed class BuildTool
 
     public static (Command Done, BuiltThing? Into) StandCommand(Session s, SheetDef sheet, List<BuiltPart> parts, int manner)
     {
+        if (parts is [var gate] && BuiltSite.Decked(s.View.Built, sheet.Id, gate, s.View.BuiltPerMetre ?? 0) is { } decked)
+        {
+            var onto = BuiltThings.WithPart(decked.Thing, decked.Gate);
+            return (new SetBuilt { Thing = onto }, onto);
+        }
         if (Traces.Holder(s.View.Built, sheet.Id, BuiltSite.Round(parts[0]).At) is { } place)
         {
             var into = Traces.Stood(place, parts);
@@ -437,6 +442,7 @@ sealed class BuildTool
         var parts = P.FromCorner && dragged && Catalogue.Find(id) is { Block: true }
             ? BuiltThings.Building(site, "", id, (from + to) * 0.5, level, Math.Abs(span.Dot(level)), Math.Max(Math.Abs(span.Dot(level.Left)), site.M(LeastSideM))).Parts
             : Traces.Thing(site, id, from, along, dragged ? radius * 2 : 0);
+        if (parts is [var gate] && BuiltSite.Decked(_c.S.View.Built, sheet.Id, gate, site.UnitsPerMetre) is { } decked) parts = [decked.Gate];
         return Heathen(new BuiltThing { Sheet = sheet.Id, Kind = BuiltKinds.Building, Parts = parts }, Ancient(_c.S));
     }
 
@@ -1147,6 +1153,13 @@ sealed class BuildTool
         _c.S.Do(new SetBuilt { Thing = Looks.With(thing, _part, storeys, roof, cover) });
     }
 
+    public void LookTower(int storeys, string? shape)
+    {
+        if (Picked is not { } thing || PickedLead is not { } lead || !Looks.Towered(lead) || !_c.S.CanEdit(Layers.Umpire)) return;
+        if (lead.Storeys == storeys && lead.Roof == shape) return;
+        _c.S.Do(new SetBuilt { Thing = Looks.WithTower(thing, _part, storeys, shape) });
+    }
+
     public bool Kept => Picked is { } thing && (PickedParts is { Count: > 0 } parts ? parts.All(i => thing.Parts[i].Kept) : BuiltThings.Fixed(thing));
 
     public void Keep(bool on)
@@ -1216,6 +1229,7 @@ sealed class BuildTool
         BuildPrefs.Blocks when _chain => "Shift+click adds a corner, a plain click on the last or the start closes it" + PointsHint,
         BuildPrefs.Blocks => "Drag round the block · release lays it · Shift+click sets exact corners · Alt+click picks what is built",
         BuildPrefs.Things when Adding == Wing => WingHint,
+        BuildPrefs.Things when P.Block == BridgeTowerId => "Click a bridge to stand the tower across its deck · Q and E turn it",
         BuildPrefs.Things => (P.FromCorner ? "Click to stand it, or drag from corner to corner" : "Click to stand it, or drag its length") + " · drag a handle to reshape it · Q and E turn it",
         BuildPrefs.Details => "Drag over the country to settle it · = and − or Ctrl+wheel size the brush",
         BuildPrefs.Homes => (P.Thins ? "Drag over houses to thin them" : "Drag along the streets to fill them with houses") + " · = and − or Ctrl+wheel size the brush",

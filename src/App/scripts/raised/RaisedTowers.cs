@@ -6,10 +6,20 @@ namespace KTable.App;
 static class RaisedTowers
 {
     public const float SquareM = 6.5f, LogM = 5.5f, PlatformM = 3.2f;
-    const float RoundM = 3.3f, HighM = 9.5f, LogHighM = 8, PlatformHighM = 6, PlatformRoofM = 1.8f, PostM = 0.3f, RoofOutM = 0.5f;
+    const float RoundM = 3.3f, HighM = 9.5f, LogHighM = 8, PlatformHighM = 6, PlatformRoofM = 1.8f, PostM = 0.3f, RoofOutM = 0.5f, BlockhouseM = 4, BlockhouseRoofM = 7;
     const float TentPitch = 1.1f, ConePitch = 1.2f, TilePitch = 0.42f, PavilionPitch = 0.55f;
 
     public enum Kind { Round, SquareTiled, SquareCrenellated, RoundLead, Log, Pavilion, Platform, Blockhouse }
+
+    public static Kind KindOf(string? shape, int builders) => Looks.TowerShapeOf(shape) is >= 0 and var i ? (Kind)i : KindOf(builders);
+
+    static float HighOf(Kind kind) => kind switch
+    {
+        Kind.Log => LogHighM,
+        Kind.Platform => PlatformHighM + PlatformRoofM,
+        Kind.Blockhouse => BlockhouseRoofM,
+        _ => HighM,
+    };
 
     public static Kind KindOf(int builders) => builders switch
     {
@@ -23,18 +33,17 @@ static class RaisedTowers
         _ => Kind.Round,
     };
 
-    public static void Add(RaisedMesh m, int builders, Vector3 at, Vector3 across, float pick)
+    public static void Add(RaisedMesh m, int builders, Vector3 at, Vector3 across, float pick, Kind kind, int storeys = 0)
     {
-        float upm = m.PerMetre;
+        float upm = m.PerMetre, up = upm * (storeys > 0 ? storeys * RaisedLooks.StoreyM / HighOf(kind) : 1);
         var x = (across with { Y = 0 }).Normalized();
         if (x.LengthSquared() < 1e-6f) x = Vector3.Right;
         var z = new Vector3(-x.Z, 0, x.X);
         Vector3[] Square(float halfM) => [at - (x + z) * (halfM * upm), at + (x - z) * (halfM * upm), at + (x + z) * (halfM * upm), at - (x - z) * (halfM * upm)];
-        var kind = KindOf(builders);
         var stone = new RaisedMesh.Paint(RaisedColours.Wall(RoofBook.Flat(builders) ? Fabric.Mud : builders == Manners.Roman ? Fabric.Brick : Fabric.Stone, builders, pick),
             (int)(RoofBook.Flat(builders) ? Fabric.Mud : builders == Manners.Roman ? Fabric.Brick : Fabric.Stone) + 16 * (int)Glazing.Slit, Storeys: 2);
         var log = new RaisedMesh.Paint(RaisedColours.Wall(Fabric.Log, builders, pick), (int)Fabric.Log);
-        float bottom = at.Y - 0.5f * upm, top = at.Y + HighM * upm;
+        float bottom = at.Y - 0.5f * upm, top = at.Y + HighM * up;
         switch (kind)
         {
             case Kind.SquareTiled:
@@ -46,18 +55,18 @@ static class RaisedTowers
                 RaisedRoofs.Parapet(m, ring, top, RaisedRoofs.ParapetM * upm, stone with { Code = stone.Code % 16 }, true);
                 break;
             case Kind.Log:
-                Roofed(m, Square(LogM / 2), bottom, at.Y + LogHighM * upm, log, Cover.Plank, TentPitch, pick, false);
+                Roofed(m, Square(LogM / 2), bottom, at.Y + LogHighM * up, log, Cover.Plank, TentPitch, pick, false);
                 break;
             case Kind.Pavilion:
                 var white = new RaisedMesh.Paint(RaisedColours.Wall(Fabric.Plaster, builders, pick), (int)Fabric.Plaster);
                 Roofed(m, Square(SquareM / 2), bottom, top, white, Cover.Kawara, PavilionPitch, pick, true);
                 break;
             case Kind.Platform:
-                Platform(m, at, x, z, pick);
+                Platform(m, at, x, z, pick, up);
                 break;
             case Kind.Blockhouse:
-                RaisedRoofs.Block(m, Square(LogM / 2), bottom, at.Y + 4 * upm, log);
-                Roofed(m, Square(LogM / 2 + 0.8f), at.Y + 4 * upm, at.Y + 7 * upm, log, Cover.Shingle, TilePitch, pick, false);
+                RaisedRoofs.Block(m, Square(LogM / 2), bottom, at.Y + BlockhouseM * up, log);
+                Roofed(m, Square(LogM / 2 + 0.8f), at.Y + BlockhouseM * up, at.Y + BlockhouseRoofM * up, log, Cover.Shingle, TilePitch, pick, false);
                 break;
             default:
                 Round(m, at, top, bottom, stone, kind == Kind.RoundLead ? Cover.Lead : builders == Manners.Gothic ? Cover.Tile : Cover.Slate, pick);
@@ -84,7 +93,7 @@ static class RaisedTowers
         RaisedRoofs.Turned(m, at with { Y = top }, Vector3.Right * wide, Vector3.Back * wide, wide * ConePitch * (cover == Cover.Lead ? 1.2f : 1), [new(1, 0), new(0, 1)], roof);
     }
 
-    static void Platform(RaisedMesh m, Vector3 at, Vector3 x, Vector3 z, float pick)
+    static void Platform(RaisedMesh m, Vector3 at, Vector3 x, Vector3 z, float pick, float up)
     {
         float upm = m.PerMetre, half = PlatformM / 2;
         var wood = new RaisedMesh.Paint(RaisedColours.Timber, RaisedCodes.Timber);
@@ -92,12 +101,12 @@ static class RaisedTowers
         {
             var foot = at + (x * dx + z * dz) * (half * 0.85f * upm);
             Vector3 px = x * (PostM / 2 * upm), pz = z * (PostM / 2 * upm);
-            RaisedRoofs.Block(m, [foot - px - pz, foot + px - pz, foot + px + pz, foot - px + pz], at.Y - 0.5f * upm, at.Y + (PlatformHighM + PlatformRoofM) * upm, wood);
+            RaisedRoofs.Block(m, [foot - px - pz, foot + px - pz, foot + px + pz, foot - px + pz], at.Y - 0.5f * upm, at.Y + (PlatformHighM + PlatformRoofM) * up, wood);
         }
         Vector3[] deck = [at - (x + z) * (half * upm), at + (x - z) * (half * upm), at + (x + z) * (half * upm), at - (x - z) * (half * upm)];
-        RaisedRoofs.Block(m, deck, at.Y + (PlatformHighM - 0.3f) * upm, at.Y + PlatformHighM * upm, wood);
+        RaisedRoofs.Block(m, deck, at.Y + PlatformHighM * up - 0.3f * upm, at.Y + PlatformHighM * up, wood);
         var thatch = new RaisedMesh.Paint(RaisedColours.Roof(Cover.Thatch, pick), RaisedCodes.Roof + (int)Cover.Thatch);
         float wide = (half + RoofOutM) * upm;
-        RaisedRoofs.Turned(m, at with { Y = at.Y + (PlatformHighM + PlatformRoofM) * upm }, x * wide, z * wide, wide * 1.1f, [new(1, 0), new(0, 1)], thatch, 8);
+        RaisedRoofs.Turned(m, at with { Y = at.Y + (PlatformHighM + PlatformRoofM) * up }, x * wide, z * wide, wide * 1.1f, [new(1, 0), new(0, 1)], thatch, 8);
     }
 }

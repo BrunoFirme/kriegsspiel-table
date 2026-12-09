@@ -172,6 +172,35 @@ public class BuiltRoadsTests
     }
 
     [Fact]
+    public void A_gatehouse_stood_on_a_bridge_turns_across_its_deck_joins_its_road_and_is_picked_before_the_deck()
+    {
+        double perMetre = 1 / MetresToTheUnit;
+        var site = new BuiltSite { Width = Side, Height = Side, UnitsPerMetre = perMetre, Manner = Manners.Gothic, Others = [DrawnRiver()] };
+        var road = BuiltRoads.Lay(site, "s", [new Spot(10, 30), new Spot(50, 30)], "road", false);
+        road.Id = "r";
+        int span = road.Parts.FindIndex(Looks.Spans);
+        var ends = BuiltGeometry.Points(road.Parts[span].At).Select(Spot.Of).ToList();
+        Spot way = (ends[2] - ends[1]).Unit, run = ends[2] - ends[1];
+        var stood = BuiltSite.Block("gatehouse", ends[1] + run * 0.3 + way.Left * perMetre, new Spot(1, 0.4), 9.6 * perMetre, 6 * perMetre);
+        var (host, gate) = BuiltSite.Decked([road], "s", stood, perMetre)!.Value;
+        Assert.Same(road, host);
+        var centre = BuiltSite.Round(gate).At;
+        Assert.True(Math.Abs((centre - ends[1]).Dot(way.Left)) < 1e-4, "it stands on the deck's middle line");
+        var corners = BuiltGeometry.Points(gate.At).Select(Spot.Of).ToList();
+        Assert.True(Math.Abs((corners[1] - corners[0]).Unit.Dot(way)) < 1e-3, "its front runs across the deck, so the road passes through it");
+        Assert.True((corners[1] - corners[0]).Length > 2 * BuiltSite.DeckHalfOf(road.Parts[span]) * perMetre, "it stands wider than the deck");
+        var towered = BuiltThings.WithPart(road, gate);
+        int tower = towered.Parts.Count - 1;
+        Assert.Same(towered.Parts[span], BuiltSite.DeckUnder(towered, towered.Parts[tower], perMetre));
+        Assert.Equal(tower, BuiltThings.Nearest(towered, centre, 0, perMetre).Part);
+        Assert.Equal(span, BuiltThings.Nearest(towered, ends[1] + run * 0.9, 0, perMetre).Part);
+        var again = BuiltThings.Remade(site, towered, towered.Seed);
+        Assert.Contains(again.Parts, p => BuiltSite.Gateway(p) && BuiltSite.DeckUnder(again, p, perMetre) != null);
+        Assert.Null(BuiltSite.Decked([road], "s", BuiltSite.Block("gatehouse", new Spot(12, 30), new Spot(1, 0), 9.6 * perMetre, 6 * perMetre), perMetre));
+        Assert.Null(BuiltSite.DeckUnder(road, BuiltSite.Block("house", centre, new Spot(1, 0), 9.6 * perMetre, 6 * perMetre), perMetre));
+    }
+
+    [Fact]
     public void A_road_that_finds_its_way_goes_round_the_hill()
     {
         var grid = ReliefGrid.Flat(Side, Side);
