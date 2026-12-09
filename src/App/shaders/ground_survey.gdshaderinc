@@ -105,6 +105,7 @@ vec3 survey(int k, int beside, vec3 tint, vec3 sheet, vec2 p, vec2 uv, mat2 to_u
 				cover = max(cover, body);
 			}
 		}
+		rim = 0.0;
 	} else if (k == FIELD) {
 		c = survey_field(c, sheet, p, uv, to_uv, own, along, follow, lie, fw, edge);
 	} else if (k == WOOD) {
