@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using KTable.Core.Model;
 
@@ -43,4 +44,23 @@ sealed class ToolOverlay
 
     public void SegPx(ImmediateMesh im, StandardMaterial3D mat, Vec2 a, Vec2 b, float y, float pixels = Table.ToolPx) =>
         Ribbon.Draw(im, mat, new List<Vec2> { a, b }, Px(pixels), _c.SheetsTop + y, _c.S.Ground);
+
+    public const float CasingPx = 2;
+    public const int UnderInk = 0, OverCasing = 1;
+
+    public static StandardMaterial3D Flat(Color ink, int over) =>
+        new()
+        {
+            AlbedoColor = ink, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, RenderPriority = over,
+        };
+
+    public void CasedPx(IEnumerable<List<Vec2>> lines, Color ink, float pixels)
+    {
+        var casing = Flat(SelectionAura.Casing, UnderInk);
+        var top = Flat(ink, OverCasing);
+        var all = lines.Where(l => l.Count >= 2).ToList();
+        foreach (var line in all) RibbonPx(Mesh, casing, line, Lift, pixels + CasingPx * 2);
+        foreach (var line in all) RibbonPx(Mesh, top, line, Lift, pixels);
+    }
 }

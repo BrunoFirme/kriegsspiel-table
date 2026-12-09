@@ -15,7 +15,8 @@ sealed class ReliefTool
     const ulong SculptEveryMs = 16, PaintEveryMs = 12, ReadEveryMs = 100;
     const double LongestTick = 0.1, ShortestHold = 1.0 / 60, LineSeconds = 0.35;
     const int RingSteps = 48;
-    const float HalfStrengthAt = 0.5f, ContourPx = 1.5f;
+    const float HalfStrengthAt = 0.5f, ContourPx = 2f, ShapeLinePx = 2f;
+    internal static readonly Color LineInk = new(1, 0.85f, 0.4f);
     const float SmallestBrush = 0.2f, LargestBrush = 400f;
     const float CloseSnapPx = 10f, ShapeLeastPx = 4f;
     const string NotYours = "Only umpires shape the ground, and not while a past turn is shown.";
@@ -719,13 +720,12 @@ sealed class ReliefTool
         if (_c.Tool != Tool.Relief || _c.Rig == null) return;
         var mouse = _c.Scene.GetViewport().GetMousePosition();
         var g = _c.Ground(mouse);
-        var mat = new StandardMaterial3D { AlbedoColor = new Color(1, 0.85f, 0.4f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true };
-        if (Cfg.ReliefMode == ContoursMode)
-            foreach (var (points, _) in _contours) _overlay.RibbonPx(_overlay.Mesh, mat, points, _overlay.Lift, ContourPx);
+        var mat = new StandardMaterial3D { AlbedoColor = LineInk, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true };
+        if (Cfg.ReliefMode == ContoursMode) _overlay.CasedPx(_contours.Select(c => c.Points), LineInk, ContourPx);
         if (Shaping)
         {
             if (_corners == null || Outline(g ?? _cursor ?? _corners[^1]) is not { } outline) return;
-            _overlay.RibbonPx(_overlay.Mesh, mat, outline, _overlay.Lift, 2f);
+            _overlay.CasedPx([outline], LineInk, ShapeLinePx);
             if (Cfg.ReliefMode == HillMode && !Painting) _overlay.RibbonPx(_overlay.Mesh, mat, Ring(_corners[0], (outline[^1] - _corners[0]).Length), _overlay.Lift, 2f);
             if (Paint == "polygon" || Paint == Contour || Strung) _overlay.RibbonPx(_overlay.Mesh, mat, Ring(Strung ? _corners[^1] : _corners[0], _overlay.Px(CloseSnapPx)), _overlay.Lift, 2f);
             return;

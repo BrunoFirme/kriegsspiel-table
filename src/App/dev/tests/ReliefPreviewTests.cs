@@ -101,6 +101,26 @@ static class ReliefPreviewTests
     }
 
     [NodeTest]
+    static async Task Contour_lines_waiting_for_Raise_are_drawn_over_a_dark_edge(TestRunner r)
+    {
+        var t = await Flat(r);
+        var cfg = t.Table.Settings;
+        cfg.ReliefMode = ReliefTool.ContoursMode;
+        cfg.ReliefContourHeight = FirstContour;
+        cfg.ReliefContourStep = ContourStep;
+        Line(t, LowLine);
+        Line(t, HighLine);
+        await r.Frames(2);
+        var mesh = t.Table.Overlay.Mesh;
+        var inks = Enumerable.Range(0, mesh.GetSurfaceCount()).Select(i => (StandardMaterial3D)mesh.SurfaceGetMaterial(i)).ToList();
+        var edges = inks.Where(m => m.AlbedoColor == SelectionAura.Casing).ToList();
+        var lines = inks.Where(m => m.AlbedoColor == ReliefTool.LineInk).ToList();
+        Check.That(edges.Count >= 2 && lines.Count >= 2, $"both kept lines are drawn on a dark edge: {edges.Count} edges, {lines.Count} lines");
+        Check.That(edges.Max(m => m.RenderPriority) < lines.Min(m => m.RenderPriority), "the edge lies under the line");
+        Check.That(SelectionAura.Casing.Luminance * 4 < ReliefTool.LineInk.Luminance, $"and is dark against it: {SelectionAura.Casing.Luminance:0.00} under {ReliefTool.LineInk.Luminance:0.00}");
+    }
+
+    [NodeTest]
     static async Task A_hill_shows_while_it_is_dragged_out_follows_its_Height_and_Esc_takes_it_back(TestRunner r)
     {
         var t = await Flat(r);

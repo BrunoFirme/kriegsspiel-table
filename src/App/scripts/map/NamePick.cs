@@ -23,12 +23,7 @@ sealed class NameFrame
         _overlay = overlay;
     }
 
-    static StandardMaterial3D Flat(Color ink, int over) =>
-        new()
-        {
-            AlbedoColor = ink, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, RenderPriority = over,
-        };
+    static StandardMaterial3D Flat(Color ink, int over) => ToolOverlay.Flat(ink, over);
 
     float Px(float pixels) => _overlay.Px(pixels);
 
