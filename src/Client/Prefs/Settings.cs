@@ -200,7 +200,7 @@ public sealed class Settings
     public bool SystemFileDialog { get; set; }
     public bool CheckUpdates { get; set; } = true;
     public const float SlowestReliefRate = 0.5f, FastestReliefRate = 200, HighestReliefLimit = 3000, HardestRelief = 0.9f, MostContourStep = 200;
-    public const float LeastRough = 0.2f, MostRough = 50, FinestGrain = 20, CoarsestGrain = 2000, MostLift = 500;
+    public const float LeastRough = 0.2f, MostRough = 50, FinestGrain = 20, CoarsestGrain = 2000, MostLift = 500, MostSmoothing = 80;
     public float ReliefBrush { get; set; } = 6;
     public float ReliefCircle { get; set; } = 10;
     public float ReliefStrength { get; set; } = 0.35f;
@@ -209,6 +209,7 @@ public sealed class Settings
     public float ReliefDownTo { get; set; }
     public float ReliefLevel { get; set; }
     public float ReliefHardness { get; set; }
+    public float ReliefSmoothing { get; set; }
     public float ReliefFormHeight { get; set; } = 20;
     public float ReliefSlopeRise { get; set; }
     public string ReliefProfile { get; set; } = ReliefForms.Round;
@@ -319,6 +320,7 @@ public sealed class Settings
         ReliefDownTo = float.IsFinite(ReliefDownTo) ? Math.Clamp(ReliefDownTo, 0, HighestReliefLimit) : 0;
         ReliefLevel = float.IsFinite(ReliefLevel) ? Math.Clamp(ReliefLevel, 0, HighestReliefLimit) : 0;
         ReliefHardness = float.IsFinite(ReliefHardness) ? Math.Clamp(ReliefHardness, 0, HardestRelief) : 0;
+        ReliefSmoothing = float.IsFinite(ReliefSmoothing) ? Math.Clamp(ReliefSmoothing, 0, MostSmoothing) : 0;
         ReliefFormHeight = float.IsFinite(ReliefFormHeight) ? Math.Clamp(ReliefFormHeight, 1, HighestReliefLimit) : 20;
         ReliefSlopeRise = float.IsFinite(ReliefSlopeRise) ? Math.Clamp(ReliefSlopeRise, 0, HighestReliefLimit) : 0;
         ReliefCircle = float.IsFinite(ReliefCircle) && ReliefCircle > 0 ? ReliefCircle : 10;

@@ -591,6 +591,51 @@ static class ToolTests
     }
 
     const int ShapeWaitFrames = 300;
+    const double StringUnits = 5;
+
+    [NodeTest]
+    static async Task A_smoothed_ground_brush_trails_the_pointer_and_stops_a_string_short_of_where_it_let_go(TestRunner r)
+    {
+        var t = OfflineTable.Make(r, pieces: 0);
+        await r.Frame();
+        var flat = ReliefGrid.Flat(40, 40);
+        var (sha, _) = ReliefImport.Save(flat, t.S.Store.Root);
+        t.S.Relief.Remember(sha, flat);
+        t.S.Do(new KTable.Core.Protocol.AddSheet
+        {
+            Sheet = new SheetDef { Id = "g", Name = "Ground", Image = "", Package = KTable.Core.Protocol.UploadAsset.ReliefPackage, Size = new Size2(40, 40), Relief = sha, Height = 1 },
+        });
+        t.S.Do(new KTable.Core.Protocol.SetCalibration { UnitsPerMeter = 0.02 });
+        int shared = 0;
+        t.Table.ReliefShaped += (_, c) => { shared++; t.S.Do(c); };
+        if (!t.Table.Rig.TopDown) t.Table.Rig.ToggleTopDown();
+        t.Table.Rig.Frame(Coords.ToWorld(new Vec2(0, 0)), 40);
+        await r.Frame();
+        t.Table.SetTool(Tool.Relief);
+        var cfg = t.Table.Settings;
+        cfg.ReliefMode = "paint:water";
+        cfg.ReliefPaint = "brush";
+        cfg.ReliefBrush = 1;
+        var relief = t.Table.Relief;
+        async Task Stroke(double z)
+        {
+            int before = shared;
+            relief.Press(new Vec2(-15, z), false, false);
+            for (double x = -15; x <= 15; x += 0.5) relief.Motion(new Vec2(x, z));
+            relief.Release();
+            for (int i = 0; i < ShapeWaitFrames && shared == before; i++) await r.Frame();
+        }
+        cfg.ReliefSmoothing = 0;
+        await Stroke(-8);
+        Check.Equal(GroundKinds.Water, t.S.Ground.KindAt(new Vec2(14.5, -8)), "unsmoothed, the stroke reaches where the pointer let go");
+        cfg.ReliefSmoothing = KTable.Client.Prefs.Settings.MostSmoothing;
+        cfg.ReliefSmoothing = (float)(StringUnits * cfg.ReliefSmoothing / relief.Reach);
+        double reach = relief.Reach;
+        Check.That(reach is > 3 and < 8, $"the string reaches {reach:0.#} units at this zoom");
+        await Stroke(8);
+        Check.Equal(GroundKinds.Water, t.S.Ground.KindAt(new Vec2(0, 8)), "smoothed, the stroke is laid");
+        Check.Equal(GroundKinds.None, t.S.Ground.KindAt(new Vec2(16.5 - reach, 8)), "and stops a string's length short of the pointer");
+    }
 
     [NodeTest]
     static async Task Backspace_takes_back_the_last_corner_of_a_shape_traced_on_the_ground(TestRunner r)

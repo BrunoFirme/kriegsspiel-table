@@ -5,6 +5,19 @@ namespace KTable.Client.Tests;
 public class PolylineTests
 {
     [Fact]
+    public void A_lazy_brush_stays_put_within_its_string_and_is_pulled_along_beyond_it()
+    {
+        var centre = new Vec2(0, 0);
+        Assert.Equal(centre, Polyline.Lazy(centre, new Vec2(2, 1), 3));
+        var pulled = Polyline.Lazy(centre, new Vec2(10, 0), 3);
+        Assert.Equal(7, pulled.X, 9);
+        Assert.Equal(0, pulled.Z, 9);
+        var slant = Polyline.Lazy(new Vec2(1, 1), new Vec2(4, 5), 2.5);
+        Assert.Equal(2.5, (new Vec2(4, 5) - slant).Length, 9);
+        Assert.Equal(new Vec2(6, 6), Polyline.Lazy(new Vec2(1, 1), new Vec2(6, 6), 0));
+    }
+
+    [Fact]
     public void Rubbing_through_the_middle_of_a_line_leaves_its_two_ends_cut_at_the_rubber_s_edge()
     {
         var line = new List<Vec2> { new(-10, 0), new(10, 0) };

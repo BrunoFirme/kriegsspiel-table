@@ -4,6 +4,15 @@ namespace KTable.Client;
 
 public static class Polyline
 {
+    public static Vec2 Lazy(Vec2 centre, Vec2 pointer, double reach)
+    {
+        var pull = pointer - centre;
+        double length = pull.Length;
+        if (length <= reach) return centre;
+        double k = reach / length;
+        return new Vec2(pointer.X - pull.X * k, pointer.Z - pull.Z * k);
+    }
+
     public static double ToSegment(Vec2 p, Vec2 a, Vec2 b)
     {
         double dx = b.X - a.X, dz = b.Z - a.Z;

@@ -123,7 +123,10 @@ sealed partial class ReliefPanel
             }));
         }
         if (Cfg.ReliefPaint == "brush")
+        {
             Row(form, Cfg, "Size", 0.2, 400, 0.1, Cfg.ReliefBrush, x => $"{x:0.#} u", x => Cfg.ReliefBrush = (float)x, "The brush's radius in map units · = and − or Ctrl+wheel size it on the table", exp: true);
+            AddSmoothing(form);
+        }
         else if (Cfg.ReliefPaint is ReliefTool.Line or ReliefTool.Curve)
             Row(form, Cfg, "Width", Settings.NarrowestBand, Settings.WidestBand, 0.5, Cfg.ReliefBand, x => $"{x:0.#} m", x => Cfg.ReliefBand = (float)x, "The band's width on the ground, in metres", exp: true);
         else if (Cfg.ReliefPaint == "ellipse") AddCircle(form);

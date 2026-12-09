@@ -174,9 +174,14 @@ sealed partial class ReliefPanel : HudPart
             Row(form, Cfg, "Height", 0, Settings.HighestReliefLimit, 1, Cfg.ReliefLevel, x => $"{x:0.#} m", x => Cfg.ReliefLevel = Metres(x), "The height laid, in metres · Alt+click on the map takes one");
         else Row(form, Cfg, "Strength", 0.05, 1, 0.05, Cfg.ReliefStrength, x => $"{x * 100:0}%", x => Cfg.ReliefStrength = (float)x, "How much one pass smooths or flattens");
         Row(form, Cfg, "Hardness", 0, Settings.HardestRelief, 0.05, Cfg.ReliefHardness, x => $"{x * 100:0}%", x => Cfg.ReliefHardness = (float)x, "A soft bell, or flat across with a short edge");
+        AddSmoothing(form);
         Ui.AlignForm(form);
         AddTips();
     }
+
+    void AddSmoothing(GridContainer form) =>
+        Row(form, Cfg, "Smoothing", 0, Settings.MostSmoothing, 1, Cfg.ReliefSmoothing, x => x <= 0 ? "Off" : $"{x:0} px", x => Cfg.ReliefSmoothing = (float)x,
+            "The brush trails the pointer on a string this long, for steady strokes");
 
     void AddFinish(GridContainer form)
     {

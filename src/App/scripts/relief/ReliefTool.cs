@@ -582,10 +582,14 @@ sealed class ReliefTool
 
     public void Motion(Vec2 g)
     {
-        if (_held != null) { _held = g; return; }
+        if (_held is { } held) { _held = Polyline.Lazy(held, g, Reach); return; }
         if (_corners != null) _cursor = g;
-        else if (_draft != null && !Filling && !Finishes(Cfg.ReliefMode)) Dab(g);
+        else if (_draft != null && !Filling && !Finishes(Cfg.ReliefMode)) Dab(_last is { } centre ? Polyline.Lazy(centre, g, Reach) : g);
     }
+
+    internal double Reach => _overlay.Px(Cfg.ReliefSmoothing);
+
+    Vec2 Trailing(Vec2 at) => Cfg.ReliefSmoothing <= 0 ? at : _held ?? (_draft != null && !Filling ? _last : null) ?? at;
 
     void Dab(Vec2 g)
     {
@@ -741,9 +745,11 @@ sealed class ReliefTool
         if (g is not { } at || Filling) return;
         if (_draft == null && _end is { } e && Input.IsKeyPressed(Key.Shift) && ReliefAt(at)?.Id == e.Sheet)
             _overlay.SegPx(_overlay.Mesh, mat, e.At, at, _overlay.Lift, 2f);
-        _overlay.RibbonPx(_overlay.Mesh, mat, Tipped(at, Math.Clamp(Cfg.ReliefBrush, SmallestBrush, LargestBrush)), _overlay.Lift, 2f);
+        var centre = Trailing(at);
+        if ((centre - at).Length > 0) _overlay.SegPx(_overlay.Mesh, mat, centre, at, _overlay.Lift, 1f);
+        _overlay.RibbonPx(_overlay.Mesh, mat, Tipped(centre, Math.Clamp(Cfg.ReliefBrush, SmallestBrush, LargestBrush)), _overlay.Lift, 2f);
         float half = Cfg.ReliefHardness + (1 - Cfg.ReliefHardness) * HalfStrengthAt;
-        if (!Painting) _overlay.RibbonPx(_overlay.Mesh, mat, Tipped(at, Math.Clamp(Cfg.ReliefBrush, SmallestBrush, LargestBrush) * half), _overlay.Lift, 1f);
+        if (!Painting) _overlay.RibbonPx(_overlay.Mesh, mat, Tipped(centre, Math.Clamp(Cfg.ReliefBrush, SmallestBrush, LargestBrush) * half), _overlay.Lift, 1f);
     }
 
     List<Vec2> Tipped(Vec2 c, double r) => TipOutline(c, r, Tip, (_sheet ?? ReliefAt(c))?.RotDeg ?? 0);
