@@ -10,7 +10,7 @@ public static class GroundRoute
 
     public static double GroundFactor(byte kind) => GroundKinds.Name(kind) switch
     {
-        "road" or "bridge" => EasiestGround,
+        "road" or "bridge" or BuiltSite.Drawbridge => EasiestGround,
         "town" => 0.5,
         "wood" => 2,
         "sand" => 3,

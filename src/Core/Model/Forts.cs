@@ -2,7 +2,7 @@ namespace KTable.Core.Model;
 
 public static class Forts
 {
-    const double LeastPulled = 0.6;
+    const double LeastPulled = 0.6, LeastSquare = 0.35;
     const int TracePoints = 5, TipAt = 2, FieldCorners = 4;
     public const string Bastions = "bastions", Outworks = "outworks", Form = "form";
     public const string Ground = "terreplein", Ravelin = "ravelin", Ditch = "moat", Slope = "glacis", Platform = "platform";
@@ -179,7 +179,7 @@ public static class Forts
                 Crag = crag,
             };
             var gates = new List<(Spot, Spot)>();
-            foreach (var bridge in thing.Parts.Where(p => p.Kind == PartKinds.Sign && p.Class == "bridge" && p.At.Count >= 2))
+            foreach (var bridge in thing.Parts.Where(p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class) && p.At.Count >= 2))
             {
                 var at = Spot.Of(BuiltGeometry.Points(bridge.At)[0]);
                 if (body.Beyond(at) is not (> 0 and var off) || off > shape.Brink) continue;
@@ -249,7 +249,7 @@ public static class Forts
         var tips = star.Tips.ToList();
         tips[tip] = (tips[tip].Bearing, Math.Max((to - star.Centre).Length, star.Tips.Min(t => t.Radius) * LeastPulled));
         var moved = place.Clone();
-        var gates = moved.Parts.Where(p => p.Kind == PartKinds.Sign && p.Class == "bridge").Select(p => Spot.Of(BuiltGeometry.Points(p.At)[0])).ToList();
+        var gates = moved.Parts.Where(p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class)).Select(p => Spot.Of(BuiltGeometry.Points(p.At)[0])).ToList();
         bool crag = Footings.Marked(place) && !place.Parts.Any(p => p.Kind == PartKinds.Area && p.Class == Ditch);
         double own = star.Tips.Max(t => t.Radius) * FortGround.DetachedFrom;
         moved.Parts.RemoveAll(p => Earthwork(p) && (BuiltSite.Round(p).At - star.Centre).Length < own);
@@ -320,11 +320,30 @@ public static class Forts
 
     public static Spot Gate(BuiltSite site, IReadOnlyList<Spot> trace, Spot centre, double bearing, bool glacis, bool platform = false)
     {
+        var (hit, way, shape) = GateHit(site, trace, centre, bearing, glacis, platform);
+        return hit + way * (shape.Foot + shape.Wide / 2);
+    }
+
+    public static BuiltPart GateBridge(BuiltSite site, IReadOnlyList<Spot> trace, Spot centre, double bearing, bool glacis, bool platform = false, bool drawn = false)
+    {
+        var (hit, way, shape) = GateHit(site, trace, centre, bearing, glacis, platform);
+        return Bridge(site, trace, hit, way, shape.Crest / 2, shape.Foot + shape.Wide, drawn);
+    }
+
+    public static BuiltPart Bridge(BuiltSite site, IReadOnlyList<Spot> trace, Spot hit, Spot way, double face, double beyond, bool drawn)
+    {
+        var along = Enclosures.Nearest(trace, hit).Along;
+        double square = Math.Max(LeastSquare, Math.Abs(way.X * along.Y - way.Y * along.X));
+        return BuiltSite.GateBridge(hit + way * face, hit + way * ((beyond + site.M(BuiltSite.BridgeLandM)) / square), drawn);
+    }
+
+    static (Spot Hit, Spot Way, Profile Shape) GateHit(BuiltSite site, IReadOnlyList<Spot> trace, Spot centre, double bearing, bool glacis, bool platform)
+    {
         var way = Spot.Toward(bearing);
         double radius = trace.Max(p => (p - centre).Length), perMetre = site.UnitsPerMetre > 0 ? site.UnitsPerMetre : 1;
         var shape = (platform ? Raised(radius / perMetre, false) : Shape(radius / perMetre, trace.Count == 4, glacis)).In(perMetre);
         var hit = Enclosures.Hits(trace, centre, centre + way * (radius * 2)).OrderBy(p => (p - centre).Length).Select(p => (Spot?)p).FirstOrDefault() ?? centre + way * radius;
-        return hit + way * (shape.Foot + shape.Wide / 2);
+        return (hit, way, shape);
     }
 
     public static BuiltThing Lay(BuiltSite site, string sheet, Spot asked, double radius, int seed, int bastions, double outworks, double turn)
@@ -367,7 +386,7 @@ public static class Forts
             if (site.Buildable(at) && i != entry && !field && (!crag || Enclosures.Inside(trace, at)))
                 thing.Parts.Add(BuiltSite.Block("barracks", at, Spot.Toward(a).Left, length * dice.Between(BarrackPlay, 1), site.M(BarrackDepthM)));
         }
-        thing.Parts.Add(BuiltSite.Sign("bridge", bridge, gate));
+        thing.Parts.Add(GateBridge(site, trace, centre, gate, outworks >= GlacisFrom));
         thing.Parts.Add(BuiltSite.Sign("flag", centre));
         if (!field) thing.Parts.AddRange(Props.Guns(centre, tips));
         else thing.Parts.AddRange(Enumerable.Range(0, 4).Where(i => i != entry).Select(i => BuiltSite.Sign("gun", centre + Spot.Toward(Side(i)) * (radius * CurtainAt * 0.82), Side(i))));

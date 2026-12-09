@@ -719,6 +719,21 @@ static class RaisedTests
     }
 
     [NodeTest]
+    static Task A_stored_drawbridge_spans_its_length_with_its_posts_and_chains_at_the_gate(TestRunner r)
+    {
+        var thing = new BuiltThing { Kind = BuiltKinds.Fort, Settings = { [Manners.Setting] = Manners.Roman } };
+        thing.Parts.Add(BuiltSite.GateBridge(new Spot(20, 20), new Spot(20, 20.4), true));
+        Check.Equal(BuiltShapes.Drawbridge, BuiltPainter.ShapesOf(thing, 40, 40, 0.02f).Single(s => s.Kind == PartKinds.Sign).Class, "a stored drawbridge is drawn as one whatever its culture");
+        var bridge = new RaisedMesh { PerMetre = Upm };
+        RaisedArcades.Drawbridge(bridge, Vector3.Zero, new Vector3(1, 0, 0), 20, _ => 0, new RaisedMesh.Paint(Colors.White, RaisedCodes.Timber), new RaisedMesh.Paint(Colors.Black, RaisedCodes.Iron));
+        var high = bridge.Points.Where(p => p.Y > 3 * Upm).ToList();
+        Check.That(high.Count > 0 && high.All(p => p.X < -9 * Upm), "its posts and the chains' high ends stand at the gate end");
+        float deck = (bridge.Points.Max(p => p.X) - bridge.Points.Min(p => p.X)) / Upm;
+        Check.That(deck > 19.5f, $"its deck spans the 20 m asked ({deck:0.0} m)");
+        return Task.CompletedTask;
+    }
+
+    [NodeTest]
     static async Task Ground_and_building_pictures_are_packed_by_the_app_itself_so_a_release_keeps_them_small(TestRunner r)
     {
         Image Picture(Color c)

@@ -396,6 +396,16 @@ public sealed class BuiltSite
         return new() { Kind = PartKinds.Sign, Class = cls, At = BuiltGeometry.Flat([(from + way * 0.5).Stored, from.Stored, to.Stored]), Turn = turn };
     }
 
+    public const string Drawbridge = "drawbridge";
+
+    public const double BridgeLandM = 2, DeckHalfM = 2.25;
+
+    public static bool IsBridge(string? cls) => cls is "bridge" or Drawbridge;
+
+    public bool Drawn => Epoch is Manners.Medieval or Manners.Later;
+
+    public static BuiltPart GateBridge(Spot face, Spot far, bool drawn) => Spanning(drawn ? Drawbridge : "bridge", face, far);
+
     public static BuiltPart Sign(string cls, Spot at, double turnRadians = 0) =>
         new() { Kind = PartKinds.Sign, Class = cls, At = BuiltGeometry.Flat([at.Stored]), Turn = (int)Math.Round(turnRadians * 1800 / Math.PI) };
 }

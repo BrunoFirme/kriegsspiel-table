@@ -13,6 +13,63 @@ public class CastleTests
 
     static BuiltThing Castle(int manner, int seed) => Defences.Lay(Site(manner), "s", Defences.Castle, Middle, 3, seed, 0, 0, seed * 0.7);
 
+    [Fact]
+    public void A_castle_gate_bridge_is_a_drawbridge_from_the_gate_over_the_moat_and_a_click_beside_its_middle_picks_it()
+    {
+        static List<Spot> Points(BuiltPart p) => BuiltGeometry.Points(p.At).Select(Spot.Of).ToList();
+        int seen = 0, picked = 0;
+        foreach (int seed in Enumerable.Range(1, 10))
+        {
+            var castle = Castle(Manners.Gothic, seed);
+            var moats = castle.Parts.Where(p => p.Kind == PartKinds.Area && p.Class is Forts.Ditch or "drymoat").Select(Points).ToList();
+            var houses = castle.Parts.Where(p => p.Kind == PartKinds.Block && p.Class == "gatehouse").ToList();
+            var bridges = castle.Parts.Where(p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class)).ToList();
+            if (bridges.Count == 0) continue;
+            var outer = Points(bridges.MaxBy(b => (Points(b)[0] - Middle).Length)!);
+            Assert.True(moats.All(m => !Within(m, outer[2])), $"seed {seed}: the outer gate's bridge reaches past the moat");
+            foreach (var bridge in bridges)
+            {
+                seen++;
+                Assert.Equal(BuiltSite.Drawbridge, bridge.Class);
+                var at = Points(bridge);
+                Assert.Equal(3, at.Count);
+                Assert.True(houses.Any(h => BuiltThings.Reach(h, at[1]) < 1.5 / MetresToTheUnit), $"seed {seed}: the bridge starts at its gatehouse");
+                if (!moats.Any(m => Within(m, at[0]))) continue;
+                var beside = at[0] + (at[2] - at[1]).Unit.Left * (2 / MetresToTheUnit);
+                int index = castle.Parts.IndexOf(bridge);
+                Assert.NotEqual(index, BuiltThings.Nearest(castle, beside).Part);
+                Assert.Equal(index, BuiltThings.Nearest(castle, beside, 10 / MetresToTheUnit, 1 / MetresToTheUnit).Part);
+                var off = at[0] + (at[2] - at[1]).Unit.Left * (5 / MetresToTheUnit);
+                Assert.NotEqual(PartKinds.Area, castle.Parts[BuiltThings.Nearest(castle, off, 10 / MetresToTheUnit, 1 / MetresToTheUnit).Part].Kind);
+                picked++;
+            }
+        }
+        Assert.True(seen > 5 && picked > 3, $"{seen} gate bridges, {picked} over a moat");
+        var roman = Castle(Manners.Roman, 1).Parts.Where(p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class)).ToList();
+        Assert.All(roman, b => Assert.Equal("bridge", b.Class));
+    }
+
+    [Fact]
+    public void Gate_bridges_of_walls_forts_and_star_towns_span_from_the_gate_past_the_ditch()
+    {
+        static List<Spot> Points(BuiltPart p) => BuiltGeometry.Points(p.At).Select(Spot.Of).ToList();
+        var site = Site(Manners.Gothic);
+        var wall = Works.Lay(site, "s", [new Spot(10, 30), new Spot(50, 30)], Works.Wall, Works.NoTowers, true);
+        var gated = Works.Gated(site, wall, Middle, 1)!;
+        var bridge = Assert.Single(gated.Parts, p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class));
+        Assert.Equal(BuiltSite.Drawbridge, bridge.Class);
+        var ditch = Assert.Single(gated.Parts.Where(p => p.Class == Works.Ditch).Select(Points).ToList(), d => d.Count >= 2 && d.Min(q => q.X) < 30 && d.Max(q => q.X) > 30);
+        double Off(Spot p) => Math.Abs(p.Y - 30) * MetresToTheUnit;
+        var at = Points(bridge);
+        double ditchOff = Off(ditch[0]);
+        Assert.InRange(Off(at[1]), 2, 4);
+        Assert.True(Off(at[2]) > ditchOff + 4 && Math.Sign(at[2].Y - 30) == Math.Sign(ditch[0].Y - 30), $"the far end {Off(at[2]):0} m out, the ditch {ditchOff:0} m");
+        var fort = Defences.Lay(Site(Manners.Continental), "s", Defences.Star, Middle, 4, 2, 5, 0.5, 0);
+        var span = Points(Assert.Single(fort.Parts, p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class)));
+        var moats = fort.Parts.Where(p => p.Kind == PartKinds.Area && p.Class == Forts.Ditch).Select(Points).ToList();
+        Assert.True(span.Count == 3 && moats.Any(m => Within(m, span[0])) && moats.All(m => !Within(m, span[2])), "a fort's bridge spans its moat");
+    }
+
     static string Plan(BuiltThing castle) => Plans[(int)castle.Setting("plan", 0)];
 
     static string Print(BuiltThing castle) => string.Join(",", castle.Parts.GroupBy(p => p.Kind + p.Class).OrderBy(g => g.Key).Select(g => g.Key + g.Count()));

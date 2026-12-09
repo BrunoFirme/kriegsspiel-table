@@ -422,7 +422,7 @@ public static class Settlements
         foreach (var gate in gates)
         {
             if (gate.Class != null) parts.Add(BuiltSite.Line(gate.Class, [gate.From, gate.At, gate.At + Spot.Toward(gate.Bearing) * site.M(BeyondTraceM)]));
-            parts.Add(BuiltSite.Sign("bridge", gate.At, gate.Bearing));
+            parts.Add(Forts.GateBridge(site, star, middle, gate.Bearing, outworks >= Forts.GlacisFrom));
         }
         Suburbs.Beyond(site, dice, star, gates.Select(g => (g.At, Spot.Toward(g.Bearing))), BeyondTraceM, houses, parts);
     }
@@ -431,7 +431,7 @@ public static class Settlements
     {
         if (place.Kind != BuiltKinds.Settlement || road.Kind != BuiltKinds.Road || BuiltThings.Fixed(place) || place.Setting(Walls, 0) < BastionedFrom) return null;
         var trace = place.Parts.Where(p => p.Kind == PartKinds.Line && p.Class == Works.Rampart).Select(p => Points(p).ToList()).ToList();
-        var bridges = place.Parts.Where(p => p.Kind == PartKinds.Sign && p.Class == "bridge").Select(p => BuiltSite.Round(p).At).ToList();
+        var bridges = place.Parts.Where(p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class)).Select(p => BuiltSite.Round(p).At).ToList();
         bool Gated(Spot at) => bridges.Any(b => (b - at).Length < site.M(GatesApartM) / 2);
         var crossings = road.Parts.Where(BuiltSite.IsRoad).Select(Points)
             .SelectMany(path => path.Zip(path.Skip(1)).SelectMany(leg => trace.SelectMany(t => Enclosures.Hits(t, leg.First, leg.Second))));
@@ -491,7 +491,7 @@ public static class Settlements
 
     static bool Circuit(BuiltPart p) => p.Kind == PartKinds.Line && p.Class is "wall" or "palisade" or "ditch";
 
-    static bool Furniture(BuiltPart p) => p.Kind == PartKinds.Sign && p.Class is "tower" or "bridge" || p.Kind == PartKinds.Block && p.Class == "gatehouse";
+    static bool Furniture(BuiltPart p) => p.Kind == PartKinds.Sign && (p.Class == "tower" || BuiltSite.IsBridge(p.Class)) || p.Kind == PartKinds.Block && p.Class == "gatehouse";
 
     static void Castled(BuiltSite site, Dice dice, Spot middle, double within, List<BuiltPart> parts, string kind = Defences.Castle, double share = CastleShare, Spot? town = null,
         IReadOnlySet<BuiltPart>? circuit = null)
@@ -514,7 +514,7 @@ public static class Settlements
         bool Near(BuiltPart p) => (BuiltSite.Round(p).At - at).Length < reach + BuiltSite.Round(p).Reach * 0.5;
         parts.RemoveAll(p => p.Kind != PartKinds.Line && p.Class != BuiltThings.Quarter && !(Furniture(p) && Beyond(BuiltSite.Round(p).At)) && Near(p));
         var gates = parts.Where(p => p.Kind == PartKinds.Block && p.Class == "gatehouse").Select(p => BuiltSite.Round(p).At).ToList();
-        parts.RemoveAll(p => p.Kind == PartKinds.Sign && p.Class == "bridge" && Near(p) && !gates.Any(g => (g - BuiltSite.Round(p).At).Length < site.M(GateBridgeM)));
+        parts.RemoveAll(p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class) && Near(p) && !gates.Any(g => (g - BuiltSite.Round(p).At).Length < site.M(GateBridgeM)));
         var moat = castle.Parts.Where(p => p.Kind == PartKinds.Area && p.Class == Forts.Ditch).Select(p => Points(p).ToList()).FirstOrDefault() ?? [];
         bool Kept(Spot p) => (p - at).Length >= reach && (moat.Count < 3 || !Enclosures.Inside(moat, p));
         var lines = parts.Where(p => p.Kind == PartKinds.Line).ToList();
@@ -576,7 +576,7 @@ public static class Settlements
         }
         parts.AddRange(castle.Parts.Where(p => p.Class != "road"));
         Castles.Pierce(site, parts);
-        var bridged = castle.Parts.FirstOrDefault(p => p.Kind == PartKinds.Sign && p.Class == "bridge") is { } bridge ? Points(bridge).First()
+        var bridged = castle.Parts.FirstOrDefault(p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class)) is { } bridge ? Points(bridge).First()
             : castle.Parts.FirstOrDefault(p => p.Kind == PartKinds.Line && p.Class == "road") is { } road ? Points(road).Skip(1).First() : (Spot?)null;
         if (town == null || bridged is not { } foot) return;
         var ditch = castle.Parts.Where(p => p.Kind == PartKinds.Area && p.Class is Forts.Ditch or "drymoat").Select(p => Points(p).ToList()).FirstOrDefault();

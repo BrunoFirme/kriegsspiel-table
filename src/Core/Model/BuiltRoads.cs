@@ -245,7 +245,7 @@ public static class BuiltRoads
         {
             PartKinds.Block => part.Class != "gatehouse" && Near(part, half),
             PartKinds.Area => part.Class is "garden" or "orchard" or "pond" or "yard" or "churchyard" && Near(part, half),
-            PartKinds.Sign => part.Class is not ("bridge" or "ford" or "tower" or "cross" or "flag" or "gun") && Near(part, half),
+            PartKinds.Sign => part.Class is not ("bridge" or BuiltSite.Drawbridge or "ford" or "tower" or "cross" or "flag" or "gun") && Near(part, half),
             _ => part.Class == "fence" && Ringed(part) && paths.Any(path => Reach(part, path) <= 0),
         };
         bool Hedged(BuiltPart part) => cuts && part.Kind == PartKinds.Line && Array.IndexOf(Gapped, part.Class) >= 0

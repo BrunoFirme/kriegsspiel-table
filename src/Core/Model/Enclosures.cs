@@ -274,6 +274,7 @@ public static class Enclosures
         var middle = Middle(ring);
         var ditch = stepped.Select(p => p + (p - middle).Unit * site.M(DitchOffM)).ToList();
         parts.AddRange(Runs(ditch, p => Clear(p) && site.Downhill(p).Length < BuiltSite.SteepestBuilt).Select(dug => BuiltSite.Line("ditch", dug)));
-        parts.AddRange(gates.Select(gate => BuiltSite.Sign("bridge", gate + (gate - middle).Unit * site.M(DitchOffM), Math.Atan2((gate - middle).Y, (gate - middle).X))));
+        parts.AddRange(gates.Select(gate => BuiltSite.GateBridge(gate + (gate - middle).Unit * site.M(Works.HalfM(Works.Wall)),
+            gate + (gate - middle).Unit * site.M(DitchOffM + Works.HalfM(Works.Ditch) + BuiltSite.BridgeLandM), site.Drawn)));
     }
 }

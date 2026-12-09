@@ -162,7 +162,7 @@ public static class Works
             RaiseTowers(site, parts, course, along, runs, closed, towers, kept);
             foreach (var gate in gates) parts.Add(BuiltSite.Block("gatehouse", gate, LegAt(course, along, Project(course, along, gate)), site.M(GateLongM), site.M(GateDeepM)));
         }
-        if (ditch) DigDitch(site, parts, course, gates);
+        if (ditch) DigDitch(site, parts, course, gates, HalfM(cls), masonry && site.Drawn);
     }
 
     static void RaiseTowers(BuiltSite site, List<BuiltPart> parts, IReadOnlyList<Spot> course, double[] along, List<(double A, double B)> runs, bool closed, int towers, IReadOnlyList<Spot> kept)
@@ -193,7 +193,7 @@ public static class Works
 
     static bool Within(double s, double a, double b, double length, bool closed) => s > a && s < b || closed && b > length && s + length > a && s + length < b;
 
-    static void DigDitch(BuiltSite site, List<BuiltPart> parts, IReadOnlyList<Spot> course, IReadOnlyList<Spot> gates)
+    static void DigDitch(BuiltSite site, List<BuiltPart> parts, IReadOnlyList<Spot> course, IReadOnlyList<Spot> gates, double faceM, bool drawn)
     {
         var off = Outward(course).ToList();
         var line = course.Select((p, i) => p + off[i] * site.M(DitchOffM)).ToList();
@@ -214,7 +214,7 @@ public static class Works
         foreach (var gate in gates)
         {
             var outward = NormalAt(course, off, along, Project(course, along, gate));
-            parts.Add(BuiltSite.Sign("bridge", gate + outward * site.M(DitchOffM), Math.Atan2(outward.Y, outward.X)));
+            parts.Add(BuiltSite.GateBridge(gate + outward * site.M(faceM), gate + outward * site.M(DitchOffM + DitchHalfM + BuiltSite.BridgeLandM), drawn));
         }
     }
 

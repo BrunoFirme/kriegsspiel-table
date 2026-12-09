@@ -56,7 +56,7 @@ public static class Earthworks
         bool footed = Footings.Marked(thing);
         foreach (var part in thing.Parts)
         {
-            if (Of(part) == null && !Runs(part) && !Fortified(part) && part.Class != "bridge" && !(footed && (part.Kind == PartKinds.Block || Grades.Shapes(part))) && !Benches.Works(part))
+            if (Of(part) == null && !Runs(part) && !Fortified(part) && !BuiltSite.IsBridge(part.Class) && !(footed && (part.Kind == PartKinds.Block || Grades.Shapes(part))) && !Benches.Works(part))
                 continue;
             key = unchecked((key ^ part.Class.GetHashCode(StringComparison.Ordinal) ^ 1469598103934665603) * KeyPrime);
             foreach (int v in part.At) key = unchecked((key ^ v) * KeyPrime);

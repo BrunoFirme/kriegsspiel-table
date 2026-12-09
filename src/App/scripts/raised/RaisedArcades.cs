@@ -126,13 +126,13 @@ static class RaisedArcades
         Prism(m, a, b, side, deckA - PlankM * upm, deckA, deckB - PlankM * upm, deckB, wood);
         foreach (int face in new[] { 1, -1 })
         {
-            var post = b + side * face * 1.1f;
+            var post = a + side * face * 1.1f;
             var x = flat * (PostM / 2 * upm);
             var z = side.Normalized() * (PostM / 2 * upm);
             RaisedRoofs.Block(m, [post - x - z, post + x - z, post + x + z, post - x + z], ground(post) - SinkM * upm, ground(post) + PostHighM * upm, wood);
             var chain = side * face * 1.02f;
-            Prism(m, a + chain, b + chain + Vector3.Up * ((PostHighM - PlankLiftM) * upm), z * 0.2f, deckA, deckA + 0.06f * upm, deckB + (PostHighM - PlankLiftM) * upm,
-                deckB + (PostHighM - PlankLiftM + 0.06f) * upm, iron);
+            Prism(m, b + chain, a + chain + Vector3.Up * ((PostHighM - PlankLiftM) * upm), z * 0.2f, deckB, deckB + 0.06f * upm, deckA + (PostHighM - PlankLiftM) * upm,
+                deckA + (PostHighM - PlankLiftM + 0.06f) * upm, iron);
         }
     }
 }

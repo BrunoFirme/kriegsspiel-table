@@ -949,7 +949,7 @@ sealed class BuildTool
         {
             if (SheetOf(thing.Sheet) is not { } sheet) continue;
             var at = On(sheet, g);
-            var (part, reach) = BuiltThings.Nearest(thing, at);
+            var (part, reach) = BuiltThings.Nearest(thing, at, near, _c.S.View.BuiltPerMetre ?? 0);
             bool touched = part >= 0 && reach < near;
             if (!touched && !BuiltThings.StandsOver(thing, at)) continue;
             double rank = touched ? reach : near + reach;

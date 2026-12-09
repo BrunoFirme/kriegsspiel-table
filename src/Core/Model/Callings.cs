@@ -436,7 +436,7 @@ static class Callings
         parts.Add(BuiltSite.Area("green", Square(isle)));
         parts.Add(BuiltSite.Block("public", manor + north * (isle * 0.35), east, site.M(ManorHallM), site.M(ManorHallM * 0.45)));
         parts.Add(BuiltSite.Block("barn", manor - north * (isle * 0.45), east, site.M(BarnInManorM), site.M(BarnInManorM * 0.45)));
-        parts.Add(BuiltSite.Sign("bridge", manor - east * ((moat + isle) / 2), 0));
+        parts.Add(BuiltSite.GateBridge(manor - east * isle, manor - east * (moat + site.M(BuiltSite.BridgeLandM)), false));
         parts.Add(BuiltSite.Block("dovecote", manor + east * (isle * 0.6) - north * (isle * 0.5), east, site.M(DovecoteM), site.M(DovecoteM)));
         taken.Add((manor, moat * 1.2));
     }

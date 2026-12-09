@@ -99,7 +99,7 @@ public sealed class BuiltPainter
             int own = ZoneOverrides.CultureId(part.Culture) is { } id ? Manners.For(epoch, Manners.Of(id)) : warded(part) ? mix.Ward : -1;
             float per = laidAt > 0 ? laidAt : perMetre, size = part.Kind == PartKinds.Sign ? (float)part.Size : 1;
             if (size > 1) box = box.Grow(SignHalfM * per * size / (float)Math.Max(1e-9, Math.Min(fullWidth, fullHeight)));
-            bool drawn = part.Class == "bridge" && gatehouses.Any(g => (g - BuiltSite.Round(part).At).Length / per < BuiltShapes.GateNearM);
+            bool drawn = part.Class == "bridge" && part.At.Count == 2 && gatehouses.Any(g => (g - BuiltSite.Round(part).At).Length / per < BuiltShapes.GateNearM);
             string cls = drawn ? BuiltShapes.Drawbridge : WealthLooks.ClassOf(part, own >= 0 ? own : mix.Lays, laidAt);
             bool core = reach > 0 && part.Kind == PartKinds.Block && (BuiltSite.Round(part).At - middle).Length < reach * CoreShare;
             shapes.Add(new Shape(part.Kind, cls, uv, box, turn, BuiltHand.Rank(part.Kind, part.Class), per * size, mix.Lays,

@@ -3,7 +3,7 @@ namespace KTable.Core.Model;
 static class Footprints
 {
     const double InsetM = 0.4, SampleM = 1, IntoWayM = 0.5, LeastRunM = 2, StockM = 9, IndexM = 30, SignInM = 0.3, YardM = 7;
-    static readonly string[] Borne = ["cross", "tower", "bridge", "ford", "flag", "wheel"];
+    static readonly string[] Borne = ["cross", "tower", "bridge", BuiltSite.Drawbridge, "ford", "flag", "wheel"];
     static readonly string[] Homely = ["woodpile", "washing", "dungheap", "oven", "hens", "barrels", "bench", "hive", "racks", "cart", "well", "dog", "rick", "stooks", "wheels", "anvil"];
     static readonly string[] Ways = ["track", "lane", "street", "road", "chaussee", "highway", "railway", "boulevard"];
     static readonly string[] Bounds = ["fence", "hedge", Settlements.GardenWall, "wardwall", Terraces.Wall];

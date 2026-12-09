@@ -48,7 +48,7 @@ public static class BuiltThings
         {
             PartKinds.Block when BuiltSite.Round(made) is var (at, _) =>
                 stands.Any(s => Reach(s.Part, at) <= 0 || Reach(made, s.Round.At) <= 0) || beds.Any(b => Reach(b, at) <= 0) || marks.Any(m => Reach(made, m) <= 0),
-            PartKinds.Sign => made.Class is not ("tower" or "bridge" or "ford") && made.At.Count >= 2 && stands.Any(s => Reach(s.Part, At(made)) <= 0),
+            PartKinds.Sign => made.Class is not ("tower" or "bridge" or BuiltSite.Drawbridge or "ford") && made.At.Count >= 2 && stands.Any(s => Reach(s.Part, At(made)) <= 0),
             _ => false,
         };
         fresh.Parts.RemoveAll(Covered);
@@ -246,6 +246,9 @@ public static class BuiltThings
         return moved;
     }
 
+    static double Decked(BuiltPart part, double reach, double perMetre) =>
+        part.Kind == PartKinds.Sign && BuiltSite.IsBridge(part.Class) && part.At.Count >= 6 ? Math.Max(0, reach - BuiltSite.DeckHalfM * perMetre) : reach;
+
     public static double Reach(BuiltPart part, Spot p)
     {
         var points = BuiltGeometry.Points(part.At).Select(Spot.Of).ToList();
@@ -271,17 +274,20 @@ public static class BuiltThings
 
     public static bool StandsOver(BuiltThing thing, Spot p) => thing.Parts.Any(part => part.Class == Quarter && Reach(part, p) <= 0);
 
-    public static (int Part, double Reach) Nearest(BuiltThing thing, Spot p)
+    public static (int Part, double Reach) Nearest(BuiltThing thing, Spot p, double within = 0, double perMetre = 0)
     {
         int best = -1;
-        double least = double.MaxValue;
+        double least = double.MaxValue, behind = 0;
         for (int i = 0; i < thing.Parts.Count; i++)
         {
-            double reach = Reach(thing.Parts[i], p) + (thing.Parts[i].Class == Quarter ? BehindEveryPart : thing.Parts[i].Kind == PartKinds.Area ? BehindWhatStandsOnIt : 0);
+            var part = thing.Parts[i];
+            double back = part.Kind == PartKinds.Area ? within : 0;
+            double reach = Decked(part, Reach(part, p), perMetre) + (part.Class == Quarter ? BehindEveryPart : part.Kind == PartKinds.Area ? BehindWhatStandsOnIt : 0) + back;
             if (reach >= least) continue;
             least = reach;
+            behind = back;
             best = i;
         }
-        return (best, least);
+        return (best, least - behind);
     }
 }

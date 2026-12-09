@@ -348,7 +348,7 @@ static class Livings
     static void Toll(BuiltSite site, Spot centre, double within, List<BuiltPart> parts, List<(Spot At, double Reach)> taken)
     {
         using var tie = Groups.Open(parts);
-        var bridge = parts.Concat(site.Others.SelectMany(o => o.Parts)).Where(p => p.Kind == PartKinds.Sign && p.Class == "bridge")
+        var bridge = parts.Concat(site.Others.SelectMany(o => o.Parts)).Where(p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class))
             .Select(p => (At: Spot.Of(BuiltGeometry.Points(p.At)[0]), Across: Spot.Toward(p.Turn / 10.0 * Math.PI / 180))).Where(b => (b.At - centre).Length < within * BankReach)
             .OrderBy(b => (b.At - centre).Length).FirstOrDefault();
         if (bridge.Across.Length <= 0) return;
@@ -361,7 +361,8 @@ static class Livings
     }
 
     static bool Bridged(BuiltSite site, Spot at, List<BuiltPart> parts) =>
-        parts.Concat(site.Others.SelectMany(o => o.Parts)).Any(p => p.Kind == PartKinds.Sign && p.Class is "bridge" or "ford" && (Spot.Of(BuiltGeometry.Points(p.At)[0]) - at).Length < site.M(BridgeNearM));
+        parts.Concat(site.Others.SelectMany(o => o.Parts))
+            .Any(p => p.Kind == PartKinds.Sign && (BuiltSite.IsBridge(p.Class) || p.Class == "ford") && (Spot.Of(BuiltGeometry.Points(p.At)[0]) - at).Length < site.M(BridgeNearM));
 
     static void Ferry(BuiltSite site, List<Surroundings.Bank> banks, Spot centre, List<Settlements.Street> streets, List<BuiltPart> parts, List<(Spot At, double Reach)> taken)
     {

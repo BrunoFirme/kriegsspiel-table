@@ -209,7 +209,7 @@ public static class Lamps
         var road = Spot.Toward(part.Turn * Math.PI / 1800);
         switch (part.Class)
         {
-            case "bridge" when part.At.Count >= 2:
+            case "bridge" or BuiltSite.Drawbridge when part.At.Count >= 2:
             {
                 var points = Points(part);
                 var (from, to) = points.Count >= 3 ? (points[1], points[2]) : (at - road * M(BridgeHalfM), at + road * M(BridgeHalfM));

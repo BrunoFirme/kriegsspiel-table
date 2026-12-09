@@ -5,7 +5,7 @@ namespace KTable.Core.Tests;
 public class WarGroundTests
 {
     const double Side = 60, Metres = 25, FlatSide = 60, FlatMetres = 50;
-    const string CastlesBefore = "e35d137515fe25cc", FortsBefore = "4ce430ec707f2c57";
+    const string CastlesBefore = "3d0804314c26cc82", FortsBefore = "affe57554e39e478";
     static readonly Spot Middle = new(30, 30), FlatMiddle = new(30, 30);
     static readonly double Square = Math.Sin(25 * Math.PI / 180);
 

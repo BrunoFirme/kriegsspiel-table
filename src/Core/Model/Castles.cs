@@ -186,9 +186,10 @@ public static partial class Castles
     {
         var way = Spot.Toward(bearing);
         var gate = Forts.Gate(site, ring, centre, bearing, false, true);
-        if (!crag || Dug(site, parts, gate)) parts.Add(BuiltSite.Sign("bridge", gate, bearing));
         var curtain = Enclosures.Hits(ring, centre, centre + way * (ring.Max(p => (p - centre).Length) * 2)).OrderBy(p => (p - centre).Length).Select(p => (Spot?)p).FirstOrDefault()
             ?? gate - way * (shape.Wide / 2 + shape.Foot);
+        if (!crag || Dug(site, parts, gate))
+            parts.Add(Forts.Bridge(site, ring, curtain, way, site.M(GateProudM), shape.Foot + shape.Wide + shape.Scarp / 2, site.Drawn));
         var house = curtain - way * site.M(GateDeepM / 2 - GateProudM);
         parts.Add(BuiltSite.Block("gatehouse", house, way.Left, site.M(GateLongM * dice.Between(0.85, 1.3)), site.M(GateDeepM)));
         if (bent) parts.Add(BuiltSite.Block("watchtower", house - way * site.M(GateDeepM) + way.Left * site.M(GateLongM * 0.6), way, site.M(GateLongM), site.M(GateLongM * 0.8)));

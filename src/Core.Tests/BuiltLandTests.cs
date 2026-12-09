@@ -368,10 +368,10 @@ public class BuiltLandTests
     {
         var town = Settlements.Lay(Site(Inland), "s", Beside, 5, 4, 0.9, 0.6, 0);
         var gates = town.Parts.Where(p => p.Kind == PartKinds.Block && p.Class == "gatehouse").Select(p => BuiltSite.Round(p).At).ToList();
-        var bridges = town.Parts.Where(p => p.Kind == PartKinds.Sign && p.Class == "bridge").Select(p => Spot.Of(BuiltGeometry.Points(p.At)[0])).ToList();
+        var bridges = town.Parts.Where(p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class)).Select(p => Spot.Of(BuiltGeometry.Points(p.At)[0])).ToList();
         Assert.True(gates.Count >= 1 && Count(town, PartKinds.Line, "ditch") == 1);
         Assert.All(gates, gate => Assert.Contains(bridges, bridge => (bridge - gate).Length < 20 / MetresToTheUnit));
-        Assert.Equal(0, Count(Village(Inland), PartKinds.Sign, "bridge"));
+        Assert.Equal(0, Count(Village(Inland), PartKinds.Sign, "bridge") + Count(Village(Inland), PartKinds.Sign, BuiltSite.Drawbridge));
     }
 
     [Fact]

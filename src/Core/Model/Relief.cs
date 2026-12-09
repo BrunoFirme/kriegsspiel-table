@@ -128,7 +128,7 @@ public static class GroundKinds
     {
         "wood" => [Trees],
         "town" => [Houses, Walls],
-        "road" or "bridge" => [RoadClass],
+        "road" or "bridge" or BuiltSite.Drawbridge => [RoadClass],
         _ => [],
     };
 
