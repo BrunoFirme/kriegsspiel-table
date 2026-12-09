@@ -86,16 +86,6 @@ sealed class MapPage : HudPart
         if (S.View.Sheets.Count == 0) _box.AddChild(Hint("No map yet"));
         _box.AddChild(Ui.Btn("New blank ground…", Reliefs.AskBlank, "Plain ground to shape and paint with the Terrain tool"));
         _box.AddChild(Ui.Btn("Add map sheets…", ImportSheet, "Pictures, 3D terrain (glTF, FBX, OBJ, STL, PLY, Collada, Blender) and heightmaps (PNG, GeoTIFF, ASC, HGT, XYZ); several are laid side by side"));
-        var scale = Ui.Btn("Map scale…", () => T.SetTool(Tool.Calibrate), ScaleTip());
-        scale.Disabled = S.View.Sheets.Count == 0;
-        _box.AddChild(scale);
-    }
-
-    string ScaleTip()
-    {
-        if (S.View.Sheets.Count == 0) return "Add a map first";
-        var now = S.View.Calibration.UnitsPerMeter is { } perMetre and > 0 ? $"Now {1 / perMetre:0.##} m to the table unit" : "No scale yet";
-        return $"Drag along the map's own scale bar to teach the table what {S.View.Calibration.ScaleBar.Words} is · {now}";
     }
 
     static bool Blank(SheetDef sh) => sh.HasPicture && sh.Seen <= 0;

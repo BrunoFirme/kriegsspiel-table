@@ -91,6 +91,10 @@ sealed partial class ScenarioDialog : HudPart
     void AddDistances()
     {
         _box.AddChild(Header("Distances"));
+        var dlg = _dlg;
+        var set = Btn("Set…", () => { dlg.Hide(); T.SetTool(Tool.Calibrate); }, ScaleTip(S.View));
+        set.Disabled = S.View.Sheets.Count == 0;
+        _box.AddChild(Fact("Scale", ScaleValue(S.View.Calibration), set));
         var units = Calibration.Measures;
         var unitPick = new OptionButton { TooltipText = "The one measure every distance is written in; grid cells count the grid set below. The map's scale does not change" };
         for (int i = 0; i < units.Length; i++)
@@ -103,26 +107,45 @@ sealed partial class ScenarioDialog : HudPart
         unitForm.AddChild(unitPick);
         Ui.AlignForm(unitForm);
         _box.AddChild(unitForm);
-        _scaleLine = Hint(ScaleLine(S.View.Calibration, S.View.Grid ?? new GridDef()));
-        _box.AddChild(Under(_scaleLine));
+        _scaleLine = Hint("");
+        _scaleRow = Under(_scaleLine);
+        _box.AddChild(_scaleRow);
+        ShowScaleLine(S.View.Calibration, S.View.Grid ?? new GridDef());
         unitPick.ItemSelected += i =>
         {
             S.Do(new SetCalibration { UnitsPerMeter = S.View.Calibration.UnitsPerMeter, Units = units[(int)i].Id });
-            _scaleLine.Text = ScaleLine(new Calibration { UnitsPerMeter = S.View.Calibration.UnitsPerMeter, Units = units[(int)i].Id }, S.View.Grid ?? new GridDef());
+            ShowScaleLine(new Calibration { UnitsPerMeter = S.View.Calibration.UnitsPerMeter, Units = units[(int)i].Id }, S.View.Grid ?? new GridDef());
         };
     }
 
     Label? _scaleLine;
+    Control? _scaleRow;
+
+    void ShowScaleLine(Calibration cal, GridDef grid)
+    {
+        if (_scaleLine == null || _scaleRow == null || !GodotObject.IsInstanceValid(_scaleLine)) return;
+        _scaleLine.Text = ScaleLine(cal, grid);
+        _scaleRow.Visible = _scaleLine.Text.Length > 0;
+    }
 
     static string ScaleLine(Calibration cal, GridDef grid)
     {
         if (cal.Units == Calibration.GridCells)
             return grid.Kind == GridDef.NoGrid || grid.Pitch <= 0 ? "No grid yet: distances read in table units." : "Distances count the cells of the grid below.";
-        if (cal.UnitsPerMeter is not { } upm || upm <= 0) return "No scale yet: distances read in table units.";
-        var (length, words) = cal.ScaleBar;
-        double across = cal.ToTableUnits(length);
-        return $"Scale: {words} on the ground is {across:0.##} table units, read as {Fmt.Distance(across, cal)}.";
+        return cal.UnitsPerMeter is > 0 ? "" : "No scale yet: distances read in table units.";
     }
+
+    static string ScaleValue(Calibration cal)
+    {
+        if (cal.UnitsPerMeter is not > 0) return "none";
+        var (length, words) = cal.ScaleBar;
+        return $"{words} is {cal.ToTableUnits(length):0.##} u";
+    }
+
+    internal static string ScaleTip(GameState view) =>
+        view.Sheets.Count == 0 ? "Add a map first" : $"Drag along the map's own scale bar to teach the table what {view.Calibration.ScaleBar.Words} is";
+
+    internal static bool Unscaled(GameState view) => view.Sheets.Count > 0 && view.Calibration.UnitsPerMeter is not > 0 && view.Calibration.Units != Calibration.GridCells;
 
     void AddNorth()
     {
@@ -193,7 +216,7 @@ sealed partial class ScenarioDialog : HudPart
             foreach (var c in gridForm.GetChildren())
                 if (c is Label l) l.Visible = l.Text switch { "Across" => on, "Divide by" => canDivide, "Top" => top.Visible, _ => true };
             gridHintRow.Visible = on;
-            if (_scaleLine != null && GodotObject.IsInstanceValid(_scaleLine)) _scaleLine.Text = ScaleLine(S.View.Calibration, gd);
+            ShowScaleLine(S.View.Calibration, gd);
             gridHint.Text = !on ? ""
                 : gd.Kind == "hex" ? $"One hex is {Fmt.Distance(gd.Pitch, S.View.Calibration)} across the flats."
                 : $"One cell is {Fmt.Distance(gd.Pitch, S.View.Calibration)}{(gd.Subdivisions > 1 ? $", divided into {gd.Subdivisions}" : "")}.";

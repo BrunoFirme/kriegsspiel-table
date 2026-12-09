@@ -142,23 +142,55 @@ static class PlacementTests
     }
 
     [NodeTest]
-    static async Task The_maps_scale_is_set_from_the_Map_page(TestRunner r)
+    static async Task The_maps_scale_is_set_from_the_top_bar_while_it_has_none_and_from_the_scenarios_Distances(TestRunner r)
     {
+        static async Task<(AcceptDialog dlg, HBoxContainer row, Button set)> Open(TestRunner r, HudTests.Rig h)
+        {
+            ScenarioDialog.Open(h.Hud.Ctx);
+            await r.Frames(2);
+            var dlg = WindowTests.Descendants(h.Hud).OfType<AcceptDialog>().Last(d => d.Title.StartsWith("Scenario", StringComparison.Ordinal) && !d.IsQueuedForDeletion());
+            var row = WindowTests.Descendants(dlg).OfType<HBoxContainer>().Single(c => c.GetChildren().OfType<Label>().FirstOrDefault()?.Text == "Scale");
+            return (dlg, row, row.GetChildren().OfType<Button>().Single());
+        }
+        static string Value(HBoxContainer row) => row.GetChildren().OfType<Label>().ElementAt(1).Text;
         var bare = await HudTests.Host(r, sheets: 0);
+        var (dlg, row, set) = await Open(r, bare);
+        Check.That(set.Text == "Set…" && set.Disabled && set.TooltipText == "Add a map first", "with no map the button waits and says why");
+        Check.Equal("none", Value(row), "and the row says there is no scale");
+        dlg.Hide();
         bare.Hud.Drawer.ShowPage("map");
         bare.Hud.Map.Rebuild();
         await r.Frames(2);
-        Button Scale(HudTests.Rig h) => WindowTests.Descendants(h.Hud.Drawer.Pages["map"].page!).OfType<Button>().Single(b => b.Text == "Map scale…" && !b.IsQueuedForDeletion());
-        Check.That(Scale(bare).Disabled && Scale(bare).TooltipText == "Add a map first", "with no map the button waits and says why");
+        Check.That(!WindowTests.Descendants(bare.Hud.Drawer.Pages["map"].page!).OfType<Button>().Any(b => b.Text == "Map scale…"), "the Map page no longer carries it");
+        Check.That(bare.Hud.Top.ScaleChip is { Visible: false }, "with no map the top bar asks for no scale");
         var h = await HudTests.Host(r, sheets: 1);
-        h.Hud.Drawer.ShowPage("map");
-        h.Hud.Map.Rebuild();
+        var chip = h.Hud.Top.ScaleChip!;
+        Check.That(chip.Visible && chip.Text == TopBar.NoScale && chip.TooltipText.Contains("scale bar", StringComparison.Ordinal), "with a map and no scale the top bar says so beside the scenario's name");
+        chip.EmitSignal(BaseButton.SignalName.Pressed);
         await r.Frames(2);
-        Check.That(!Scale(h).Disabled && Scale(h).TooltipText.Contains("No scale yet", StringComparison.Ordinal), "with a map it says there is no scale yet");
-        Scale(h).EmitSignal(BaseButton.SignalName.Pressed);
-        await r.Frames(2);
-        Check.Equal(Tool.Calibrate, h.Table.Tool, "and takes the scale tool in hand");
+        Check.Equal(Tool.Calibrate, h.Table.Tool, "and a click on it takes the scale tool in hand");
         h.Table.SetTool(Tool.Select);
+        h.S.Do(new KTable.Core.Protocol.SetCalibration { UnitsPerMeter = h.S.View.Calibration.UnitsPerMeter, Units = KTable.Core.Model.Calibration.GridCells });
+        for (int i = 0; i < 30 && h.S.View.Calibration.Units != KTable.Core.Model.Calibration.GridCells; i++) await r.Frame();
+        await r.Frames(2);
+        Check.That(!chip.Visible, "distances counted in grid cells need no scale, so it leaves");
+        h.S.Do(new KTable.Core.Protocol.SetCalibration { UnitsPerMeter = h.S.View.Calibration.UnitsPerMeter, Units = KTable.Core.Model.Calibration.Metres });
+        for (int i = 0; i < 30 && h.S.View.Calibration.Units != KTable.Core.Model.Calibration.Metres; i++) await r.Frame();
+        await r.Frames(2);
+        Check.That(chip.Visible, "and back in metres it stands again");
+        (dlg, row, set) = await Open(r, h);
+        Check.That(!set.Disabled && set.TooltipText.Contains("scale bar", StringComparison.Ordinal), "with a map it can be set");
+        set.EmitSignal(BaseButton.SignalName.Pressed);
+        await r.Frames(2);
+        Check.Equal(Tool.Calibrate, h.Table.Tool, "Set… takes the scale tool in hand");
+        Check.That(!GodotObject.IsInstanceValid(dlg) || !dlg.Visible, "and gets the window out of the way");
+        h.Table.SetTool(Tool.Select);
+        h.S.Do(new KTable.Core.Protocol.SetCalibration { UnitsPerMeter = 0.01, Units = KTable.Core.Model.Calibration.Metres });
+        for (int i = 0; i < 30 && h.S.View.Calibration.UnitsPerMeter is not > 0; i++) await r.Frame();
+        (dlg, row, _) = await Open(r, h);
+        Check.That(Value(row).EndsWith(" u", StringComparison.Ordinal) && Value(row) != "none", "once set the row reads the scale: " + Value(row));
+        dlg.Hide();
+        Check.That(!chip.Visible, "and the top bar no longer asks for one");
     }
 
     [NodeTest]

@@ -308,11 +308,12 @@ Pick the rings and click a piece: type the reach in the **Ranging** panel or set
 
 ### Map scale
 
-**Map scale…** in the Map page takes the scale tool in hand: drag along the map's scale bar, type what it
-measures and pick the measure it is drawn in (metres, kilometres, yards, miles or paces). Distances then read in
-that measure, the scenario's one measure, which can be changed later
-(Scenario properties → **Map** → **Distances**: metres, kilometres, yards, miles, paces, or cells of the grid, which
-need no scale). Every length is written in that measure, short or long.
+While a map has no scale, **No scale** stands on the top bar beside the scenario's name. Click it to take the scale
+tool in hand: drag along the map's scale bar, type what it measures and pick the measure it is drawn in (metres,
+kilometres, yards, miles or paces). Distances then read in that measure, the scenario's one measure. Afterwards
+Scenario properties → **Map** → **Distances** shows the **Scale**, its **Set…** takes the tool again, and **Written
+in** changes the measure (metres, kilometres, yards, miles, paces, or cells of the grid, which need no scale). Every
+length is written in that measure, short or long.
 
 ### Draw
 
@@ -477,7 +478,7 @@ double-click renames too. Up to six per scenario, kept on this PC.
 ### Map sheets
 
 In the **Map** page: add sheets (files or web links), hide one on your screen with its eye, lock one with its
-padlock, and set the **Map scale…**. A sheet just added is picked and free: drag it into place, then lock it.
+padlock, then set the map's scale (see **Map scale**). A sheet just added is picked and free: drag it into place, then lock it.
 The list runs from the top sheet down: where two overlap, the upper one hides the lower. Drag a row to restack
 it, or right-click the sheet on the table for **Bring to front** and **Send to back**.
 
@@ -537,7 +538,7 @@ ground.
   ground that was flat. **Heights**, ticked, tints the ground in bands by height while the Shape tab is open,
   and red where it is steeper than thirty degrees and nothing can be built; a strip of its bands shows under the tick, each with its heights on its tooltip. **= / −** or
   **Ctrl+wheel** size the brush; each stroke is one undo. Roads, towns and everything else people made are laid with **Build**.
-- It needs the map's scale: set it with **Map scale…** in the Map page, let **New blank ground…** set it, or add a GeoTIFF,
+- It needs the map's scale: set it with **No scale** on the top bar, let **New blank ground…** set it, or add a GeoTIFF,
   `.asc` or `.hgt` with **Set the map's scale from the file** ticked. Painted ground is
   drawn at that scale, in the style's own hand, with its own natural signs, afresh every time it is painted. Wood
   takes **Trees**, open wood to closed forest, and its forest under the ground types: **Regional** (the trees of its culture and place),

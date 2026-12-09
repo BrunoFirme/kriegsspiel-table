@@ -15,6 +15,7 @@ sealed class TopBar : HudPart
     public Button RunBtn = null!;
     public Button ClockBtn = null!, NextTurnBtn = null!, BackNow = null!, PrevTurn = null!, NextRev = null!;
     public Button? ScenarioBtn;
+    public Button? ScaleChip;
     public Label? Said;
     public Control SaidGap = null!;
     ulong _saidAt;
@@ -52,6 +53,7 @@ sealed class TopBar : HudPart
                 CustomMinimumSize = Ui.Px(236, 0), SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin, MouseFilter = Control.MouseFilterEnum.Ignore, MaxLinesVisible = 1 };
         if (S.IsUmpire) row.AddChild(BuildScenarioButton());
         else row.AddChild(Title);
+        if (S.IsUmpire) row.AddChild(BuildScaleChip());
         row.AddChild(new VSeparator());
         BuildClockAndTurns(row);
         BuildRightEnd(row);
@@ -122,6 +124,24 @@ sealed class TopBar : HudPart
         ScenarioBtn.AddChild(inner);
         ScenarioBtn.Pressed += () => ScenarioDialog.Open(Ctx);
         return ScenarioBtn;
+    }
+
+    public const string NoScale = "No scale";
+
+    Button BuildScaleChip()
+    {
+        ScaleChip = new Button
+        {
+            Text = NoScale, Visible = false, FocusMode = Control.FocusModeEnum.None, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+            CustomMinimumSize = Ui.Px(0, 26),
+        };
+        ScaleChip.AddThemeStyleboxOverride("normal", Ui.Pill(0.07f));
+        ScaleChip.AddThemeStyleboxOverride("hover", Ui.Pill(0.14f));
+        ScaleChip.AddThemeStyleboxOverride("pressed", Ui.Pill(0.2f));
+        ScaleChip.AddThemeFontSizeOverride("font_size", Ui.Px(13));
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color" }) ScaleChip.AddThemeColorOverride(state, Ui.AccentInk);
+        ScaleChip.Pressed += () => T.SetTool(Tool.Calibrate);
+        return ScaleChip;
     }
 
     void BuildClockAndTurns(HBoxContainer row)
@@ -227,6 +247,11 @@ sealed class TopBar : HudPart
         {
             ScenarioBtn.CustomMinimumSize = new Vector2(Title.CustomMinimumSize.X + Ui.Px(42), Ui.Px(26));
             ScenarioBtn.Disabled = S.Reviewing;
+        }
+        if (ScaleChip != null)
+        {
+            ScaleChip.Visible = !S.Reviewing && ScenarioDialog.Unscaled(S.View);
+            ScaleChip.TooltipText = ScenarioDialog.ScaleTip(S.View);
         }
         UpdatePointerInfo();
         UpdateDoor();
