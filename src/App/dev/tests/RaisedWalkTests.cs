@@ -67,4 +67,29 @@ static class RaisedWalkTests
         Check.That(beside > 19, $"but not through its wall beside the passage ({beside:0.0} m left)");
         t.Table.Walk.Leave();
     }
+
+    [NodeTest]
+    static async Task A_table_whose_woods_are_thinned_says_so_on_the_top_bar(TestRunner r)
+    {
+        const int Cells = 20, Most = 2000, Waits = 600;
+        const double WoodSide = 10;
+        var t = OfflineTable.Make(r, pieces: 0);
+        await r.Frame();
+        var said = new System.Collections.Generic.List<string>();
+        t.Table.Hint += said.Add;
+        t.Table.Raised.MostTrees = Most;
+        var wood = RaisedTests.Woods(Cells);
+        var (sha, _) = ReliefImport.Save(wood, t.S.Store.Root);
+        t.S.Relief.Remember(sha, wood);
+        t.S.Do(new AddSheet { Sheet = new SheetDef { Id = "w", Name = "Wood", Image = "", Package = UploadAsset.ReliefPackage, Size = new Size2(WoodSide, WoodSide), Relief = sha, Height = 1 } });
+        t.S.Do(new SetCalibration { UnitsPerMeter = PerMetre });
+        var raised = Json.Clone(t.S.View.Lighting);
+        raised.Raised = true;
+        t.S.Do(new SetLighting { Lighting = raised });
+        await r.Frames(4);
+        for (int i = 0; i < Waits && (TableRaised.Busy || TableRaised.Trees == 0); i++) await r.Frames(1);
+        Check.That(TableRaised.Trees > 0 && TableRaised.Trees <= Most, $"the wood is raised thinned to the most trees it may hold: {TableRaised.Trees} of {Most}");
+        int told = said.Count(line => line.StartsWith("Woods thinned to ") && line.EndsWith($"over {Most:#,0} trees"));
+        Check.That(told == 1, $"and the top bar says so once: {string.Join(" | ", said)}");
+    }
 }

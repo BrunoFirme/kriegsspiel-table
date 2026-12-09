@@ -11,6 +11,7 @@ static class RaisedForest
 
     public const int MostTrees = 1_500_000;
     const double ThinStep = 0.8;
+    const int WholePercent = 100;
 
     public static double Expected(SheetDef sheet, ReliefGrid? grid, float upm)
     {
@@ -27,6 +28,8 @@ static class RaisedForest
 
     public static float Thinned(double expected, int most = MostTrees) =>
         expected <= most ? 1 : (float)System.Math.Pow(ThinStep, System.Math.Ceiling(System.Math.Log(expected / most) / System.Math.Log(1 / ThinStep)));
+
+    public static string ThinnedLine(float share, int most = MostTrees) => $"Woods thinned to {Mathf.RoundToInt(share * WholePercent)}%: over {most:#,0} trees";
 
     public static IEnumerable<bool> Plant(SheetDef sheet, Ground ground, float top, float upm, float chunk, Dictionary<(int, int), RaisedChunk> chunks, IReadOnlyList<BuiltPainter.Shape> shapes,
         int culture = Manners.Continental, IReadOnlySet<(int, int)>? only = null, float thinned = 1)

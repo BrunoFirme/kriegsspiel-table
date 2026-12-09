@@ -53,6 +53,8 @@ sealed class TableRaised
 
     public static bool Busy { get; private set; }
 
+    public int MostTrees { get; set; } = RaisedForest.MostTrees;
+
     public TableRaised(TableContext c, SheetLayer sheets, TableLamps lamps) => (_c, _sheets, _lamps) = (c, sheets, lamps);
 
     public static ShaderMaterial Material => _material ??= Textured(new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/raised.gdshader") });
@@ -287,8 +289,9 @@ sealed class TableRaised
         _dominant.Clear();
         foreach (var (sheet, culture) in _nextDominant) _dominant[sheet] = culture;
         (Buildings, Trees) = (_showing.Buildings, _showing.Trees);
+        if (_nextThinned < 1 && _nextThinned != _thinned) _c.Say(RaisedForest.ThinnedLine(_nextThinned, MostTrees));
         _thinned = _nextThinned;
-        if (_thinned < 1) GD.Print($"[raised] the woods would hold more than {RaisedForest.MostTrees:#,0} trees: {_thinned:P0} of them are raised");
+        if (_thinned < 1) GD.Print($"[raised] the woods would hold more than {MostTrees:#,0} trees: {_thinned:P0} of them are raised");
         GD.Print($"[raised] {Buildings} buildings ({_joined} walls joined to a neighbour, {_showing.Near} triangles near, {_showing.Plain} far) and {Trees} trees in {_showing.Pieces} pieces, "
             + $"{(whole ? "all" : _only!.Count + " pieces")} laid again, {_showing.Drawn.Count()} drawn, {_took?.ElapsedMilliseconds ?? 0} ms ({_workedMs:0} ms working), "
             + $"{upload.ElapsedMilliseconds} ms of it in one frame");
@@ -347,7 +350,7 @@ sealed class TableRaised
                 yield return true;
             }
         _nextDominant = shown.ToDictionary(sh => sh.Id, sh => Dominant(bySheet[sh.Id], style));
-        _nextThinned = RaisedForest.Thinned(shown.Sum(sh => RaisedForest.Expected(sh, s.Ground.GridOf(sh.Id), upm)));
+        _nextThinned = RaisedForest.Thinned(shown.Sum(sh => RaisedForest.Expected(sh, s.Ground.GridOf(sh.Id), upm)), MostTrees);
         if (_next == null)
         {
             _only = _nextThinned == _thinned ? Changed(laid, chunk) : null;

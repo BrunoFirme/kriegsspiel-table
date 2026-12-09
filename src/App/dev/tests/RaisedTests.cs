@@ -352,7 +352,7 @@ static class RaisedTests
         return Task.CompletedTask;
     }
 
-    static ReliefGrid Woods(int cells)
+    internal static ReliefGrid Woods(int cells)
     {
         var grid = new ReliefGrid(cells, cells);
         for (int i = 0; i < cells * cells; i++)
