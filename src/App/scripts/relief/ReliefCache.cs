@@ -131,7 +131,10 @@ public sealed class ReliefCache
         bool drafted = _drafts.ContainsKey(s.Id) || _previews.ContainsKey(s.Id);
         if (!_laid.TryGetValue(s.Id, out var had) || had.Key != key || had.Cols != grid.Cols || had.Rows != grid.Rows || !drafted && !ReferenceEquals(had.Of, grid))
         {
-            _laid[s.Id] = had = (key, grid.Cols, grid.Rows, grid, Earthworks.Lay(grid, things, Ground.FullWidth(s), BuiltGeometry.FullHeight(s), perMetre, scale, kept: Forts));
+            var standing = !drafted && _shaped.TryGetValue(s.Id, out var stood) && ReferenceEquals(stood.Of, grid) ? stood.Shaped : null;
+            if (standing != null && _shaping.Contains(s.Id)) return standing;
+            if (Laid(s, grid, things, key, perMetre, scale, standing != null) is not { } laid) return standing;
+            _laid[s.Id] = had = (key, grid.Cols, grid.Rows, grid, laid.Works);
             TimesLaid++;
             _dug.Remove(s.Id);
         }
@@ -154,6 +157,56 @@ public sealed class ReliefCache
         else _shown.Remove(s.Id);
         _touched.Remove(s.Id);
         return shaped;
+    }
+
+    readonly record struct Fitted(Earthworks.Laid? Works);
+
+    readonly HashSet<string> _shaping = new();
+    readonly Dictionary<string, (long Key, ReliefGrid Of, Earthworks.Laid? Works, bool Done)> _aside = new();
+
+    public bool Shaping => _shaping.Count > 0;
+
+    public static int ShapingAside { get; private set; }
+
+    public event Action<string>? Reshaped;
+
+    Fitted? Laid(SheetDef s, ReliefGrid grid, IReadOnlyList<BuiltThing> things, long key, double perMetre, double scale, bool shown)
+    {
+        double fullWidth = Ground.FullWidth(s), fullHeight = BuiltGeometry.FullHeight(s);
+        bool ready = _aside.Remove(s.Id, out var aside) && aside.Key == key && ReferenceEquals(aside.Of, grid);
+        if (ready && aside.Done) return new Fitted(aside.Works);
+        var works = Earthworks.Lay(grid, things, fullWidth, fullHeight, perMetre, scale, kept: Forts, keptOnly: shown && !ready);
+        if (!ReferenceEquals(works, Earthworks.Laid.Unkept)) return new Fitted(works);
+        _shaping.Add(s.Id);
+        ShapingAside++;
+        string id = s.Id;
+        var copies = things.Select(thing => thing.Clone()).ToList();
+        void Shape()
+        {
+            Earthworks.Laid? shaped = null;
+            bool done = false;
+            try
+            {
+                shaped = Earthworks.Lay(grid, copies, fullWidth, fullHeight, perMetre, scale, kept: Forts);
+                done = true;
+            }
+            finally
+            {
+                Callable.From(() => ShapedAside(id, key, grid, shaped, done)).CallDeferred();
+            }
+        }
+        void Begin() => Task.Run(Shape);
+        Callable.From(Begin).CallDeferred();
+        return null;
+    }
+
+    void ShapedAside(string id, long key, ReliefGrid grid, Earthworks.Laid? works, bool done)
+    {
+        _shaping.Remove(id);
+        ShapingAside--;
+        if (_sheets().All(s => s.Id != id)) return;
+        _aside[id] = (key, grid, works, done);
+        Reshaped?.Invoke(id);
     }
 
     readonly Dictionary<string, (ReliefGrid Of, long Key, ReliefGrid Shaped)> _shown = new();

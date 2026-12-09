@@ -251,7 +251,10 @@ public static class Earthworks
             }
     }
 
-    public sealed record Laid(int Times, bool Fine, float[] Raised, float[] Cut);
+    public sealed record Laid(int Times, bool Fine, float[] Raised, float[] Cut)
+    {
+        public static readonly Laid Unkept = new(1, false, [], []);
+    }
 
     static (List<Spot> At, double[] Change)? Graded(ReliefGrid grid, BuiltPart part, double fullWidth, double fullHeight, double unitsPerMetre, double heightScale, double step)
     {
@@ -297,7 +300,7 @@ public static class Earthworks
     }
 
     public static Laid? Lay(ReliefGrid grid, IReadOnlyList<BuiltThing> things, double fullWidth, double fullHeight, double unitsPerMetre, double heightScale, bool everyCell = false,
-        FortGrounds? kept = null)
+        FortGrounds? kept = null, bool keptOnly = false)
     {
         bool Lies(BuiltPart part, byte on) => on == GroundKinds.None || BuiltGeometry.Points(part.At).Select(Spot.Of).Any(p => grid.KindAt(p.X / fullWidth, p.Y / fullHeight) == on);
         var works = Plain(things).Select(p => (Part: p, Work: Of(p))).Where(w => w.Work != null && Lies(w.Part, w.Work.Value.On)).ToList();
@@ -376,7 +379,8 @@ public static class Earthworks
         double batter = Math.Max(Footings.BatterOf(unitsPerMetre), cell * CellShare);
         foreach (var pad in pads.Where(p => Footings.Fits(p, cell))) Level(grid, pad, raised, cut, cols, rows, cellX, cellY, batter, samples, mounds);
         Benches.Lay(grid, benches, pads.Where(p => Footings.Fits(p, cell)).Select(p => p.Ring), raised, cut, cols, rows, cellX, cellY, unitsPerMetre, heightScale);
-        foreach (var body in bodies) Set(grid, body, raised, cut, cols, rows, cellX, cellY, fullWidth, fullHeight, unitsPerMetre / heightScale, samples, everyCell ? null : kept, everyCell);
+        foreach (var body in bodies)
+            if (!Set(grid, body, raised, cut, cols, rows, cellX, cellY, fullWidth, fullHeight, unitsPerMetre / heightScale, samples, everyCell ? null : kept, everyCell, keptOnly)) return Laid.Unkept;
         return new Laid(times, crisp, raised, cut);
     }
 
@@ -399,8 +403,8 @@ public static class Earthworks
             }
     }
 
-    static void Set(ReliefGrid grid, Forts.Body body, float[] raised, float[] cut, int cols, int rows, double cellX, double cellY, double fullWidth, double fullHeight, double perMetre, int samples,
-        FortGrounds? kept, bool everyCell)
+    static bool Set(ReliefGrid grid, Forts.Body body, float[] raised, float[] cut, int cols, int rows, double cellX, double cellY, double fullWidth, double fullHeight, double perMetre, int samples,
+        FortGrounds? kept, bool everyCell, bool keptOnly)
     {
         var middle = body.Middle;
         double Under(Spot p)
@@ -413,7 +417,8 @@ public static class Earthworks
         int y0 = Math.Clamp((int)((middle.Y - girth) / cellY), 0, rows - 1), y1 = Math.Clamp((int)Math.Ceiling((middle.Y + girth) / cellY), 0, rows - 1);
         var box = new CellBox(x0, y0, x1, y1);
         Guid? known = kept == null ? null : FortGrounds.Key(grid, body, raised, cut, cols, rows, box, [cellX, cellY, fullWidth, fullHeight, perMetre, samples, datum]);
-        if (known is { } same && kept!.Recall(same, raised, cut, cols, box)) return;
+        if (known is { } same && kept!.Recall(same, raised, cut, cols, box)) return true;
+        if (keptOnly) return false;
         double spare = Math.Sqrt(cellX * cellX + cellY * cellY) / 2;
         void Levelled(int x, int y)
         {
@@ -455,6 +460,7 @@ public static class Earthworks
             }
         });
         if (known is { } fresh) kept!.Keep(fresh, raised, cut, cols, box);
+        return true;
     }
 
     public sealed record Dug(float[] Cut, float Lift, long Water);

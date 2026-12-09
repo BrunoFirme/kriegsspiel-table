@@ -132,6 +132,25 @@ static class BrushTownTests
         Check.That(painter.ThingsMade == made + 2 && painter.Near().Texels.AsSpan().SequenceEqual(bare), "and with them gone it is as it was, the town not shaped again");
     }
 
+    [NodeTest]
+    static async Task A_town_laid_beside_another_marks_the_ground_near_it_as_a_painter_starting_afresh_would(TestRunner r)
+    {
+        var t = await Table(r);
+        var sheet = Sheet(t);
+        double wide = Ground.FullWidth(sheet), deep = BuiltGeometry.FullHeight(sheet);
+        BuiltThing first = Town(t, new Vec2(TownReach - Beside, 0), TownReach, TownSeed), second = Town(t, new Vec2(Beside - TownReach, 0), TownReach, TownSeed + 1);
+        var painter = new BuiltPainter();
+        painter.Set([first], wide, deep, UnitsPerMetre);
+        var one = painter.Near().Texels.ToArray();
+        painter.Set([first, second], wide, deep, UnitsPerMetre);
+        var both = painter.Near().Texels.ToArray();
+        var afresh = new BuiltPainter();
+        afresh.Set([first, second], wide, deep, UnitsPerMetre);
+        Check.That(!both.AsSpan().SequenceEqual(one) && both.AsSpan().SequenceEqual(afresh.Near().Texels), "the ground near the second town is what a painter starting afresh makes of it");
+        painter.Set([first], wide, deep, UnitsPerMetre);
+        Check.That(painter.Near().Texels.AsSpan().SequenceEqual(one), "and with it gone the ground is marked as before");
+    }
+
     const double BigReach = 16, OpenZ = 17, OpenHalf = 14;
     const int BigTownSeed = 3, FewestParts = 10000, MostCardFrames = 900, CardCrop = 200;
     const float SameCardWithin = 0.02f, TownShowsFrom = 0.01f, NearAcross = 6;

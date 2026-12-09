@@ -22,7 +22,19 @@ sealed class AgentBuiltTools
         _a = a;
     }
 
-    const int LaidWaitTenths = 50, MostListed = 200;
+    const int LaidWaitTenths = 50, MostListed = 200, ShapedWaitTenths = 100;
+    const double SettleSeconds = 0.2, Tenth = 0.1;
+
+    async Task Shaped(Session s)
+    {
+        for (int i = 0; i < ShapedWaitTenths && s.Relief.Shaping; i++) await _a.Delay(Tenth);
+    }
+
+    async Task Settled(Session s)
+    {
+        await _a.Delay(SettleSeconds);
+        await Shaped(s);
+    }
     const double DefaultHouses = 0.5, DefaultOutworks = 0.5, DefaultPlots = 0.5, DefaultBuildings = 0.25;
     public const string NotPainted = "Roads and towns are built, not painted: build_road lays a road and build_place a settlement.";
 
@@ -307,7 +319,7 @@ sealed class AgentBuiltTools
         };
         if (changed == null) return ToolResult.Fail(refused ?? "Nothing changed.");
         s.Do(new SetBuilt { Thing = changed });
-        await _a.Delay(0.2);
+        await Settled(s);
         _a.Log($"changed a built {thing.Kind} ({action.Replace('_', ' ')})");
         return new ToolResult(BuiltRow(s, s.View.Built.First(b => b.Id == id)).ToJsonString(AgentTableTools.Opts));
     }
@@ -387,7 +399,7 @@ sealed class AgentBuiltTools
             shaped.Settings[Castles.Asked] = Castles.Plans.ToList().IndexOf(castle);
         }
         s.Do(new SetBuilt { Thing = BuiltThings.Remade(BuildTool.Site(s, sheet, place.Id), shaped, a.Num("seed") is { } seed ? (int)Math.Clamp(seed, 1, int.MaxValue) : place.Seed) });
-        await _a.Delay(0.2);
+        await Settled(s);
         _a.Log("shaped a built " + place.Kind);
         return new ToolResult(BuiltRow(s, s.View.Built.First(b => b.Id == id)).ToJsonString(AgentTableTools.Opts));
     }
@@ -411,6 +423,7 @@ sealed class AgentBuiltTools
         s.Do(BuildTool.Laying(s, thing));
         for (int i = 0; i < LaidWaitTenths && s.View.Built.Count == before; i++) await _a.Delay(0.1);
         if (s.View.Built.Count == before) return ToolResult.Fail($"The {what} was not laid (read_log).");
+        await Shaped(s);
         _a.Log($"laid a {what}");
         return new ToolResult(BuiltRow(s, s.View.Built[^1]).ToJsonString(AgentTableTools.Opts));
     }
@@ -506,7 +519,7 @@ sealed class AgentBuiltTools
         var changed = done is SetBuilt { Thing: { } town } ? town.Id : null;
         s.Do(done);
         for (int i = 0; i < LaidWaitTenths && changed == null && s.View.Built.Count == before; i++) await _a.Delay(0.1);
-        await _a.Delay(0.2);
+        await Settled(s);
         _a.Log("drew a " + Works.Named(cls).ToLowerInvariant());
         var row = changed != null ? s.View.Built.First(b => b.Id == changed)
             : done is Batch { Items: [SetBuilt { Thing: { } grown }, ..] } ? s.View.Built.First(b => b.Id == grown.Id) : s.View.Built[^1];
@@ -529,7 +542,7 @@ sealed class AgentBuiltTools
             : Walls.Of(place) is { } trace ? Walls.Optioned(site, place, cls == null ? trace.Masonry : cls == Works.Wall, towers ?? trace.Towers, a.Flag("ditch") ?? trace.Ditch) : null;
         if (changed == null) return ToolResult.Fail("Nothing changed.");
         s.Do(new SetBuilt { Thing = changed });
-        await _a.Delay(0.2);
+        await Settled(s);
         _a.Log("shaped a wall");
         return new ToolResult(BuiltRow(s, s.View.Built.First(b => b.Id == place.Id)).ToJsonString(AgentTableTools.Opts));
     }
@@ -548,7 +561,7 @@ sealed class AgentBuiltTools
     async Task<ToolResult> Joined(Session s, BuiltThing? changed, string did, string? id = null)
     {
         if (changed != null) s.Do(new SetBuilt { Thing = changed });
-        await _a.Delay(0.2);
+        await Settled(s);
         _a.Log(did);
         return new ToolResult(BuiltRow(s, s.View.Built.First(b => b.Id == (id ?? changed!.Id))).ToJsonString(AgentTableTools.Opts));
     }
@@ -637,7 +650,7 @@ sealed class AgentBuiltTools
         {
             if (s.View.Sheets.FirstOrDefault(x => x.Id == thing.Sheet) is not { } sheet) return ToolResult.Fail("Its sheet is gone.");
             s.Do(new SetBuilt { Thing = BuiltThings.Remade(BuildTool.Site(s, sheet, thing.Id), thing, BuiltThings.Rerolls(thing) ? Random.Shared.Next(1, int.MaxValue) : thing.Seed) });
-            await _a.Delay(0.2);
+            await Settled(s);
             return new ToolResult(BuiltRow(s, s.View.Built.First(b => b.Id == id)).ToJsonString(AgentTableTools.Opts));
         }
         s.Do(new RemoveBuilt { Id = id });

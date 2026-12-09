@@ -253,8 +253,38 @@ public partial class SheetNode : Node3D
 
     public void Rebuilt()
     {
-        if (_relief.Works(Def) != _works) _relief.Invalidate();
+        if (_relief.Works(Def) != _works) Reworked();
         else if (!_surface.Rebuilt(Def, _relief.Shaped(Def) ?? Bare, BuiltHere == null ? [] : _relief.Seen(Def))) Reground();
+    }
+
+    public void Reworked()
+    {
+        if (_relief.Shaped(Def) is not { } grid || _surface.Differing(Def, grid) is not { } cells || (long)cells.Width * cells.Height > (long)grid.Cols * grid.Rows * MostPatchedShare)
+        {
+            _relief.Invalidate();
+            return;
+        }
+        _works = _relief.Works(Def);
+        if (!cells.Empty) _relief.Invalidate(WorldOf(grid, cells));
+        else if (!_surface.Rebuilt(Def, grid, BuiltHere == null ? [] : _relief.Seen(Def))) Reground();
+    }
+
+    const double MostPatchedShare = 0.25;
+
+    Rect2 WorldOf(ReliefGrid grid, CellBox cells)
+    {
+        var crop = Def.Crop ?? SheetGeometry.Whole;
+        var xf = Transform;
+        Vector3 At(int x, int y) => xf * new Vector3((float)(((x / (double)Math.Max(1, grid.Cols - 1) - crop.X) / crop.W - 0.5) * Def.Size.W), 0,
+            (float)(((y / (double)Math.Max(1, grid.Rows - 1) - crop.Y) / crop.H - 0.5) * Def.Size.H));
+        var first = At(cells.X0, cells.Y0);
+        var box = new Rect2(new Vector2(first.X, first.Z), Vector2.Zero);
+        foreach (var (x, y) in new[] { (cells.X1, cells.Y0), (cells.X1, cells.Y1), (cells.X0, cells.Y1) })
+        {
+            var corner = At(x, y);
+            box = box.Expand(new Vector2(corner.X, corner.Z));
+        }
+        return box;
     }
 
     static readonly ReliefGrid Bare = new(2, 2);

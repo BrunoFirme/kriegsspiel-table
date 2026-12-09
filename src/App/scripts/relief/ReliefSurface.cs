@@ -26,6 +26,7 @@ public partial class ReliefSurface : Node3D
     BuiltFor? _builtFor, _lastBuiltFor;
     Transform3D _lastXf;
     bool _redrawn = true;
+    bool _builtDue;
     ImageTexture? _kindsTex;
     ImageTexture? _edgesTex;
     ImageTexture? _nearTex;
@@ -144,7 +145,11 @@ public partial class ReliefSurface : Node3D
         bool had = _painter.Any;
         if (_painter.Set(built, Ground.FullWidth(def), BuiltGeometry.FullHeight(def), _builtPerMetre) is not { } changed) return true;
         UploadNear();
-        if (_tiles == null || had != _painter.Any || _tiles.Levels != GroundTiles.LevelsFor((float)Ground.FullWidth(def), _builtPerMetre)) return false;
+        if (_tiles == null || had != _painter.Any || _tiles.Levels != GroundTiles.LevelsFor((float)Ground.FullWidth(def), _builtPerMetre))
+        {
+            _builtDue = true;
+            return false;
+        }
         _tiles.StaleUv(changed, urgent: true);
         GroundTiles.For(this).Hurry();
         return true;
@@ -163,6 +168,8 @@ public partial class ReliefSurface : Node3D
         Clear();
         bool builtRedrawn = _painter.Set(built ?? [], Ground.FullWidth(def), BuiltGeometry.FullHeight(def), _builtPerMetre) != null;
         if (builtRedrawn || _nearTex == null) UploadNear();
+        builtRedrawn |= _builtDue;
+        _builtDue = false;
         float level = -sheetXf.Origin.Y;
         var c = def.Crop ?? SheetGeometry.Whole;
         float W = (float)def.Size.W, H = (float)def.Size.H;
@@ -259,12 +266,7 @@ public partial class ReliefSurface : Node3D
 
     public bool Patch(SheetDef def, ReliefGrid grid, Ground ground, Transform3D sheetXf, Rect2 where)
     {
-        if (_builtFor is not { } built || !Patchable) return false;
-        var crop = def.Crop ?? SheetGeometry.Whole;
-        bool sameSheet = built.Id == def.Id && built.W == def.Size.W && built.H == def.Size.H && built.Cols == grid.Cols && built.Rows == grid.Rows;
-        bool sameCrop = built.CropX == crop.X && built.CropY == crop.Y && built.CropW == crop.W && built.CropH == crop.H;
-        if (!sameSheet || !sameCrop) return false;
-        if (_paint == null && grid.Painted) return false;
+        if (_builtFor is not { } built || !Shows(built, def, grid)) return false;
         var box = CellBoxOf(def, grid, sheetXf, where);
         if (box.Empty) return true;
         bool kindsChanged = false, heightsChanged = false;
@@ -284,6 +286,45 @@ public partial class ReliefSurface : Node3D
     }
 
     bool Patchable => KindsKept && _heightsOf != null && _soft != null && _heightTexels != null;
+
+    bool Shows(BuiltFor built, SheetDef def, ReliefGrid grid)
+    {
+        if (!Patchable || _paint == null && grid.Painted) return false;
+        var crop = def.Crop ?? SheetGeometry.Whole;
+        bool sameSheet = built.Id == def.Id && built.W == def.Size.W && built.H == def.Size.H && built.Cols == grid.Cols && built.Rows == grid.Rows;
+        return sameSheet && built.CropX == crop.X && built.CropY == crop.Y && built.CropW == crop.W && built.CropH == crop.H;
+    }
+
+    public CellBox? Differing(SheetDef def, ReliefGrid grid)
+    {
+        if (_builtFor is not { } built || !Shows(built, def, grid)) return null;
+        var (nx, nz, _) = Ground.LatticeOf(def, grid);
+        if (nx != built.Nx || nz != built.Nz) return null;
+        var box = CellBox.None;
+        int cols = grid.Cols;
+        for (int y = 0; y < grid.Rows; y++)
+        {
+            int row = y * cols;
+            if (SameRow(grid, row, cols)) continue;
+            int first = 0, last = cols - 1;
+            while (first < last && !Differs(grid, row + first)) first++;
+            while (last > first && !Differs(grid, row + last)) last--;
+            box = box.Union(new CellBox(first, y, last, y));
+        }
+        return box;
+    }
+
+    bool Differs(ReliefGrid grid, int i) =>
+        _heightsOf![i] != grid.H[i] || _edgesOf![i] != grid.Kind[i] || _kindTexels![KindBytes * i + 1] != grid.Salt[i] || _kindTexels[KindBytes * i + 2] != grid.Detail[i];
+
+    bool SameRow(ReliefGrid grid, int row, int cols)
+    {
+        if (!_heightsOf.AsSpan(row, cols).SequenceEqual(grid.H.AsSpan(row, cols)) || !_edgesOf.AsSpan(row, cols).SequenceEqual(grid.Kind.AsSpan(row, cols))) return false;
+        if (!_detailOf.AsSpan(row, cols).SequenceEqual(grid.Detail.AsSpan(row, cols))) return false;
+        for (int i = row; i < row + cols; i++)
+            if (_kindTexels![KindBytes * i + 1] != grid.Salt[i]) return false;
+        return true;
+    }
 
     bool KindsKept => _grid != null && _kindTexels != null && _edgesOf != null && _detailOf != null && _fields != null;
 

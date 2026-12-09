@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using KTable.Core.Model;
@@ -39,13 +40,20 @@ static class BuiltNear
         int cols = Math.Max(1, Mathf.CeilToInt(wideM / texel)), rows = Math.Max(1, Mathf.CeilToInt(deepM / texel));
         var field = new Field(cols, rows, new byte[cols * rows * 2], wideM, deepM);
         Array.Fill(field.Texels, (byte)255);
-        int bands = Math.Clamp(System.Environment.ProcessorCount, 1, rows);
+        InBands(field, shapes, new Rect2I(0, 0, cols, rows));
+        return field;
+    }
+
+    const long AcrossCoresFrom = 200_000;
+
+    static void InBands(Field field, IReadOnlyList<BuiltPainter.Shape> shapes, Rect2I within)
+    {
+        int rows = within.Size.Y, bands = (long)shapes.Count * within.Area < AcrossCoresFrom ? 1 : Math.Clamp(System.Environment.ProcessorCount, 1, rows);
         Parallel.For(0, bands, band =>
         {
-            int from = (int)((long)rows * band / bands), to = (int)((long)rows * (band + 1) / bands);
-            foreach (var s in shapes) Lay(field, s, new Rect2I(0, from, cols, to - from));
+            int from = within.Position.Y + (int)((long)rows * band / bands), to = within.Position.Y + (int)((long)rows * (band + 1) / bands);
+            foreach (var s in shapes) Lay(field, s, new Rect2I(within.Position.X, from, within.Size.X, to - from));
         });
-        return field;
     }
 
     public static void Again(Field field, IEnumerable<BuiltPainter.Shape> near, Rect2 uv)
@@ -56,7 +64,7 @@ static class BuiltNear
         int y0 = Math.Clamp((int)(box.Position.Y / field.DeepM * field.Rows), 0, field.Rows - 1), y1 = Math.Clamp((int)(box.End.Y / field.DeepM * field.Rows), 0, field.Rows - 1);
         var within = new Rect2I(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
         for (int y = y0; y <= y1; y++) Array.Fill(field.Texels, (byte)255, (y * field.Cols + x0) * 2, within.Size.X * 2);
-        foreach (var s in near) Lay(field, s, within);
+        InBands(field, near.ToList(), within);
     }
 
     static void Lay(Field field, BuiltPainter.Shape s, Rect2I within)

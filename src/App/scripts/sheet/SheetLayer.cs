@@ -34,9 +34,21 @@ sealed class SheetLayer
     {
         var relief = _c.S.Relief;
         if (_watched == relief) return;
-        if (_watched != null) _watched.Changed -= Reground;
+        if (_watched != null)
+        {
+            _watched.Changed -= Reground;
+            _watched.Reshaped -= Reshaped;
+        }
         _watched = relief;
         relief.Changed += Reground;
+        relief.Reshaped += Reshaped;
+    }
+
+    void Reshaped(string sheetId)
+    {
+        if (!GodotObject.IsInstanceValid(Root) || !Root.IsInsideTree()) return;
+        if (_sheets.TryGetValue(sheetId, out var n) && GodotObject.IsInstanceValid(n)) n.Reworked();
+        else _watched?.Invalidate();
     }
 
     void Reground(Rect2? where)

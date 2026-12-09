@@ -88,4 +88,28 @@ public class FortGroundsTests
         Assert.Equal(0, tight.Count);
         Same(Laid(grid, forts, null, everyCell: true), laid);
     }
+
+    [Fact]
+    public void Laying_only_what_is_kept_says_when_a_fort_still_needs_shaping_and_lays_the_same_once_it_is_kept()
+    {
+        var grid = Rolling();
+        var site = Site(grid);
+        var fort = Forts.Lay(site, "s", new Spot(14, 44), 3.5, 2, 5, 1, 0);
+        var second = Forts.Lay(site, "s", new Spot(44, 14), 3, 2, 5, 1, 0);
+        var village = Settlements.Lay(site, "s", new Spot(52, 52), 2, 3, 0.5, 0, 0);
+        var kept = new FortGrounds();
+        Earthworks.Laid? Kept(params BuiltThing[] things) => Earthworks.Lay(grid, things, Side, Side, PerMetre, Side, kept: kept, keptOnly: true);
+
+        Assert.Same(Earthworks.Laid.Unkept, Kept(fort));
+        Assert.Equal(0, kept.Count);
+        Same(Laid(grid, [village], null, everyCell: true), Kept(village)!);
+
+        var shaped = Laid(grid, [fort], kept);
+        Same(shaped, Kept(fort)!);
+        Same(Laid(grid, [fort, village], null, everyCell: true), Kept(fort, village)!);
+        Assert.Same(Earthworks.Laid.Unkept, Kept(fort, second));
+        int before = kept.Count;
+        Assert.Same(Earthworks.Laid.Unkept, Kept(second, fort));
+        Assert.Equal(before, kept.Count);
+    }
 }

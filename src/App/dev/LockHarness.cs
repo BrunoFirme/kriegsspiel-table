@@ -857,7 +857,7 @@ public partial class LockHarness : Node
                 last = sig;
                 since = Time.GetTicksMsec();
             }
-            if (still >= quiet && Time.GetTicksMsec() - since >= 1200) return;
+            if (still >= quiet && Time.GetTicksMsec() - since >= 1200 && ReliefCache.ShapingAside == 0) return;
         }
         GD.Print($"[lock] line {line}: settle: still changing after {cap} frames");
     }

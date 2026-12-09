@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using KTable.Client.Prefs;
 using KTable.Core;
@@ -56,4 +57,13 @@ sealed class OfflineTable
     }
 
     public PieceNode Node(string id) => Table.Pieces.NodeOf(Layers.Umpire, id) ?? throw new TestFailure($"no node for {id}");
+
+    const int MostShapingFrames = 6000, FramesToSettle = 4;
+
+    public async Task GroundShaped(TestRunner r)
+    {
+        for (int i = 0; i < MostShapingFrames && S.Relief.Shaping; i++) await r.Frame();
+        Check.That(!S.Relief.Shaping, "the ground of the fortified places was shaped");
+        await r.Frames(FramesToSettle);
+    }
 }
