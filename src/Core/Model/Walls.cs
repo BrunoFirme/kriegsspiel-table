@@ -223,6 +223,18 @@ public static class Walls
     public static BuiltThing? CornerMoved(BuiltSite site, BuiltThing place, int corner, Spot to) =>
         Of(place) is { } trace ? corner >= 0 && corner < trace.Corners.Count ? Rebuilt(site, place, Moved(trace, corner, to)) : null : Forts.TipMoved(site, place, corner, to);
 
+    public static BuiltThing? GateMoved(BuiltSite site, BuiltThing place, Spot from, Spot to, double reach)
+    {
+        if (Of(place) is not { } trace) return null;
+        var (on, _, off) = Enclosures.Nearest(trace.Corners, to);
+        var gates = trace.Gates.ToList();
+        int shut = gates.FindIndex(g => (g - from).Length < site.M(GateNearM));
+        if (off > reach || shut < 0) return null;
+        gates.RemoveAt(shut);
+        if (!gates.Any(g => (g - on).Length < site.M(GateNearM))) gates.Add(on);
+        return Rebuilt(site, place, trace with { Gates = gates });
+    }
+
     public static BuiltThing? Gated(BuiltSite site, BuiltThing place, Spot at, double reach)
     {
         if (Of(place) is not { } trace) return null;

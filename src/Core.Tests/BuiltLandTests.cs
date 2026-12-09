@@ -375,6 +375,27 @@ public class BuiltLandTests
     }
 
     [Fact]
+    public void A_road_across_a_star_town_s_trace_has_a_gate_and_bridge_where_it_crosses()
+    {
+        var town = Settlements.Lay(Site(Inland), "s", Beside, 5, 4, 0.9, 0.9, 0);
+        var star = Forts.Of(town)!;
+        double Bearing(Spot p) => Math.Atan2(p.Y - star.Centre.Y, p.X - star.Centre.X);
+        static double Apart(double a, double b) => Math.Abs(Math.IEEERemainder(a - b, 2 * Math.PI));
+        var bridges = town.Parts.Where(p => p.Kind == PartKinds.Sign && p.Class == "bridge").Select(p => Bearing(BuiltSite.Round(p).At)).ToList();
+        double way = Enumerable.Range(0, 72).Select(i => i * Math.PI / 36).MaxBy(b => bridges.Min(g => Math.Min(Apart(g, b), Apart(g, b + Math.PI))));
+        double reach = star.Tips.Max(t => t.Radius) * 3;
+        var road = new BuiltThing { Kind = BuiltKinds.Road, Sheet = "s", Parts = { BuiltSite.Line("road", [star.Centre - Spot.Toward(way) * reach, star.Centre + Spot.Toward(way) * reach]) } };
+        bool Gated(BuiltThing t, double bearing) => t.Parts.Any(p => p.Kind == PartKinds.Sign && p.Class == "bridge" && Apart(Bearing(BuiltSite.Round(p).At), bearing) < Math.PI / 60);
+        Assert.False(Gated(town, way) || Gated(town, way + Math.PI));
+        var laid = Settlements.Lay(Site(Inland, 0, road), "s", Beside, 5, 4, 0.9, 0.9, 0);
+        Assert.True(Gated(laid, way) && Gated(laid, way + Math.PI), "a town laid over the road gates it both ways");
+        var opened = Settlements.Opened(Site(Inland), town, road);
+        Assert.NotNull(opened);
+        Assert.True(Gated(opened!, way) && Gated(opened!, way + Math.PI), "a road laid across the trace opens it both ways");
+        Assert.Null(Settlements.Opened(Site(Inland, 0, road), opened!, road));
+    }
+
+    [Fact]
     public void A_bastion_of_a_town_is_pulled_out_by_its_tip_and_the_moat_follows()
     {
         var town = Settlements.Lay(Site(Inland), "s", Beside, 5, 4, 0.9, 0.9, 0);

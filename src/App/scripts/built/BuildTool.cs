@@ -864,7 +864,8 @@ sealed class BuildTool
             var cleared = BuiltRoads.MadeWay(other, laid, perMetre);
             var fronted = sheet != null && other.Kind == BuiltKinds.Settlement ? Settlements.Fronted(Site(s, sheet, other.Id), cleared ?? other, laid) : null;
             var gated = sheet == null ? null
-                : other.Kind == BuiltKinds.Works ? Works.Opened(Site(s, sheet, other.Id), other, laid) : Walls.Opened(Site(s, sheet, other.Id), fronted ?? cleared ?? other, laid);
+                : other.Kind == BuiltKinds.Works ? Works.Opened(Site(s, sheet, other.Id), other, laid)
+                : Walls.Opened(Site(s, sheet, other.Id), fronted ?? cleared ?? other, laid) ?? Settlements.Opened(Site(s, sheet, other.Id), fronted ?? cleared ?? other, laid);
             if ((gated ?? fronted ?? cleared) is { } changed) batch.Items.Add(new SetBuilt { Thing = changed });
         }
         return batch.Items.Count == 1 ? lay : batch;
@@ -1020,10 +1021,25 @@ sealed class BuildTool
             Bend(thing, sheet, corner, middle, On(sheet, to));
             return;
         }
+        if (GateDragged(thing, sheet, from, to) is { } regated)
+        {
+            _c.S.Do(new SetBuilt { Thing = regated });
+            return;
+        }
         var a = BuiltGeometry.ToSheet(sheet, from);
         var b = BuiltGeometry.ToSheet(sheet, to);
         var moved = PickedParts is { Count: > 0 } parts ? BuiltThings.WithPartsMoved(thing, parts, b.X - a.X, b.Y - a.Y) : BuiltGeometry.Moved(thing, b.X - a.X, b.Y - a.Y);
         _c.S.Do(new SetBuilt { Thing = moved });
+    }
+
+    BuiltThing? GateDragged(BuiltThing thing, SheetDef sheet, Vec2 from, Vec2 to)
+    {
+        if (PickedParts is not [var one] || one >= thing.Parts.Count || thing.Parts[one] is not { Kind: PartKinds.Block, Class: "gatehouse" } gate || !Scaled()) return null;
+        var site = Site(_c.S, sheet, thing.Id);
+        var at = BuiltSite.Round(gate).At;
+        var onto = at + (On(sheet, to) - On(sheet, from));
+        double reach = _overlay.Px(PickPx);
+        return thing.Kind == BuiltKinds.Works ? Works.GateMoved(site, thing, at, onto, reach) : Walls.GateMoved(site, thing, at, onto, reach);
     }
 
     void Bend(BuiltThing thing, SheetDef sheet, int corner, int middle, Spot to)

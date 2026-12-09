@@ -400,7 +400,14 @@ public static class Settlements
         var tips = reaches.Select(r => (r.Bearing, (Math.Max(r.Reach, least) + site.M(WallRoomM)) / Forts.CurtainClear)).ToList();
         double outworks = (walls - BastionedFrom) / (1 - BastionedFrom);
         var star = Forts.Trace(middle, tips);
-        var gates = new List<(Spot At, double Bearing, Spot From, string Class)>();
+        var gates = new List<(Spot At, double Bearing, Spot From, string? Class)>();
+        foreach (var (a, b, _) in site.RoadLegs)
+            foreach (var hit in Enclosures.Hits(star, a, b))
+            {
+                double bearing = Math.Atan2(hit.Y - middle.Y, hit.X - middle.X);
+                var gate = Forts.Gate(site, star, middle, bearing, outworks >= Forts.GlacisFrom);
+                if (gates.Count < MostGates && !gates.Any(g => (g.At - gate).Length < site.M(GatesApartM))) gates.Add((gate, bearing, hit, null));
+            }
         foreach (var street in streets.Where(s => s.Laid && s.Class != "lane"))
             foreach (var (end, before) in new[] { (street.Points[0], street.Points[1]), (street.Points[^1], street.Points[^2]) })
             {
@@ -414,10 +421,21 @@ public static class Settlements
         parts.AddRange(Forts.Around(site, middle, tips, outworks, gates.Select(g => g.At).ToList()));
         foreach (var gate in gates)
         {
-            parts.Add(BuiltSite.Line(gate.Class, [gate.From, gate.At, gate.At + Spot.Toward(gate.Bearing) * site.M(BeyondTraceM)]));
+            if (gate.Class != null) parts.Add(BuiltSite.Line(gate.Class, [gate.From, gate.At, gate.At + Spot.Toward(gate.Bearing) * site.M(BeyondTraceM)]));
             parts.Add(BuiltSite.Sign("bridge", gate.At, gate.Bearing));
         }
         Suburbs.Beyond(site, dice, star, gates.Select(g => (g.At, Spot.Toward(g.Bearing))), BeyondTraceM, houses, parts);
+    }
+
+    public static BuiltThing? Opened(BuiltSite site, BuiltThing place, BuiltThing road)
+    {
+        if (place.Kind != BuiltKinds.Settlement || road.Kind != BuiltKinds.Road || BuiltThings.Fixed(place) || place.Setting(Walls, 0) < BastionedFrom) return null;
+        var trace = place.Parts.Where(p => p.Kind == PartKinds.Line && p.Class == Works.Rampart).Select(p => Points(p).ToList()).ToList();
+        var bridges = place.Parts.Where(p => p.Kind == PartKinds.Sign && p.Class == "bridge").Select(p => BuiltSite.Round(p).At).ToList();
+        bool Gated(Spot at) => bridges.Any(b => (b - at).Length < site.M(GatesApartM) / 2);
+        var crossings = road.Parts.Where(BuiltSite.IsRoad).Select(Points)
+            .SelectMany(path => path.Zip(path.Skip(1)).SelectMany(leg => trace.SelectMany(t => Enclosures.Hits(t, leg.First, leg.Second))));
+        return crossings.Any(at => !Gated(at)) ? BuiltThings.Remade(site.With(site.Grid, [.. site.Others, road]), place, place.Seed) : null;
     }
 
     static void Shut(BuiltSite site, List<BuiltPart> parts, IReadOnlyList<Spot> ring)

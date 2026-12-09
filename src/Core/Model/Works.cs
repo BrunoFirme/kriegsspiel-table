@@ -468,6 +468,19 @@ public static class Works
         return Again(site, works, course, cls, TowersOf(works), DitchOf(works), gates);
     }
 
+    public static BuiltThing? GateMoved(BuiltSite site, BuiltThing works, Spot from, Spot to, double reach)
+    {
+        var course = Course(works);
+        if (!HasGates(ClassOf(works)) || course.Count < 2) return null;
+        var (on, _, off) = Nearest(course, to);
+        var gates = GatesOf(site, works);
+        int shut = gates.FindIndex(g => (g - from).Length < site.M(GatesApartM));
+        if (off > reach || shut < 0) return null;
+        gates.RemoveAt(shut);
+        if (!gates.Any(g => (g - on).Length < site.M(GatesApartM))) gates.Add(on);
+        return Again(site, works, course, ClassOf(works), TowersOf(works), DitchOf(works), gates);
+    }
+
     public static BuiltThing? Towered(BuiltThing works, Spot at, double reach)
     {
         var course = Course(works);

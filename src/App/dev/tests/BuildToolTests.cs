@@ -286,6 +286,35 @@ static class BuildToolTests
         Check.That(marks.All(off => off > -BuildTool.ArrowFromPx), $"and nothing on its inside: deepest {marks.Min():0.0} px");
     }
 
+    [NodeTest]
+    static async Task A_gatehouse_dragged_along_its_wall_takes_the_gate_with_it(TestRunner r)
+    {
+        var t = await Ground(r);
+        var build = t.Table.Build;
+        var sheet = t.S.View.Sheets[0];
+        Spot On(Vec2 at) => Spot.Of(BuiltGeometry.ToSheet(sheet, at));
+        Vec2 gate = new(-10, -15), to = new(-2, -15);
+        double apart = (On(to) - On(gate)).Length;
+        var site = BuildTool.Site(t.S, sheet);
+        var wall = Works.Lay(site, sheet.Id, [On(new Vec2(-19, -15)), On(new Vec2(19, -15))], Works.Wall, Works.NoTowers, false);
+        t.S.Do(new LayBuilt { Thing = Works.Gated(site, wall, On(gate), apart)! });
+        await r.Frames(2);
+        BuiltThing Wall() => t.S.View.Built.Last();
+        t.Table.Settings.Build.Do(BuildPrefs.Pick);
+        for (int i = 0; i < 4 && build.PickedPart?.Class != "gatehouse"; i++)
+        {
+            build.Press(gate, false);
+            build.Release();
+            await r.Frames(2);
+        }
+        Check.Equal("gatehouse", build.PickedPart?.Class, "clicks on the gate pick its gatehouse");
+        await Drag(r, build, gate, to);
+        var gates = Works.GatesOf(BuildTool.Site(t.S, sheet), Wall());
+        Check.That(gates.Count == 1 && (gates[0] - On(to)).Length < apart / 4, $"the gate opens where the gatehouse is let go: {gates.Count} gates");
+        var ends = Wall().Parts.Where(p => p.Kind == PartKinds.Line && p.Class == Works.Wall).SelectMany(p => new[] { BuiltGeometry.Points(p.At)[0], BuiltGeometry.Points(p.At)[^1] }).Select(Spot.Of);
+        Check.That(!ends.Any(e => (e - On(gate)).Length < apart / 4), "and the wall is whole where it was");
+    }
+
     static System.Collections.Generic.List<Vector3> SurfaceMiddles(OfflineTable t)
     {
         var mesh = t.Table.Overlay.Mesh;

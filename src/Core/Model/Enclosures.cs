@@ -143,7 +143,7 @@ public static class Enclosures
         {
             if (!gates.Any(g => (g - at).Length < site.M(GatesApartM))) gates.Add(at);
         }
-        foreach (var (a, b) in site.RoadSegments())
+        foreach (var (a, b, _) in site.RoadLegs)
             foreach (var through in Hits(ring, a, b)) Open(through);
         foreach (var street in streets.Where(s => s.Class != "lane"))
         {

@@ -231,6 +231,29 @@ public class WorksTests
     }
 
     [Fact]
+    public void A_gate_moved_along_a_wall_shuts_where_it_was_and_opens_where_it_lands()
+    {
+        var wall = Works.Lay(Site(), "s", [new Spot(10, 30), new Spot(50, 30)], Works.Wall, Works.NoTowers, false);
+        var gated = Works.Gated(Site(), wall, new Spot(20, 30), M(5))!;
+        var from = Assert.Single(Works.GatesOf(Site(), gated));
+        var moved = Works.GateMoved(Site(), gated, from, new Spot(40, 30 + M(2)), M(5))!;
+        var to = Assert.Single(Works.GatesOf(Site(), moved));
+        Assert.True((to - new Spot(40, 30)).Length < M(1), $"the gate stands at {to}");
+        Assert.Null(Works.GateMoved(Site(), gated, from, new Spot(40, 30 + M(50)), M(5)));
+
+        var town = Settlements.Lay(Site(), "s", Middle, 4, 4, 0.8, 0, 0);
+        var walled = Walls.Gated(Site(), Walls.Ringed(Site(), town, [new(24, 24), new(36, 24), new(36, 36), new(24, 36)], true, Works.FewTowers, false), new Spot(30, 24), M(5))!;
+        var gates = Walls.Of(walled)!.Gates;
+        var old = gates[0];
+        var spots = Enumerable.Range(0, 48).Select(i => i < 12 ? new Spot(24 + i, 24) : i < 24 ? new Spot(36, 24 + i - 12) : i < 36 ? new Spot(36 - (i - 24), 36) : new Spot(24, 36 - (i - 36)));
+        var target = spots.MaxBy(s => gates.Min(g => (g - s).Length));
+        var shifted = Walls.Of(Walls.GateMoved(Site(), walled, old, target, M(5))!)!.Gates;
+        Assert.Equal(gates.Count, shifted.Count);
+        Assert.Contains(shifted, g => (g - target).Length < M(10));
+        Assert.DoesNotContain(shifted, g => (g - old).Length < M(10));
+    }
+
+    [Fact]
     public void Houses_make_way_for_a_wall_and_keep_out_of_it_when_the_town_is_laid_again()
     {
         var town = Settlements.Lay(Site(), "s", Middle, 5, 4, 0.8, 0, 0);
