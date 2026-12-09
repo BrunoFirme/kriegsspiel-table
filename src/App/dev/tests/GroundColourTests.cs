@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using KTable.Client;
@@ -12,6 +13,8 @@ static class GroundColourTests
 {
     const int SettleFrames = 40;
     const float ViewAcross = 4, Close = 0.03f;
+    const int Band = 150, Inking = 15, Floor = 25;
+    const double Half = 0.5, SurveyScale = 0.02, LeastInk = 0.1, OneLine = 1.3;
     const byte Field = 2;
 
     static bool Near(Color a, Color b) => Math.Abs(a.R - b.R) < Close && Math.Abs(a.G - b.G) < Close && Math.Abs(a.B - b.B) < Close;
@@ -79,6 +82,59 @@ static class GroundColourTests
         for (int y = 0; y < Patch; y++)
             for (int x = 0; x < Patch; x++) sum += shot.GetPixel(shot.GetWidth() / 2 - Patch / 2 + x, shot.GetHeight() / 2 - Patch / 2 + y).Luminance;
         return sum / (Patch * Patch);
+    }
+
+    static async Task<HudTests.Rig> TopDown(TestRunner r)
+    {
+        var h = await HudTests.Host(r, pieces: 0, sheets: 1);
+        h.Hud.Visible = false;
+        if (!h.Table.Rig.TopDown) h.Table.Rig.ToggleTopDown();
+        h.Table.Rig.Frame(Coords.ToWorld(h.S.View.Sheets[0].Pos), ViewAcross);
+        return h;
+    }
+
+    static async Task<Image> Banded(TestRunner r, HudTests.Rig h, string style, Func<double, byte> kind)
+    {
+        var g = ReliefGrid.Flat(10, 10);
+        for (int i = 0; i < g.Kind.Length; i++) g.Kind[i] = kind((i % g.Cols) / (g.Cols - 1.0));
+        var (sha, _) = ReliefImport.Save(g, h.S.Store.Root);
+        h.S.Relief.Remember(sha, g);
+        h.S.Do(new SetSheetRelief { Id = h.S.View.Sheets[0].Id, Relief = sha, Height = 1 });
+        var light = Json.Clone(h.S.View.Lighting);
+        light.MapStyle = style;
+        h.S.Do(new SetLighting { Lighting = light });
+        await r.Frames(SettleFrames);
+        return r.GetViewport().GetTexture().GetImage();
+    }
+
+    static double[] Across(Image shot)
+    {
+        int mid = shot.GetHeight() / 2;
+        return Enumerable.Range(0, shot.GetWidth()).Select(x => Enumerable.Range(mid - Band, 2 * Band).Average(y => (double)shot.GetPixel(x, y).Luminance)).ToArray();
+    }
+
+    static double Inked(double[] seen, int edge)
+    {
+        double Below(int from, int baseFrom)
+        {
+            double floor = seen.Skip(baseFrom).Take(Floor).Average();
+            return seen.Skip(from).Take(Inking).Sum(v => Math.Max(0, floor - v));
+        }
+        return Below(edge - Inking, edge - Inking - Floor - 5) + Below(edge, edge + Inking + 5);
+    }
+
+    [ScreenTest]
+    static async Task A_field_against_grass_is_bounded_by_its_own_line_alone_in_the_survey_style(TestRunner r)
+    {
+        var h = await TopDown(r);
+        h.S.Do(new SetCalibration { UnitsPerMeter = SurveyScale });
+        var grass = Across(await Banded(r, h, MapStyles.Survey, u => u < Half ? GroundKinds.Grass : Field));
+        var bare = Across(await Banded(r, h, MapStyles.Survey, u => u < Half ? GroundKinds.None : Field));
+        int c = grass.Length / 2;
+        double mid = (grass.Skip(c - 3 * Floor).Take(Floor).Average() + grass.Skip(c + 2 * Floor).Take(Floor).Average()) / 2;
+        int edge = Enumerable.Range(c - 2 * Floor, 4 * Floor).First(x => grass[x] < mid);
+        double against = Inked(grass, edge), alone = Inked(bare, edge);
+        Check.That(alone > LeastInk && against < alone * OneLine, $"the field's edge inks {against:0.###} against grass and {alone:0.###} against bare paper");
     }
 
     [ScreenTest]
