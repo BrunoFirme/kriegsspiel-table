@@ -1,13 +1,12 @@
 include _host.inc
 click "Map"
-click "Add map sheets from images…"
+click "Add map sheets…"
 settle
 checkpoint file-dialog
 click "map.png"
 click "Open"
 settle 60 3000
 checkpoint sheet-added
-click "free  ·  map"
 settle
 checkpoint sheet-picked
 key Right
