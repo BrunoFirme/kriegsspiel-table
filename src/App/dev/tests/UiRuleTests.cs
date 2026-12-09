@@ -13,6 +13,8 @@ static class UiRuleTests
 
     internal static IEnumerable<string> Problems(Node w, string title)
     {
+        if (w is AcceptDialog && w.GetChildren().OfType<Control>().Count() is > 1 and var laid)
+            yield return $"{title}: {laid} controls laid over each other in the window's body";
         var nodes = WindowTests.Descendants(w).ToList();
         var pages = nodes.Where(n => n.HasMeta(DialogPages.PageMeta)).ToList();
         var pageNames = pages.Select(p => p.GetMeta(DialogPages.PageMeta).AsString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -193,6 +195,7 @@ static class UiRuleTests
             ("properties", () => PropertiesDialog.Open(ctx, node)),
             ("calibrate", () => CalibrateDialog.Open(ctx, 100)),
             ("leave", () => LeaveDialog.Open(ctx)),
+            ("new blank ground", () => h.Hud.Map.Reliefs.AskBlank()),
         };
         var problems = new List<string>();
         foreach (var (name, open) in opens)

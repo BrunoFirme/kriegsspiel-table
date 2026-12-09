@@ -132,10 +132,11 @@ sealed class MapPage : HudPart
         nameEd.FocusExited += CommitName;
         grid.AddChild(new Label { Text = "Name" });
         grid.AddChild(nameEd);
+        grid.AddChild(new Label { Text = "Size" });
+        grid.AddChild(Hint(Fmt.Footprint(sel.Size.W, sel.Size.H, S.View)));
         if (sel.HasPicture) AddOpacity(grid, sel);
         Ui.AlignForm(grid);
         _box.AddChild(grid);
-        _box.AddChild(Hint(Fmt.Footprint(sel.Size.W, sel.Size.H, S.View)));
         _box.AddChild(Btn("Turn / resize", () => T.SetTool(Tool.Transform),
             $"Its place, turn and size are typed in the Turn / resize window ({Cfg.Keys.Label("gizmo")})"));
     }

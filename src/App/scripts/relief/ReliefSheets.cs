@@ -254,10 +254,12 @@ sealed class ReliefSheets : HudPart
         Label? across = null;
         if (!ReliefTool.Scaled(S))
         {
-            grid.AddChild(new Label { Text = "Metres to the unit" });
+            grid.AddChild(new Label { Text = "One unit" });
             metres = new SpinBox { MinValue = LeastMetresPerUnit, MaxValue = MostMetresPerUnit, Step = 1, Value = UsualMetresPerUnit, Suffix = "m", CustomMinimumSize = Ui.Px(110, 0) };
             grid.AddChild(metres);
+            grid.AddChild(new Label { Text = "Across" });
             across = Hint("");
+            grid.AddChild(across);
         }
         Ui.AlignForm(grid);
         dlg.AddChild(grid);
@@ -268,7 +270,6 @@ sealed class ReliefSheets : HudPart
             w.ValueChanged += _ => Read();
             d.ValueChanged += _ => Read();
             metres.ValueChanged += _ => Read();
-            dlg.AddChild(across);
         }
         dlg.Confirmed += () =>
         {
