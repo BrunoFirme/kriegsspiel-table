@@ -6,7 +6,7 @@ public static class BuiltDetails
     const byte Grass = 1, Field = 2, Earth = 7;
     const double PlotOpenM = 350, PlotSmallM = 80, PlotLong = 2.2, RowWander = 0.1, RowsOpen = 0.3, RowsSmall = 0.95, CrossOpen = 0.15, CrossSmall = 0.8, NoPlotsBelow = 0.02;
     const double CountryM = 1400, CountryReach = 0.75, HedgedShare = 0.7, WetReachM = 90;
-    const int RunSteps = 4, RowSalt = 83492791, StepSalt = 2654435;
+    const int RunSteps = 4, RowSalt = 83492791, StepSalt = 2654435, MostLegSamples = 256;
     const double FarmsApartFewM = 650, FarmsApartManyM = 200, FarmWander = 0.35, FarmsFew = 0.35, FarmsMany = 0.8, HamletsFrom = 0.66, HamletShare = 0.4;
     const double HouseLongM = 18, HouseDeepM = 9, BarnLongM = 14, BarnDeepM = 8, YardM = 34, LaneReachM = 700, LaneLeastM = 25, LaneBend = 0.15, HamletReachM = 45;
     const double HedgeTreesApartM = 70, HedgeTreeShare = 0.35, YardLeast = 0.85, YardMost = 1.25, FencedShare = 0.45, CourtShare = 0.3, OrchardShare = 0.4, OrchardLeastM = 22, OrchardMostM = 40;
@@ -169,19 +169,32 @@ public static class BuiltDetails
 
     static void Settle(BuiltSite site, List<BuiltPart> parts, Func<Spot, bool> passed, (double X0, double Y0, double X1, double Y1) box, int seed, double plots, double buildings)
     {
-        if (plots > NoPlotsBelow) Boundaries(site, parts, passed, seed, plots, box);
         if (buildings > 0) Farms(site, parts, passed, seed, buildings, box);
+        if (plots > NoPlotsBelow) Boundaries(site, parts, passed, seed, plots, box);
+    }
+
+    static Func<Spot, Spot, bool> Standing(BuiltSite site, List<BuiltPart> parts)
+    {
+        var stands = parts.Where(p => p.Kind == PartKinds.Block && p.At.Count >= 2).Select(BuiltSite.Round).ToList();
+        var near = new Nearby(site.M(FarmsApartManyM));
+        double most = stands.Select(s => s.Reach).DefaultIfEmpty(0).Max();
+        for (int i = 0; i < stands.Count; i++) near.Add(i, stands[i].At.X, stands[i].At.Y, stands[i].At.X, stands[i].At.Y);
+        return (a, b) => near.Any(Math.Min(a.X, b.X) - most, Math.Min(a.Y, b.Y) - most, Math.Max(a.X, b.X) + most, Math.Max(a.Y, b.Y) + most,
+            i => stands[i].At.FromSegment(a, b) < stands[i].Reach);
     }
 
     static void Boundaries(BuiltSite site, List<BuiltPart> parts, Func<Spot, bool> passed, int seed, double plots, (double X0, double Y0, double X1, double Y1) box)
     {
         double country = site.M(CountryM);
-        var roads = site.RoadSegments().ToList();
+        var tracks = parts.Where(p => p.Kind == PartKinds.Line && p.Class == "track").Select(p => BuiltGeometry.Points(p.At).Select(Spot.Of).ToList())
+            .SelectMany(line => line.Zip(line.Skip(1)));
+        var roads = site.RoadSegments().Concat(tracks).ToList();
+        var farmed = Standing(site, parts);
         for (int ry = (int)Math.Floor(box.Y0 / country); ry <= (int)Math.Floor(box.Y1 / country); ry++)
-            for (int rx = (int)Math.Floor(box.X0 / country); rx <= (int)Math.Floor(box.X1 / country); rx++) Enclose(site, parts, passed, seed, plots, roads, rx, ry);
+            for (int rx = (int)Math.Floor(box.X0 / country); rx <= (int)Math.Floor(box.X1 / country); rx++) Enclose(site, parts, passed, seed, plots, roads, farmed, rx, ry);
     }
 
-    static void Enclose(BuiltSite site, List<BuiltPart> parts, Func<Spot, bool> passed, int seed, double plots, List<(Spot A, Spot B)> roads, int rx, int ry)
+    static void Enclose(BuiltSite site, List<BuiltPart> parts, Func<Spot, bool> passed, int seed, double plots, List<(Spot A, Spot B)> roads, Func<Spot, Spot, bool> farmed, int rx, int ry)
     {
         var land = LandOf(site.Manner);
         double country = site.M(CountryM), deep = site.M(Lerp(PlotOpenM, PlotSmallM, plots) * land.Scale), step = deep * land.Long / 2;
@@ -198,7 +211,8 @@ public static class BuiltDetails
         Spot At(int i, int j) => middle + along * (i * step) + across * ((j + Of(i, j, 3).Between(-RowWander, RowWander)) * deep);
         bool Here(Spot q) => (int)Math.Floor(q.X / country) == rx && (int)Math.Floor(q.Y / country) == ry;
         bool Open(Spot a, Spot b) => site.WaterCrossing(a, b) == null && !roads.Any(r => BuiltSite.Crossing(a, b, r.A, r.B) != null);
-        bool Holds(Spot a, Spot b) => Here(a) && Here(b) && passed(a) && passed(b) && Farmland(site, a) && Farmland(site, b) && Farmland(site, a + (b - a) * 0.5) && Open(a, b);
+        bool Holds(Spot a, Spot b) => Here(a) && Here(b) && passed(a) && passed(b) && Farmland(site, a) && site.Along(a, b, MostLegSamples).All(q => Farmland(site, q)) && Open(a, b)
+            && !site.BuiltAcross(a, b) && !farmed(a, b);
         Spot[] beside = [along * site.M(WetReachM), along * -site.M(WetReachM), across * site.M(WetReachM), across * -site.M(WetReachM)];
         bool Wetted(Spot q) => beside.Any(by => site.Wet(q + by));
         void Lay(List<Spot> line)

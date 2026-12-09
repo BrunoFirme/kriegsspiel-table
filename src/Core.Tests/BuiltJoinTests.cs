@@ -226,6 +226,52 @@ public class BuiltJoinTests
         Assert.All(hedges, h => Assert.True(Points(h).All(p => p.Y > 30) || Points(h).All(p => p.Y < 30), "no hedge crosses the road"));
     }
 
+    const double LegSample = 0.02, FieldLegLeastM = 60;
+
+    static IEnumerable<(Spot A, Spot B)> Bounds(BuiltThing country) =>
+        country.Parts.Where(p => p.Kind == PartKinds.Line && p.Class is "hedge" or "fence" or "ditch" or "wall" && (Points(p)[0] - Points(p)[^1]).Length > LegSample)
+            .SelectMany(p => Points(p).Zip(Points(p).Skip(1)));
+
+    static IEnumerable<Spot> Sampled((Spot A, Spot B) leg)
+    {
+        int steps = Math.Max(1, (int)Math.Ceiling((leg.B - leg.A).Length / LegSample));
+        return Enumerable.Range(0, steps + 1).Select(s => leg.A + (leg.B - leg.A) * (s / (double)steps));
+    }
+
+    [Fact]
+    public void Field_bounds_never_cross_a_painted_stream_one_cell_wide()
+    {
+        var grid = ReliefGrid.Flat(Side, Side);
+        for (int x = 0; x < grid.Cols; x++) grid.Kind[grid.Rows / 2 * grid.Cols + x] = GroundKinds.Water;
+        var site = Site(grid);
+        foreach (int seed in new[] { 3, 5, 7 })
+            foreach (double plots in new[] { 0.1, 0.6 })
+            {
+                var country = BuiltDetails.Lay(site, "s", [new Spot(15, 15), new Spot(45, 45)], 14, seed, plots, 0);
+                Assert.True(Bounds(country).Any(), $"seed {seed}, plots {plots}: no field bounds");
+                Assert.All(Bounds(country), leg => Assert.DoesNotContain(Sampled(leg), p => site.Wet(p)));
+            }
+    }
+
+    [Fact]
+    public void Field_bounds_go_round_buildings_standing_and_the_farms_of_their_own_stroke()
+    {
+        var houses = new BuiltThing
+        {
+            Kind = BuiltKinds.Details,
+            Parts = { BuiltSite.Block("house", new Spot(28, 28), new Spot(1, 0), 0.4, 0.2), BuiltSite.Block("barn", new Spot(33, 31), new Spot(0, 1), 0.3, 0.2) },
+        };
+        var site = Site(null, houses);
+        foreach (int seed in new[] { 3, 5, 7 })
+        {
+            var country = BuiltDetails.Lay(site, "s", [new Spot(15, 15), new Spot(45, 45)], 14, seed, 0.9, 0.9);
+            var blocks = houses.Parts.Concat(country.Parts.Where(p => p.Kind == PartKinds.Block)).Select(BuiltSite.Round).ToList();
+            var fieldLegs = Bounds(country).Where(leg => (leg.B - leg.A).Length >= site.M(FieldLegLeastM)).ToList();
+            Assert.True(blocks.Count > houses.Parts.Count && fieldLegs.Count > 5, $"seed {seed}: {blocks.Count} buildings, {fieldLegs.Count} field bounds");
+            Assert.All(fieldLegs, leg => Assert.DoesNotContain(blocks, b => b.At.FromSegment(leg.A, leg.B) < b.Reach));
+        }
+    }
+
     [Fact]
     public void A_fort_opens_toward_the_road_and_is_joined_to_it()
     {

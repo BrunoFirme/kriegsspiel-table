@@ -231,6 +231,40 @@ static class BuildToolTests
         Check.Equal(BuildPrefs.LargestBrush, BuildTool.MostBrush(t.S), "and at 24 km to the unit too");
     }
 
+    static readonly Vector2 OffScreen = new(-100000, -100000);
+    const float RingWithin = 0.5f;
+
+    static System.Collections.Generic.List<Vector3> SurfaceMiddles(OfflineTable t)
+    {
+        var mesh = t.Table.Overlay.Mesh;
+        return Enumerable.Range(0, mesh.GetSurfaceCount()).Select(i => (Vector3[])mesh.SurfaceGetArrays(i)[(int)Mesh.ArrayType.Vertex])
+            .Where(v => v.Length > 0).Select(v => v.Aggregate(Vector3.Zero, (a, b) => a + b) / v.Length).ToList();
+    }
+
+    [NodeTest]
+    static async Task The_brush_ring_follows_the_pointer_after_a_stroke_and_stays_nowhere_behind(TestRunner r)
+    {
+        var t = await Ground(r);
+        t.Table.Settings.Build.Do(BuildPrefs.Details);
+        Vec2 from = new(-10, -10), to = new(10, 10);
+        bool Near(Vector3 m, Vec2 at) => Mathf.Abs(m.X - Coords.ToWorld(at).X) < RingWithin && Mathf.Abs(m.Z - Coords.ToWorld(at).Z) < RingWithin;
+        try
+        {
+            Pointer.Drive(t.Table.Rig.Cam.UnprojectPosition(Coords.ToWorld(from)));
+            t.Table.Build.Press(from, false);
+            var last = from + new Vec2(1, 1);
+            t.Table.Build.Motion(last);
+            t.Table.Build.Release();
+            await r.Frames(2);
+            Pointer.Drive(t.Table.Rig.Cam.UnprojectPosition(Coords.ToWorld(to)));
+            await r.Frames(2);
+            var middles = SurfaceMiddles(t);
+            Check.That(middles.Any(m => Near(m, to)), $"the ring stands where the pointer is: {string.Join(", ", middles)}");
+            Check.That(!middles.Any(m => Near(m, last)), "and none is left where the stroke ended");
+        }
+        finally { Pointer.Drive(OffScreen); }
+    }
+
     const float NearSheet = 40, NearPerMetre = 0.02f, RoadAt = 0.25f, HouseHalf = 0.01f, BesideM = 16, Far = 0.9f;
     const int LongRoadPoints = 40000, MostNearMs = 15000;
 

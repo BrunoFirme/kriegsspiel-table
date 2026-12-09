@@ -327,11 +327,24 @@ public sealed class BuiltSite
         Buildable(p, steepest) && !InPlace(p) && !OnBank(p) && (NearestWater(p)?.Reach ?? double.MaxValue) > reach + M(WaterRoomM)
         && (reach <= 0 || Compass.All(way => Buildable(p + way * reach, steepest) && !OnBank(p + way * reach)) && !OnWay(p, reach)) && !Stood(p, reach);
 
+    public IEnumerable<Spot> Along(Spot a, Spot b, int most = MostDrySteps)
+    {
+        int steps = Grid == null ? 1 : Math.Clamp((int)Math.Ceiling((b - a).Length / (Width / Math.Max(1, Grid.Cols - 1) * DryStride)), 1, most);
+        return Enumerable.Range(1, steps).Select(s => a + (b - a) * (s / (double)steps));
+    }
+
+    public bool BuiltAcross(Spot a, Spot b)
+    {
+        var (grid, most) = StandIndex;
+        var stands = Stands;
+        return grid.Any(Math.Min(a.X, b.X) - most, Math.Min(a.Y, b.Y) - most, Math.Max(a.X, b.X) + most, Math.Max(a.Y, b.Y) + most,
+            i => Off(stands[i].At, a, b) < stands[i].Reach);
+    }
+
     public bool Dry(Spot at, double reach)
     {
         var round = Enumerable.Range(0, DryBearings).Select(i => at + Spot.Toward(i * 2 * Math.PI / DryBearings) * (reach * DryRoom));
-        int steps = Grid == null ? 1 : Math.Clamp((int)Math.Ceiling(reach * DryRoom / (Width / Math.Max(1, Grid.Cols - 1) * DryStride)), 1, MostDrySteps);
-        bool Clear(Spot p) => WaterCrossing(at, p) == null && Enumerable.Range(1, steps).All(s => Buildable(at + (p - at) * (s / (double)steps)));
+        bool Clear(Spot p) => WaterCrossing(at, p) == null && Along(at, p).All(q => Buildable(q));
         return Free(at, 0) && !Standing.Any(o => (o.At - at).Length < o.Reach + reach * DryRoom) && round.All(Clear);
     }
 

@@ -1230,7 +1230,7 @@ sealed class BuildTool
         if (_c.Tool != Tool.Build || _c.Rig == null) return;
         var mat = new StandardMaterial3D { AlbedoColor = Brass, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true };
         if (_ghost != null && _sheet != null) Outline(mat, _sheet, _ghost, GhostPx, default);
-        if ((Brushing || Painting) && _at is { } at) _overlay.RibbonPx(_overlay.Mesh, mat, Ring(at, Brush), Lift, GhostPx);
+        if ((Brushing || Painting) && _c.Ground(Pointer.In(_c.Scene.GetViewport())) is { } at) _overlay.RibbonPx(_overlay.Mesh, mat, Ring(at, Brush), Lift, GhostPx);
         if (Lining && Doing != BuildPrefs.Roads && _path is { Count: >= 3 } outline) _overlay.RibbonPx(_overlay.Mesh, mat, Ring(outline[0], _overlay.Px(ClosePx)), Lift, GhostPx);
         if (Doing == BuildPrefs.Blocks)
         {
