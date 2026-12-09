@@ -3,6 +3,8 @@ namespace KTable.Core.Model;
 public static class Camps
 {
     const double Wide = 0.68, Corner = 0.3, ForwardAt = 0.3, GateHalfM = 6, DitchOffM = 10, ClearM = 12, StreetM = 6, RowDeepM = 8, RowPitchM = 14, RowLeastM = 16;
+    const double RowTrimM = 2, WallRoomM = 10;
+    static readonly HashSet<string> HeldIn = ["house", "magazine", "public", "keep", "silo"];
     const double HeadShare = 0.42, HeadLeastM = 16, HeadMostM = 38, HouseShare = 0.8, StoreLongShare = 1.1, StoreDeepM = 9, StoreGapM = 4, TowersApartM = 45;
     const double LinkFrom = 1.15, SquareCorner = 0.04, CloseTowersM = 24, WideLeast = 0.55, WideMost = 0.92, RoundedShare = 0.3;
     const int CornerSteps = 4;
@@ -97,13 +99,18 @@ public static class Camps
             for (int i = 0; i < 2 + dice.Below(4); i++) parts.Add(BuiltSite.Block("silo", corner + ahead * site.M(i * 6), ahead, site.M(5), site.M(5)));
     }
 
-    static void Rows(BuiltSite site, Spot from, Spot ahead, Spot aside, double deep, double width, List<BuiltPart> parts)
+    static bool Within(IReadOnlyList<Spot> inner, BuiltPart block) => BuiltGeometry.Points(block.At).All(p => Outlines.Inside(inner, Spot.Of(p)));
+
+    static void Rows(BuiltSite site, Spot from, Spot ahead, Spot aside, double deep, double width, IReadOnlyList<Spot> inner, List<BuiltPart> parts)
     {
         if (width < site.M(RowLeastM)) return;
         for (double at = site.M(RowDeepM / 2); at + site.M(RowDeepM / 2) <= deep; at += site.M(RowPitchM))
         {
-            var mid = from + ahead * at + aside * (width / 2);
-            if (site.Buildable(mid)) parts.Add(BuiltSite.Block("barracks", mid, aside, width, site.M(RowDeepM)));
+            var start = from + ahead * at;
+            BuiltPart Row(double length) => BuiltSite.Block("barracks", start + aside * (length / 2), aside, length, site.M(RowDeepM));
+            double length = width;
+            while (length >= site.M(RowLeastM) && !Within(inner, Row(length))) length -= site.M(RowTrimM);
+            if (length >= site.M(RowLeastM) && site.Buildable(start + aside * (length / 2))) parts.Add(Row(length));
         }
     }
 
@@ -125,6 +132,8 @@ public static class Camps
         bool square = !legion && site.Manner is Manners.Chinese or Manners.Byzantine or Manners.Egyptian || site.Manner == Manners.Persian && dice.Chance(0.3);
         double apart = legion ? TowersApartM : dice.Between(CloseTowersM * 0.75, CloseTowersM * 1.35), tower = site.M(dice.Between(6, 10));
         var ring = Card(centre, ahead, aside, length, width, round);
+        double room = site.M(WallRoomM);
+        var inner = Card(centre, ahead, aside, length - room, width - room, Math.Max(0, round - room));
         Spot front = centre + ahead * length, rear = centre - ahead * length, left = centre + ahead * cross + aside * width, right = centre + ahead * cross - aside * width;
         var parts = thing.Parts;
         var ditch = Card(centre, ahead, aside, length + site.M(DitchOffM), width + site.M(DitchOffM), round + site.M(DitchOffM));
@@ -146,15 +155,18 @@ public static class Camps
         foreach (int side in new[] { 1, -1 })
         {
             var along = aside * side;
-            double room = width - clear - street;
-            Rows(site, centre + ahead * (cross + street) + along * street, ahead, along, length - clear - cross - street, room, parts);
-            Rows(site, centre + ahead * (-length + clear) + along * street, ahead, along, back - street + length - clear, room, parts);
+            double rows = width - clear - street;
+            Rows(site, centre + ahead * (cross + street) + along * street, ahead, along, length - clear - cross - street, rows, inner, parts);
+            Rows(site, centre + ahead * (-length + clear) + along * street, ahead, along, back - street + length - clear, rows, inner, parts);
         }
-        if (legion) return thing;
-        int from = parts.Count;
-        Inner(site, dice, centre, ahead, aside, length, width, parts);
-        var added = parts.Skip(from).Where(p => p.Kind == PartKinds.Block).Select(BuiltSite.Round).ToList();
-        parts.RemoveAll(p => p.Kind == PartKinds.Block && p.Class == "barracks" && added.Any(q => (BuiltSite.Round(p).At - q.At).Length < BuiltSite.Round(p).Reach * 0.6 + q.Reach));
+        if (!legion)
+        {
+            int from = parts.Count;
+            Inner(site, dice, centre, ahead, aside, length, width, parts);
+            var added = parts.Skip(from).Where(p => p.Kind == PartKinds.Block).Select(BuiltSite.Round).ToList();
+            parts.RemoveAll(p => p.Kind == PartKinds.Block && p.Class == "barracks" && added.Any(q => (BuiltSite.Round(p).At - q.At).Length < BuiltSite.Round(p).Reach * 0.6 + q.Reach));
+        }
+        parts.RemoveAll(p => p.Kind == PartKinds.Block && HeldIn.Contains(p.Class) && !Within(inner, p));
         return thing;
     }
 }

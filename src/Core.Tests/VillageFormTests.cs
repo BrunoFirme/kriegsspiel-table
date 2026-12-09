@@ -164,4 +164,28 @@ public class VillageFormTests
         var again = BuiltThings.Remade(Site(), camp, 9);
         Assert.True(Camps.Is(again) && Of(again, PartKinds.Line, "wall").Count == 4, "Again lays a camp, not a star");
     }
+
+    const double CampWallClearM = 4;
+
+    [Fact]
+    public void A_camps_rows_and_stores_stand_clear_of_its_wall_at_every_size()
+    {
+        foreach (int manner in new[] { Manners.Roman, Manners.Persian })
+            foreach (double radius in new[] { 1.0, 2, 3, 4, 5, 6, 7 })
+                foreach (int seed in new[] { 2, 3, 4, 5 })
+                {
+                    var site = new BuiltSite { Width = Side, Height = Side, UnitsPerMetre = 1 / MetresToTheUnit, Grid = ReliefGrid.Flat(Side, Side), HeightUnit = Side, Manner = manner };
+                    var camp = Camps.Lay(site, "s", Middle, radius, seed, 0);
+                    var legs = Of(camp, PartKinds.Line, "wall").Select(Points).SelectMany(w => w.Zip(w.Skip(1))).ToList();
+                    var fosse = Points(Of(camp, PartKinds.Line, "fosse").Single());
+                    Assert.True(Of(camp, PartKinds.Block, "barracks").Count > 0 || radius < 2, $"{Manners.Named(manner).Name} r{radius} s{seed}: no barracks");
+                    foreach (var block in camp.Parts.Where(p => p.Kind == PartKinds.Block && p.Class != "watchtower"))
+                        foreach (var corner in Points(block))
+                        {
+                            double off = legs.Min(s => corner.FromSegment(s.First, s.Second));
+                            Assert.True(Outlines.Inside(fosse, corner) && off >= site.M(CampWallClearM),
+                                $"{Manners.Named(manner).Name} r{radius} s{seed}: a {block.Class} comes {off / site.M(1):0.0} m from the wall");
+                        }
+                }
+    }
 }
