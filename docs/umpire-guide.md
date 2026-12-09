@@ -836,7 +836,9 @@ its course and let go, or **Shift+click** its corners and click the last; **Back
   has it; **Remove mix**, shown while it is chosen, takes it off.
   On a picked place that is already mixed, type a **Mix name** under **Mix** and **Keep mix** does the same.
 - In a village the plots behind a row of houses share their boundaries and run back to one lane; at the top
-  of **Houses** a street's front closes into rows, wall to wall. A walled place laid against an older wall or a
+  of **Houses** a street's front closes into rows, wall to wall. Above four fifths of **Houses** a town also builds
+  behind its fronts, back houses across small yards as far as the middle of each block, and a house in a narrow block
+  is built shallower to fit. A walled place laid against an older wall or a
   fort ends its wall on it, and a gate is opened between the two. A farm in the country is a long house alone, a house
   and barns round a yard, or a manor farm with its granary, dovecote, sties and fishpond. A wall keeps to the bank
   of water it meets. Under **Country**, **Fields** set to **Shares** lays boundaries of one width running out from

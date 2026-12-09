@@ -9,18 +9,21 @@ static class Homes
     const double ShedShare = 0.4, ShedsBelow = 0.85, ShedLeastM = 4, ShedMostM = 8, ShedDeepM = 4.5, ShedGapM = 4;
     const double CroftsBelow = 0.8, CroftOpenM = 42, CroftPackedM = 14, CroftGapM = 1.5, CroftLeastM = 5, CroftWiderM = 28, Snug = 0.96;
     const double OrchardShare = 0.3, TreesApartM = 9, TreeKeep = 0.8, TreePlay = 0.25;
-    const double RowsFrom = 0.9, WalledBelow = 0.97, Shallower = 0.65;
+    const double RowsFrom = 0.9, WalledBelow = 0.97, Shallower = 0.65, Shallowest = 0.42;
     const int BackLaneFrom = 2, BackLaneChecks = 6;
     const double BackLaneStepM = 30;
     const double StripLeast = 0.85, StripOrchards = 0.15;
     const int MostTrees = 12;
+    internal const double BackFrom = 0.8;
+    const double BackAgain = 0.6, BackYardOpenM = 6, BackYardPackedM = 3, BackYardPlayM = 2, BackDeepLeastM = 5, BackDeepMostM = 8, BackNarrowest = 0.6, BackLeastM = 4, BlockMostM = 160;
+    const int BackRanks = 3, BackSalt = 53, BackStoreys = 2;
     internal const double NearCellM = 24;
 
     public static double HalfWidth(BuiltSite site, string cls) =>
         site.M(cls is "lane" or "track" ? site.Ways.LaneM : cls == "chaussee" ? site.Ways.StreetM * 1.5 : cls == Settlements.Boulevard ? site.Ways.StreetM * 2.2 : site.Ways.StreetM);
 
     public static void Front(BuiltSite site, Dice dice, Spot centre, double within, Settlements.Street street, List<Settlements.Street> streets, double houses, List<BuiltPart> parts,
-        List<(Spot At, double Reach)> taken, double strips = 0, StreetsNear? near = null, TakenNear? held = null)
+        List<(Spot At, double Reach)> taken, double strips = 0, StreetsNear? near = null, TakenNear? held = null, List<Rear>? rears = null)
     {
         near ??= new StreetsNear(streets, site.M(NearCellM));
         held ??= new TakenNear(taken, site.M(NearCellM));
@@ -61,9 +64,16 @@ static class Homes
                 double apart = Callings.GapM(site, cls) is >= 0 and var set_ ? site.M(set_) : gap;
                 double lot = wide + apart * dice.Between(0.6, 1.4), reach = Settlements.Lerp(Math.Max(wide, deep), wide, town) / 2;
                 s += lot;
-                if (!dice.Chance(keep) || s > length + wide || (at - centre).Length > within || !site.Free(at, reach)) continue;
-                if (site.KindAt(at) == GroundKinds.Wood && site.KindAt(mid) != GroundKinds.Wood) continue;
-                if (near.From(at, deep / 2 + half, street) < deep / 2 + half || held.Any(at, reach, overlap)) continue;
+                if (!dice.Chance(keep) || s > length + wide) continue;
+                bool packed = rears != null && houses > BackFrom;
+                if (packed)
+                {
+                    if (Fit(site, dice, near, street, side, from, stands - deep / 2, cls, wideM, wide, deep) is not { } fit) continue;
+                    (s, cls, wideM, wide, deep, mid, along, back) = (s - wide + fit.Wide, fit.Cls, fit.WideM, fit.Wide, fit.Deep, fit.Mid, fit.Along, fit.Back);
+                    (stands, at, reach) = (fit.Front + deep / 2, mid + back * (fit.Front + deep / 2), Settlements.Lerp(Math.Max(wide, deep), wide, town) / 2);
+                }
+                if ((at - centre).Length > within || !site.Free(at, reach) || site.KindAt(at) == GroundKinds.Wood && site.KindAt(mid) != GroundKinds.Wood) continue;
+                if (!packed && near.From(at, deep / 2 + half, street) < deep / 2 + half || held.Any(at, reach, overlap)) continue;
                 if (yards.Any(yard => BuiltThings.Reach(yard, at) < Math.Min(wide, deep) / 2)) continue;
                 var facing = along.Turned(rows ? 0 : dice.Between(-TurnPlay, TurnPlay));
                 bool ell = houses < EllsBelow && dice.Chance(EllShare * (1 - town)) && cls == "house" && site.Manner is Manners.Continental or Manners.American or Manners.Western;
@@ -73,9 +83,7 @@ static class Homes
                 if (Stood.Of(site, parts).Crowds(stood))
                 {
                     if (ell || wideM > 0) continue;
-                    stands -= deep * (1 - Shallower) / 2;
-                    deep *= Shallower;
-                    at = mid + back * stands;
+                    (stands, deep, at) = (stands - deep * (1 - Shallower) / 2, deep * Shallower, mid + back * (stands - deep * (1 - Shallower) / 2));
                     stood = BuiltSite.Block(cls, at, facing * side, wide, deep);
                     if (Stood.Of(site, parts).Crowds(stood)) continue;
                 }
@@ -84,6 +92,7 @@ static class Homes
                 int mine = taken.Count;
                 taken.Add((at, reach));
                 var home = new Lot(at, facing, back, wide, deep + (ell ? 2 * wingDeep : 0), mine, stood);
+                if (packed) rears?.Add(new Rear(at, facing * side, back, wide, home.Deep, houses));
                 if (Callings.Gardened(cls)) row.Add((home, new Plot(On(from), along, stands, far, On(from), back, back), from, from
                     + lot, Behind(site, dice, home, !ell, houses, near, held, parts, taken)));
                 Groups.Tie(parts, first);
@@ -114,6 +123,88 @@ static class Homes
     }
 
     readonly record struct Lot(Spot At, Spot Facing, Spot Back, double Wide, double Deep, int Mine, BuiltPart Home);
+
+    internal readonly record struct Rear(Spot At, Spot Along, Spot Back, double Wide, double Deep, double Houses);
+
+    internal static void Backs(BuiltSite site, Spot centre, double within, bool walled, List<Rear> rears, StreetsNear near, TakenNear held, List<BuiltPart> parts,
+        List<(Spot At, double Reach)> taken)
+    {
+        rears.RemoveAll(r => !walled && !near.Crossed(r.At + r.Back * (r.Deep / 2), r.At + r.Back * (r.Deep / 2 + site.M(BlockMostM))));
+        if (rears.Count == 0) return;
+        var yards = parts.Where(p => p.Kind == PartKinds.Area && p.Class is "churchyard" or "square" or "green" or "pond").ToList();
+        var rolls = rears.Select(r => BuiltSite.Roll(r.At, BackSalt)).ToArray();
+        var reached = rears.Select(r => r.Deep / 2).ToArray();
+        for (int rank = 0; rank < BackRanks; rank++)
+            for (int i = 0; i < rears.Count; i++)
+            {
+                if (reached[i] < 0) continue;
+                var (lot, dice) = (rears[i], rolls[i]);
+                double packed = Math.Clamp((lot.Houses - BackFrom) / (1 - BackFrom), 0, 1);
+                double wide = Math.Max(site.M(BackLeastM), lot.Wide * dice.Between(BackNarrowest, 1)), deep = site.M(dice.Between(BackDeepLeastM, BackDeepMostM));
+                double from = reached[i] + site.M(Settlements.Lerp(BackYardOpenM, BackYardPackedM, packed) + dice.Between(0, BackYardPlayM));
+                var at = lot.At + lot.Back * (from + deep / 2) + lot.Along * ((lot.Wide - wide) / 2 * (dice.Chance(0.5) ? 1 : -1));
+                var stood = BuiltSite.Block("house", at, lot.Along, wide, deep);
+                stood.Storeys = BackStoreys;
+                if (!dice.Chance(packed * Math.Pow(BackAgain, rank)) || !Backed(site, centre, within, stood, at, wide, deep, yards, near, held, parts))
+                {
+                    reached[i] = -1;
+                    continue;
+                }
+                parts.Add(stood);
+                taken.Add((at, Math.Max(wide, deep) / 2));
+                reached[i] = from + deep;
+            }
+    }
+
+    static bool Backed(BuiltSite site, Spot centre, double within, BuiltPart stood, Spot at, double wide, double deep, List<BuiltPart> yards, StreetsNear near, TakenNear held,
+        List<BuiltPart> parts)
+    {
+        double reach = Math.Max(wide, deep) / 2;
+        var ring = BuiltGeometry.Points(stood.At).Select(Spot.Of).ToList();
+        if ((at - centre).Length > within || !site.Free(at, reach) || !Clear(site, near, stood)) return false;
+        if (held.Any(at, reach, o => Enclosures.Inside(ring, o.At) || (o.At - at).Length + reach < o.Reach)) return false;
+        if (yards.Any(yard => BuiltThings.Reach(yard, at) < Math.Min(wide, deep) / 2)) return false;
+        return !ring.Any(corner => !site.Buildable(corner) || site.OnWay(corner, 0)) && !Stood.Of(site, parts).Crowds(stood);
+    }
+
+    readonly record struct Fitting(string Cls, double WideM, double Wide, double Deep, double Front, Spot Mid, Spot Along, Spot Back);
+
+    static Fitting? Fit(BuiltSite site, Dice dice, StreetsNear near, Settlements.Street street, int side, double from, double front, string cls, double wideM, double wide, double deep)
+    {
+        var (mid, along) = TownStreets.Along(street.Points, from + wide / 2);
+        double fitted = Fitted(site, near, cls, mid, along * side, along.Left * side, front, wide, deep, wideM > 0, street);
+        if (fitted > 0) return new(cls, wideM, wide, fitted, front, mid, along, along.Left * side);
+        if (wideM <= 0) return null;
+        double narrower = site.M(dice.Between(TownLeastM, TownMostM)), deeper = site.M(dice.Between(TownDepthLeastM, TownDepthMostM));
+        (mid, along) = TownStreets.Along(street.Points, from + narrower / 2);
+        fitted = Fitted(site, near, "house", mid, along * side, along.Left * side, front, narrower, deeper, false, street);
+        return fitted > 0 ? new("house", 0, narrower, fitted, front, mid, along, along.Left * side) : null;
+    }
+
+    static readonly double[] Whole = [1], Fits = [1, Shallower, Shallowest];
+
+    static double Fitted(BuiltSite site, StreetsNear near, string cls, Spot mid, Spot along, Spot back, double front, double wide, double deep, bool sized, Settlements.Street own)
+    {
+        bool Clears(double d) => Clear(site, near, BuiltSite.Block(cls, mid + back * (front + d / 2), along, wide, d), own);
+        var shares = sized ? Whole : Fits;
+        if (!Clears(deep * shares[^1])) return 0;
+        return deep * shares.First(share => share == shares[^1] || Clears(deep * share));
+    }
+
+    static bool Clear(BuiltSite site, StreetsNear near, BuiltPart stood, Settlements.Street? own = null)
+    {
+        double step = 2 * HalfWidth(site, "lane"), within = HalfWidth(site, Settlements.Boulevard);
+        var ring = BuiltGeometry.Points(stood.At).Select(Spot.Of).ToList();
+        bool Off(Spot p) => near.Gap(p, within, cls => HalfWidth(site, cls), own) >= 0;
+        for (int k = 0; k < ring.Count; k++)
+        {
+            Spot a = ring[k], b = ring[(k + 1) % ring.Count];
+            int steps = Math.Max(1, (int)Math.Ceiling((b - a).Length / step));
+            for (int i = 0; i < steps; i++)
+                if (!Off(a + (b - a) * ((double)i / steps))) return false;
+        }
+        return Off(Traces.Middle(ring));
+    }
 
     readonly record struct Plot(Spot Start, Spot Row, double Out, double Far, Spot End, Spot BackStart, Spot BackEnd);
 

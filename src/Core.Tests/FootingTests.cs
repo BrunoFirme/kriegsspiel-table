@@ -130,16 +130,18 @@ public class FootingTests
 
     const double TownM = 520, BigSide = 60, BigMetres = 25, LayMostS = 2.5, WorksMostS = 3;
 
-    [Fact]
+    [Theory]
+    [InlineData(0.8)]
+    [InlineData(1.0)]
     [Trait("Category", "Timing")]
-    public void A_city_on_a_steep_hillside_is_laid_and_fitted_to_its_ground_within_the_time_of_a_drag()
+    public void A_city_on_a_steep_hillside_is_laid_and_fitted_to_its_ground_within_the_time_of_a_drag(double houses)
     {
         var grid = ReliefGrid.Flat(BigSide, BigSide);
         for (int y = 0; y < grid.Rows; y++)
             for (int x = 0; x < grid.Cols; x++) grid.H[y * grid.Cols + x] = (float)(y / (double)(grid.Rows - 1) * BigSide * 0.4);
         var site = new BuiltSite { Width = BigSide, Height = BigSide, UnitsPerMetre = 1 / BigMetres, Grid = grid, HeightUnit = 1, Manner = Manners.Gothic };
         var watch = Stopwatch.StartNew();
-        var city = Settlements.Lay(site, "s", new Spot(30, 30), TownM / BigMetres, 4, 0.8, 0, Plans.Value(Plans.Grown));
+        var city = Settlements.Lay(site, "s", new Spot(30, 30), TownM / BigMetres, 4, houses, 0, Plans.Value(Plans.Grown));
         var laid = watch.Elapsed;
         Assert.True(laid < TimeSpan.FromSeconds(LayMostS), $"laying took {laid.TotalSeconds:0.00} s");
         watch.Restart();

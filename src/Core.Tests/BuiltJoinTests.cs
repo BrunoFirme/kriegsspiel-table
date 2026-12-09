@@ -89,7 +89,7 @@ public class BuiltJoinTests
         Assert.Empty(Of(Settlements.Lay(Site(), "s", Middle, 4, 6, 0.5, 0, 0), PartKinds.Line, "track"));
     }
 
-    const double Touching = 0.02, RowReach = 6, Sparse = 0.35, Packed = 1, WallToWallM = 0.6;
+    const double Touching = 0.02, RowReach = 6, Sparse = 0.35, Packed = 1, WallToWallM = 0.6, FrontM = 8;
     const int Seeds = 6;
 
     [Fact]
@@ -117,7 +117,9 @@ public class BuiltJoinTests
         for (int seed = 1; seed <= Seeds; seed++)
         {
             var town = Settlements.Lay(Site(), "s", Middle, RowReach, seed, Packed, 0, Plans.Value(Plans.Grid));
-            var blocks = town.Parts.Where(p => p.Kind == PartKinds.Block && p.Class is "house" or "shop").Select(Points).Where(p => p.Count == 4).ToList();
+            var streets = town.Parts.Where(p => p.Kind == PartKinds.Line && p.Class is "street" or "lane" or "road").Select(Points).ToList();
+            bool Fronts(List<Spot> block) => block.Any(corner => streets.Any(line => line.Zip(line.Skip(1)).Any(leg => corner.FromSegment(leg.First, leg.Second) < FrontM / MetresToTheUnit)));
+            var blocks = town.Parts.Where(p => p.Kind == PartKinds.Block && p.Class is "house" or "shop").Select(Points).Where(p => p.Count == 4 && Fronts(p)).ToList();
             houses += blocks.Count;
             walled += blocks.Count(b => blocks.Any(o => o != b && b.Any(corner => o.Any(other => (corner - other).Length < WallToWallM / MetresToTheUnit))));
             Assert.DoesNotContain(town.Parts, p => p.Kind == PartKinds.Area && p.Class is "garden" or "orchard");

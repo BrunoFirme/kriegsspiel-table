@@ -133,7 +133,7 @@ public static class Settlements
         if (streeted && site.Manner == Manners.Byzantine && within >= site.M(TownFromM)) Colonnade(site, streets, centre, within, thing.Parts);
         if (streeted) Industry.Lay(site, dice, centre, within, streets, thing.Parts, taken);
         var landmarks = thing.Parts.ToHashSet(ReferenceEqualityComparer.Instance as IEqualityComparer<BuiltPart>);
-        Housed(site, dice, centre, within, streeted ? streets : [], streets, houses, strips, shape.Blocks, blocked, thing.Parts, taken);
+        Housed(site, dice, centre, within, streeted ? streets : [], streets, houses, strips, walls >= WalledFrom, shape.Blocks, blocked, thing.Parts, taken);
         if (streeted && site.Modern && within >= site.M(TownFromM)) Suburbs.Ribbons(site, dice, centre, within, streets, houses, thing.Parts, taken);
         if (streeted) Streetlife.Lay(site, streets, thing.Parts);
         if (streeted) Markets.Bazaar(site, net?.Centre ?? centre, within, streets, thing.Parts);
@@ -671,15 +671,17 @@ public static class Settlements
         return streets;
     }
 
-    static void Housed(BuiltSite site, Dice dice, Spot centre, double within, List<Street> fronted, List<Street> streets, double houses, double strips,
+    static void Housed(BuiltSite site, Dice dice, Spot centre, double within, List<Street> fronted, List<Street> streets, double houses, double strips, bool walled,
         IReadOnlyList<List<Spot>>? blocks, List<(Spot At, double Reach)> blocked, List<BuiltPart> parts, List<(Spot At, double Reach)> taken)
     {
         foreach (var disc in blocked) taken.Remove(disc);
         int homesFrom = parts.Count;
         var ways = new StreetsNear(streets, site.M(Homes.NearCellM));
         var held = new TakenNear(taken, site.M(Homes.NearCellM));
+        var rears = houses > Homes.BackFrom ? new List<Homes.Rear>() : null;
         foreach (var street in fronted.Where(s => s.Side != NoSide).ToList())
-            Homes.Front(site, dice, centre, within, street, streets, Math.Pow(Math.Clamp(houses, 0, 1), street.Dense), parts, taken, street.Class == "lane" ? 0 : strips, ways, held);
+            Homes.Front(site, dice, centre, within, street, streets, Math.Pow(Math.Clamp(houses, 0, 1), street.Dense), parts, taken, street.Class == "lane" ? 0 : strips, ways, held, rears);
+        if (rears != null) Homes.Backs(site, centre, within, walled, rears, ways, held, parts, taken);
         if (blocks is { Count: > 0 }) Traces.Fill(site, dice, centre, within, blocks, streets, Math.Clamp(houses, 0, 1), parts, taken, homesFrom);
     }
 

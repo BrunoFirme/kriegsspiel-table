@@ -111,6 +111,31 @@ sealed class StreetsNear
         }
         return least;
     }
+
+    public double Gap(Spot p, double within, Func<string, double> half, Settlements.Street? but = null)
+    {
+        _grid.Among(p.X - within, p.Y - within, p.X + within, p.Y + within, _found);
+        double least = double.MaxValue;
+        foreach (int i in _found)
+        {
+            var leg = _legs[i];
+            if (leg.Street != but) least = Math.Min(least, p.FromSegment(leg.A, leg.B) - half(leg.Street.Class));
+        }
+        return least;
+    }
+
+    public bool Crossed(Spot from, Spot to)
+    {
+        _grid.Among(Math.Min(from.X, to.X), Math.Min(from.Y, to.Y), Math.Max(from.X, to.X), Math.Max(from.Y, to.Y), _found);
+        foreach (int i in _found)
+        {
+            var (_, a, b) = _legs[i];
+            if (Turn(a, b, from) * Turn(a, b, to) < 0 && Turn(from, to, a) * Turn(from, to, b) < 0) return true;
+        }
+        return false;
+    }
+
+    static double Turn(Spot o, Spot a, Spot b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 }
 
 sealed class TakenNear
@@ -156,6 +181,16 @@ sealed class TakenNear
             var o = _taken[i];
             if ((o.At - p).Length < (o.Reach + reach) * share) return true;
         }
+        return false;
+    }
+
+    public bool Any(Spot p, double reach, Func<(Spot At, double Reach), bool> hit)
+    {
+        Caught();
+        double r = _most + reach;
+        _grid.Among(p.X - r, p.Y - r, p.X + r, p.Y + r, _found);
+        foreach (int i in _found)
+            if (hit(_taken[i])) return true;
         return false;
     }
 }
