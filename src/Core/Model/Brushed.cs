@@ -17,7 +17,7 @@ public static class Brushed
     {
         if (place.Kind != BuiltKinds.Settlement || stroke.Count == 0) return null;
         var dice = new Dice(seed);
-        var under = place.Parts.Where(p => p.Kind == PartKinds.Block && Home(p.Class) && !p.Kept && Under(stroke, radius, BuiltSite.Round(p).At)).ToList();
+        var under = place.Parts.Where(p => p.Kind == PartKinds.Block && Home(p.Class) && Under(stroke, radius, BuiltSite.Round(p).At)).ToList();
         if (under.Count == 0) return null;
         var gone = under.Where(_ => dice.Chance(ThinShare)).ToList();
         if (gone.Count == 0) gone.Add(under.MinBy(p => (BuiltSite.Round(p).At - stroke[0]).Length)!);
@@ -62,6 +62,7 @@ public static class Brushed
     public static BuiltThing? Filled(BuiltSite site, BuiltThing place, IReadOnlyList<Spot> stroke, double radius, int seed)
     {
         if (place.Kind != BuiltKinds.Settlement || stroke.Count == 0) return null;
+        site = site.In(Manners.Of(place));
         var (centre, _) = BuiltThings.Round(place);
         var dice = new Dice(seed);
         var streets = place.Parts.Where(BuiltSite.IsRoad).Select(p => new Settlements.Street(Points(p), p.Class, false)).ToList();

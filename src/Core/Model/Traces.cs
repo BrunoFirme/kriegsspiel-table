@@ -11,6 +11,10 @@ public static class Traces
 
     public static bool IsBlock(BuiltPart part) => part.Kind == PartKinds.Area && part.Class == Block;
 
+    public static BuiltThing Refilled(BuiltSite site, BuiltThing changed, IReadOnlyList<int> parts) =>
+        changed.Kind == BuiltKinds.Settlement && site.UnitsPerMetre > 0 && parts.Any(i => i >= 0 && i < changed.Parts.Count && IsBlock(changed.Parts[i]))
+            ? BuiltThings.Remade(site, changed, changed.Seed) : changed;
+
     public static BuiltThing? Holder(IEnumerable<BuiltThing> built, string sheet, Spot at) =>
         built.Where(b => b.Sheet == sheet && b.Kind == BuiltKinds.Settlement && !BuiltThings.Fixed(b))
             .Select(b => (Place: b, Round: BuiltThings.Round(b))).Where(b => (b.Round.At - at).Length <= b.Round.Reach)
@@ -47,7 +51,7 @@ public static class Traces
                 {
                     Spot a = ring[i], b = ring[(i + 1) % ring.Count];
                     if ((b - a).Length < site.M(LeastEdgeM)) continue;
-                    Homes.Front(site, dice, centre, within, new Settlements.Street([a, b], "lane", false, Inward(ring, a, b, site)), streets, houses, parts, taken);
+                    Homes.Front(site, dice, centre, double.MaxValue, new Settlements.Street([a, b], "lane", false, Inward(ring, a, b, site)), streets, houses, parts, taken);
                 }
         for (int i = parts.Count - 1; i >= edgesFrom; i--)
             if (!Inside(blocks, parts[i])) parts.RemoveAt(i);

@@ -1028,7 +1028,7 @@ sealed class BuildTool
         }
         var a = BuiltGeometry.ToSheet(sheet, from);
         var b = BuiltGeometry.ToSheet(sheet, to);
-        var moved = PickedParts is { Count: > 0 } parts ? BuiltThings.WithPartsMoved(thing, parts, b.X - a.X, b.Y - a.Y) : BuiltGeometry.Moved(thing, b.X - a.X, b.Y - a.Y);
+        var moved = PickedParts is { Count: > 0 } parts ? Refilled(BuiltThings.WithPartsMoved(thing, parts, b.X - a.X, b.Y - a.Y), parts) : BuiltGeometry.Moved(thing, b.X - a.X, b.Y - a.Y);
         _c.S.Do(new SetBuilt { Thing = moved });
     }
 
@@ -1168,9 +1168,11 @@ sealed class BuildTool
     {
         if (_c.Tool != Tool.Build || Picked is not { } thing || !_c.S.CanEdit(Layers.Umpire)) return false;
         double radians = degrees * Math.PI / 180;
-        _c.S.Do(new SetBuilt { Thing = PickedParts is { Count: > 0 } parts ? BuiltThings.WithPartsTurned(thing, parts, radians) : BuiltThings.Turned(thing, radians) });
+        _c.S.Do(new SetBuilt { Thing = PickedParts is { Count: > 0 } parts ? Refilled(BuiltThings.WithPartsTurned(thing, parts, radians), parts) : BuiltThings.Turned(thing, radians) });
         return true;
     }
+
+    BuiltThing Refilled(BuiltThing changed, IReadOnlyList<int> parts) => SheetOf(changed.Sheet) is { } sheet ? Traces.Refilled(Site(_c.S, sheet, changed.Id), changed, parts) : changed;
 
     bool Add(Vec2 g)
     {
@@ -1198,7 +1200,7 @@ sealed class BuildTool
     {
         if ((P.Mode == BuildPrefs.Pick || Doing == BuildPrefs.Things) && Picked is { } thing && PickedParts is { Count: > 0 } parts && _c.S.CanEdit(Layers.Umpire))
         {
-            _c.S.Do(new SetBuilt { Thing = BuiltThings.WithPartsSized(thing, parts, up ? PartStep : 1 / PartStep) });
+            _c.S.Do(new SetBuilt { Thing = Refilled(BuiltThings.WithPartsSized(thing, parts, up ? PartStep : 1 / PartStep), parts) });
             return;
         }
         P.Brush = Math.Clamp(Brush * (up ? 1.15f : 1 / 1.15f), LeastBrush(_c.S), MostBrush(_c.S));

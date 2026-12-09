@@ -318,6 +318,7 @@ sealed class AgentBuiltTools
             _ => BuiltThings.Named(thing) ? (Named(thing, a.Str("name")), null) : ((BuiltThing?)null, "Only a settlement or a fort carries a name."),
         };
         if (changed == null) return ToolResult.Fail(refused ?? "Nothing changed.");
+        if (part >= 0 && action is Move or Turn or Size or Stretch) changed = Traces.Refilled(site, changed, [part]);
         s.Do(new SetBuilt { Thing = changed });
         await Settled(s);
         _a.Log($"changed a built {thing.Kind} ({action.Replace('_', ' ')})");

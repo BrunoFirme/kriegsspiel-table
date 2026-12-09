@@ -82,6 +82,32 @@ public class BuiltSculptTests
     }
 
     [Fact]
+    public void Thinning_takes_back_houses_that_filling_laid()
+    {
+        var village = Town(0.25, 0);
+        var street = Points(Of(village, PartKinds.Line, "street")[0]);
+        Spot[] stroke = [street[0] + (street[^1] - street[0]) * 0.3, street[0] + (street[^1] - street[0]) * 0.7];
+        var filled = Brushed.Filled(Site(), village, stroke, 1, 3)!;
+        int Kept(BuiltThing t) => t.Parts.Count(p => p.Kept && p.Class == "house");
+        var thinned = Brushed.Thinned(Site(), filled, stroke, 1, 5);
+        Assert.NotNull(thinned);
+        Assert.True(Kept(thinned!) < Kept(filled), $"{Kept(filled)} filled houses, {Kept(thinned!)} after thinning");
+    }
+
+    [Fact]
+    public void Filling_lays_houses_of_the_town_s_own_culture()
+    {
+        var roman = Settlements.Lay(Site().In(Manners.Roman), "s", Middle, 5, 4, 0.25, 0, 0);
+        var street = Points(Of(roman, PartKinds.Line, "street")[0]);
+        Spot[] stroke = [street[0] + (street[^1] - street[0]) * 0.3, street[0] + (street[^1] - street[0]) * 0.7];
+        var classes = roman.Parts.Where(p => p.Kind == PartKinds.Block).Select(p => p.Class).ToHashSet();
+        var filled = Brushed.Filled(Site(), roman, stroke, 1, 3)!;
+        var made = filled.Parts.Where(p => p.Kept && p.Kind == PartKinds.Block).ToList();
+        Assert.NotEmpty(made);
+        Assert.All(made, p => Assert.Contains(p.Class, classes));
+    }
+
+    [Fact]
     public void A_town_wall_has_a_gatehouse_at_each_gate_and_a_village_palisade_has_none()
     {
         var town = Town();

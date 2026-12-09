@@ -52,6 +52,32 @@ public class TracedBlocksTests
     }
 
     [Fact]
+    public void A_block_moved_turned_or_sized_is_filled_again_where_it_now_stands()
+    {
+        var site = Site();
+        var town = Blocked(site, NorthBlock);
+        int block = town.Parts.FindIndex(Traces.IsBlock);
+        var moved = Traces.Refilled(site, BuiltThings.WithPartsMoved(town, [block], BuiltGeometry.Stored(-4), 0), [block]);
+        var ring = Assert.Single(Traces.Blocks(moved));
+        Assert.True(Homes(moved).Count(h => Enclosures.Inside(ring, h)) >= 3, "the moved block is filled");
+        var drawn = Blocked(site, ring);
+        Assert.Equal(Homes(drawn).Where(h => Enclosures.Inside(ring, h)), Homes(moved).Where(h => Enclosures.Inside(ring, h)));
+        var left = NorthBlock.Select(p => p + new Spot(-4, 0)).ToList();
+        Assert.All(ring, p => Assert.Contains(left, q => (q - p).Length < 0.01));
+        Assert.Same(town, Traces.Refilled(site, town, [town.Parts.FindIndex(p => p.Kind == PartKinds.Block)]));
+    }
+
+    [Fact]
+    public void A_block_drawn_past_a_walled_town_s_edge_is_filled_as_far_out_as_it_reaches()
+    {
+        var site = Site();
+        var walled = Settlements.Lay(site, "s", Middle, Reach, 5, 0.9, 0.5, Plans.Value(Plans.Grid), false, null, new Settlements.Shape());
+        List<Spot> edge = [new(39, 34), new(42.5, 34), new(42.5, 37.5), new(39, 37.5)];
+        var town = Traces.WithBlock(site, walled, edge);
+        Assert.True(Homes(town).Count(h => Enclosures.Inside(edge, h)) >= 3, $"the edge block is filled: {Homes(town).Count(h => Enclosures.Inside(edge, h))} houses");
+    }
+
+    [Fact]
     public void Traced_blocks_stay_with_their_town_when_it_is_laid_again_with_another_seed()
     {
         var site = Site();
