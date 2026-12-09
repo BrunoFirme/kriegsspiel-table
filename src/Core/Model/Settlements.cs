@@ -714,7 +714,7 @@ public static class Settlements
         double block = site.M(ways.BlockM * (grid ? 1 : maze ? MazeBlock : GrownBlock)) * Lerp(BlockOpen, BlockPacked, houses) / Math.Sqrt(ways.Lanes);
         double wander = (maze ? Lerp(MazeWander, MazeTidy, order) : Lerp(WanderMost, WanderLeast, order)) * dice.Between(WanderPlay, 1);
         double radial = grid || street || shore || !dice.Chance(Lerp(RadialShare, 0, order)) ? 0 : dice.Between(RadialLeast, RadialMost);
-        var recipe = new StreetRecipe(block, block * (grid ? GridLongs : street ? StreetLong : dice.Between(LongLeast, LongMost)), wander, radial, 0, bearing,
+        var recipe = new StreetRecipe(block, block * (grid ? GridLongs : street ? StreetLong : dice.Between(LongLeast, LongMost)), wander, radial, grid ? order * TownStreets.QuarterPull : 0, bearing,
             maze ? MazeBlind : Lerp(GrownBlind, 0, order), grid && order >= AlignedFrom, street ? 0 : shore ? 2 : maze ? MazeRanks : GrownRanks, !street
                 && (site.Town > TownStreetsFrom || grid) ? "street" : "lane", spread, grid ? "street" : "lane", maze ? order * MazeOrder : order, site.Manner is Manners.Japanese or Manners.Nippon);
         var net = new TownStreets(site, ground, dice, recipe, seed);
@@ -729,7 +729,7 @@ public static class Settlements
             double outward = dice.Between(0, 2 * Math.PI);
             if (net.Edge(outward, within) is not { } tip) continue;
             var at = ground.Centre + (tip - ground.Centre) * QuarterOut;
-            double reach = within * dice.Between(QuarterLeast, QuarterMost), heading = grid ? bearing + dice.Between(AdditionTurnLeast, AdditionTurnMost) : outward;
+            double reach = within * dice.Between(QuarterLeast, QuarterMost), heading = grid ? bearing + dice.Between(AdditionTurnLeast, AdditionTurnMost) * (1 - order) : outward;
             recipe.Quarters.Add((at, reach, Contoured(site, at, heading)));
         }
         if (grid && roads.Count == 0) net.Axes(Spot.Toward(bearing), "road");

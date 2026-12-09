@@ -12,7 +12,8 @@ sealed class TownStreets
     const double SampleM = 5, BucketM = 24, StepM = 6, SnapShare = 0.42, OwnShare = 0.8, TurnGrown = 0.13, TurnLaid = 0.02, SkewGrown = 0.45, Inertia = 1.1, PulledWithin = 1.05, BendEveryM =
         75, BendPlayM = 7, FillFrom = 0.95, FillReach = 3.2, PullReach = 2.2, StreetPull = 2.4, SlopePull = 2.2, SlopeFull = 0.14, SlopeFrom = 0.025;
     const double ShorePull = 1.6, ShoreReachM = 75, RoughM = 230, LeastM = 26, LeastShare = 0.55, MostLongs = 7, ReachOn = 0.8, ProbeAt = 0.5, ProbeRoom = 0.38, JoinRoom = 0.55;
-    const double TipAside = 0.6, TipLeast = 0.3, GateGap = 0.85, GateJitter = 0.3, JoinAfterM = 28, JoinCells = 1.4, EveryCells = 3, EdgeRoom = 0.35, SpacingPlay = 0.28, QuarterPull = 9;
+    const double TipAside = 0.6, TipLeast = 0.3, GateGap = 0.85, GateJitter = 0.3, JoinAfterM = 28, JoinCells = 1.4, EveryCells = 3, EdgeRoom = 0.35, SpacingPlay = 0.28, SameBearing = 1e-6;
+    internal const double QuarterPull = 9;
     const double DenseCore = 0.8, ThinCore = 0.55, ClimbFare = 8, ClimbCounted = 0.45, WheeledWithin = 1.05;
     const int MostWays = 520, Smoothings = 2, FillRounds = 3, MostReached = 12, MostReachTries = 40;
     const double MostVeer = 1.75, BankRoom = 1.6, ThroughTurn = 0.4, AxisFirst = 0.4, CrankAt = 0.36, CrankM = 20, CrankFromM = 130, MeetCells = 4, ClimbApart = 8, MostClimb = 0.2, FillClimb =
@@ -327,8 +328,8 @@ sealed class TownStreets
         (x, y) = (x + wander.X, y + wander.Y);
         var out_ = p - _ground.Centre;
         if (_recipe.Radial > 0 && out_.Length > _recipe.Block * 0.5) Pull(Math.Atan2(out_.Y, out_.X), _recipe.Radial);
-        if (_recipe.Grid > 0) Pull(_recipe.Bearing, _recipe.Grid);
         double grade = Grades.Of(_site.Manner, "street"), held = _site.Ways.Cardinal ? 1 : 1 - Math.Clamp((fall.Length - grade) / grade, 0, 1);
+        if (_recipe.Grid > 0) Pull(_recipe.Bearing, _recipe.Grid * held * (1 - Turned(p)));
         foreach (var quarter in _recipe.Quarters)
             Pull(quarter.Bearing, QuarterPull * Hold(quarter, p) * held);
         double planned = Planned(p);
@@ -363,6 +364,9 @@ sealed class TownStreets
     static double Hold((Spot At, double Reach, double Bearing) quarter, Spot p) => (p - quarter.At).Length < quarter.Reach ? 1 - Math.Pow((p - quarter.At).Length / quarter.Reach, 4) : 0;
 
     double Planned(Spot p) => _recipe.Quarters.Select(quarter => Hold(quarter, p)).DefaultIfEmpty(0).Max();
+
+    double Turned(Spot p) =>
+        _recipe.Quarters.Where(quarter => Math.Abs(Math.IEEERemainder(quarter.Bearing - _recipe.Bearing, Math.PI / 2)) > SameBearing).Select(quarter => Hold(quarter, p)).DefaultIfEmpty(0).Max();
 
     public void Axes(Spot axis, string cls)
     {

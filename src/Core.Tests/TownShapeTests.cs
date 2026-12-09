@@ -30,6 +30,24 @@ public class TownShapeTests
 
     static List<Spot> Points(BuiltPart part) => BuiltGeometry.Points(part.At).Select(Spot.Of).ToList();
 
+    static double Squared(BuiltThing town)
+    {
+        var legs = town.Parts.Where(p => p.Kind == PartKinds.Line && p.Class is "street" or "lane").Select(Points).SelectMany(l => l.Zip(l.Skip(1)))
+            .Select(l => (Turn: Math.Atan2(l.Second.Y - l.First.Y, l.Second.X - l.First.X), Length: (l.Second - l.First).Length)).Where(l => l.Length > 0).ToList();
+        double all = legs.Sum(l => l.Length), close = Math.PI / 60;
+        double Off(double a, double b) => Math.Abs(Math.IEEERemainder(a - b, Math.PI / 2));
+        return Enumerable.Range(0, 180).Select(i => i * Math.PI / 360).Max(b => legs.Where(l => Off(l.Turn, b) <= close).Sum(l => l.Length)) / all;
+    }
+
+    [Fact]
+    public void A_roman_grid_town_at_full_order_runs_its_streets_on_two_bearings()
+    {
+        List<double> Shares(double reach) => new[] { 3, 5, 7, 11 }.Select(seed => Squared(Town(Site(Open, Manners.Roman), seed, 0.7, Plans.Grid, new Settlements.Shape(Order: 1), reach))).ToList();
+        var (small, big) = (Shares(9), Shares(16));
+        string Said() => $"street length within 3 degrees of the grid: {string.Join(", ", small.Select(s => s.ToString("0.00")))}; a town: {string.Join(", ", big.Select(s => s.ToString("0.00")))}";
+        Assert.True(small.All(s => s >= 0.75) && big.All(s => s >= 0.85) && big.Average() >= 0.9, Said());
+    }
+
     static Spot Centre(BuiltPart part) => new(Points(part).Average(p => p.X), Points(part).Average(p => p.Y));
 
     static List<BuiltPart> Homes(BuiltThing town) => town.Parts.Where(p => p.Kind == PartKinds.Block && p.Class is "house" or "shop" or "townhouse" or "cottage").ToList();
