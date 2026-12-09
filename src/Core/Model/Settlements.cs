@@ -435,7 +435,7 @@ public static class Settlements
         bool Gated(Spot at) => bridges.Any(b => (b - at).Length < site.M(GatesApartM) / 2);
         var crossings = road.Parts.Where(BuiltSite.IsRoad).Select(Points)
             .SelectMany(path => path.Zip(path.Skip(1)).SelectMany(leg => trace.SelectMany(t => Enclosures.Hits(t, leg.First, leg.Second))));
-        return crossings.Any(at => !Gated(at)) ? BuiltThings.Remade(site.With(site.Grid, [.. site.Others, road]), place, place.Seed) : null;
+        return crossings.Any(at => !Gated(at)) ? BuiltThings.Remade(site.With(site.Grid, [.. site.Others.Where(o => o.Id != road.Id || road.Id == null), road]), place, place.Seed) : null;
     }
 
     static void Shut(BuiltSite site, List<BuiltPart> parts, IReadOnlyList<Spot> ring)

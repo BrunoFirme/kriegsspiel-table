@@ -209,4 +209,54 @@ public class BuiltSculptTests
         var moved = Walls.CornerMoved(Site(), town, 0, trace.Corners[0] + (trace.Corners[0] - middle).Unit * 0.5)!;
         Assert.NotNull(Walls.ByHand(Walls.Opened(Site(), moved, road) ?? moved));
     }
+
+    [Fact]
+    public void A_bridge_tower_on_a_town_bridge_stays_when_the_town_is_laid_again_or_its_wall_rebuilt()
+    {
+        var town = Town();
+        var trace = Walls.Of(town)!;
+        var bridged = BuiltThings.WithPart(town, BuiltSite.Spanning("bridge", Middle + new Spot(-0.4, 0.6), Middle + new Spot(0.4, 0.6)));
+        var gate = BuiltSite.Block("gatehouse", Middle + new Spot(0, 0.6), new Spot(1, 0), 10 / MetresToTheUnit, 7 / MetresToTheUnit);
+        var decked = BuiltSite.Decked([bridged], "s", gate, 1 / MetresToTheUnit);
+        Assert.NotNull(decked);
+        var towered = BuiltThings.WithPart(decked.Value.Thing, decked.Value.Gate);
+        int Towers(BuiltThing t) => t.Parts.Count(p => BuiltSite.Gateway(p) && BuiltSite.DeckUnder(t, p, 1 / MetresToTheUnit) != null);
+        Assert.Equal(1, Towers(towered));
+        Assert.Equal(1, Towers(BuiltThings.Remade(Site(), towered, towered.Seed)));
+        var rebuilt = Walls.Optioned(Site(), towered, trace.Masonry, trace.Towers, trace.Ditch)!;
+        Assert.Equal(1, Towers(rebuilt));
+        Assert.Equal(trace.Gates.Count + 1, Of(rebuilt, PartKinds.Block, "gatehouse").Count);
+    }
+
+    [Fact]
+    public void A_wall_tower_given_a_shape_and_height_keeps_them_when_the_wall_is_rebuilt_or_the_town_laid_again()
+    {
+        var town = Town();
+        var trace = Walls.Of(town)!;
+        var posts = town.Parts.Where(Walls.Circuit).SelectMany(Points).ToList();
+        int tower = town.Parts.FindIndex(p => Looks.Towered(p) && posts.Any(q => (q - Points(p)[0]).Length < 1e-9));
+        Assert.True(tower >= 0, "a tower stands at a corner of the wall");
+        var at = Points(town.Parts[tower])[0];
+        var looked = Looks.WithTower(town, tower, 5, "log");
+        foreach (var again in new[] { Walls.Optioned(Site(), looked, trace.Masonry, trace.Towers, trace.Ditch)!, BuiltThings.Remade(Site(), looked, looked.Seed) })
+        {
+            var kept = Assert.Single(again.Parts, p => Looks.Towered(p) && (Points(p)[0] - at).Length < 1 / MetresToTheUnit);
+            Assert.Equal((5, "log"), (kept.Storeys, kept.Roof));
+        }
+    }
+
+    [Fact]
+    public void A_town_wall_rebuilt_lays_one_bridge_at_each_gate_and_leaves_none_where_a_gate_was()
+    {
+        var town = Town();
+        var trace = Walls.Of(town)!;
+        int Bridges(BuiltThing t) => t.Parts.Count(p => p.Kind == PartKinds.Sign && BuiltSite.IsBridge(p.Class));
+        int before = Bridges(town);
+        Assert.True(trace.Gates.Count > 0 && before >= trace.Gates.Count, $"{before} bridges at {trace.Gates.Count} gates");
+        Assert.Equal(before, Bridges(Walls.Optioned(Site(), town, trace.Masonry, trace.Towers, trace.Ditch)!));
+        var spot = trace.Corners.MaxBy(c => trace.Gates.Min(g => (g - c).Length));
+        var gated = Walls.Gated(Site(), town, spot, 0.2)!;
+        Assert.Equal(before + 1, Bridges(gated));
+        Assert.Equal(before, Bridges(Walls.Gated(Site(), gated, spot, 0.2)!));
+    }
 }

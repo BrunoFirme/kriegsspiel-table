@@ -264,4 +264,18 @@ public class BuiltRoadsTests
         var bare = BuiltDetails.Lay(site, "s", stroke, 10, 3, 0, 0);
         Assert.Empty(bare.Parts);
     }
+
+    [Fact]
+    public void A_bridge_given_its_own_deck_keeps_it_when_its_road_is_laid_again()
+    {
+        var site = new BuiltSite { Width = Side, Height = Side, UnitsPerMetre = 1 / MetresToTheUnit, Manner = Manners.Gothic, Others = [DrawnRiver()] };
+        var road = BuiltRoads.Lay(site, "s", [new Spot(10, 30), new Spot(50, 30)], "road", false);
+        int span = road.Parts.FindIndex(Looks.Spans);
+        var own = BuiltThings.WithPartSized(Looks.WithSurface(road, span, Looks.Planks), span, WiderBy);
+        var again = BuiltThings.Remade(site, own, own.Seed);
+        var deck = Assert.Single(again.Parts, Looks.Spans);
+        Assert.Equal((Looks.Planks, own.Parts[span].SizePercent), (deck.Surface, deck.SizePercent));
+        var plain = BuiltThings.Remade(site, road, road.Seed);
+        Assert.Equal((road.Parts[span].Surface, road.Parts[span].SizePercent), (Assert.Single(plain.Parts, Looks.Spans).Surface, plain.Parts.Single(Looks.Spans).SizePercent));
+    }
 }

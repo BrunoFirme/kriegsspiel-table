@@ -59,4 +59,20 @@ static class RainFromAboveTests
             EffectFx.SetWind(new Wind());
         }
     }
+
+    [NodeTest]
+    static async Task Rain_left_out_of_a_picture_and_put_back_keeps_its_dashes_to_the_view_straight_down(TestRunner r)
+    {
+        var t = OfflineTable.Make(r, pieces: 0, packs: new[] { FirmeEffects.PackId }, prepare: StandardPacks.Ensure);
+        await r.Frame();
+        var rain = t.S.Store.Pack(FirmeEffects.PackId)!.Pieces.First(d => d.Effect is { Kind: "rain" });
+        t.S.Do(new SpawnPiece { Layer = U, Def = rain.Id, Id = "rain", Pos = new Vec2(0, 0) });
+        await r.Frames(3);
+        var node = t.Node("rain");
+        var dashes = Within(node).OfType<GpuParticles3D>().Single(e => e.Layers == Table.FromAboveLayer);
+        t.Table.Sighting.LeaveOut(node, true);
+        Check.Equal(Table.FromAboveLayer, dashes.Layers, "left out of a picture, the dashes stay on their own layer");
+        t.Table.Sighting.LeaveOut(node, false);
+        Check.Equal(Table.FromAboveLayer, dashes.Layers, "put back after the picture, a tilted view still does not draw them");
+    }
 }

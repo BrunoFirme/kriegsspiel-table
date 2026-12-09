@@ -378,12 +378,14 @@ public static class Works
     static BuiltThing Again(BuiltSite site, BuiltThing old, IReadOnlyList<Spot> course, string cls, int towers, bool ditch, IReadOnlyList<Spot> gates)
     {
         var kept = old.Parts.Where(p => p.Kept && p.Kind == PartKinds.Sign && p.Class == Tower && HasTowers(cls)).Select(p => p.Clone()).ToList();
+        var bridged = old.Parts.Where(p => p.Kept && BuiltSite.DeckUnder(old, p, site.UnitsPerMetre) != null).Select(p => p.Clone()).ToList();
         var laid = Lay(site.In(Manners.Of(old)), old.Sheet, course, cls, towers, ditch, gates, kept.Select(p => BuiltSite.Round(p).At).ToList());
         laid.Id = old.Id;
         laid.Name = old.Name;
         foreach (var (name, value) in old.Settings) laid.Settings.TryAdd(name, value);
         if (site.UnitsPerMetre > 0) laid.Settings[BuiltThings.Scale] = site.UnitsPerMetre;
         laid.Parts.AddRange(kept);
+        laid.Parts.AddRange(bridged);
         return laid;
     }
 

@@ -51,22 +51,54 @@ public static class Walls
     static HashSet<(int, int)> Posts(BuiltThing place) =>
         place.Parts.Where(Run).SelectMany(p => Enumerable.Range(0, p.At.Count / 2).Select(i => (p.At[2 * i], p.At[2 * i + 1]))).ToHashSet();
 
-    static bool Work(BuiltPart part, HashSet<(int, int)> posts) => part.Kind switch
+    const double FaceSlackM = 1, OldBridgeOutM = 13, SameTowerM = 2;
+
+    static bool Work(BuiltThing place, BuiltPart part, HashSet<(int, int)> posts, List<Spot> gates, double perMetre) => part.Kind switch
     {
         PartKinds.Line => part.Class is "wall" or "palisade" or "ditch" || part.Class == Works.Rampart && posts.Contains((part.At[0], part.At[1])),
-        PartKinds.Block => part.Class == "gatehouse",
-        PartKinds.Sign => part.Class == "tower" && part.At.Count >= 2 && posts.Contains((part.At[0], part.At[1])),
+        PartKinds.Block => part.Class == "gatehouse" && !Bridging(place, part, gates, perMetre),
+        PartKinds.Sign => Posted(part, posts) || GateBridge(part, gates, perMetre),
         _ => false,
     };
+
+    static bool Posted(BuiltPart part, HashSet<(int, int)> posts) => part.Class == "tower" && part.At.Count >= 2 && posts.Contains((part.At[0], part.At[1]));
+
+    static bool Bridging(BuiltThing place, BuiltPart gatehouse, List<Spot> gates, double perMetre) =>
+        gatehouse.Kept && perMetre > 0 && gates.All(g => BuiltThings.Reach(gatehouse, g) > 0) && BuiltSite.DeckUnder(place, gatehouse, perMetre) != null;
+
+    static bool GateBridge(BuiltPart part, List<Spot> gates, double perMetre)
+    {
+        if (perMetre <= 0 || gates.Count == 0 || !BuiltSite.IsBridge(part.Class) || part.At.Count < 2) return false;
+        var at = Points(part);
+        var (face, within) = at.Count >= 3 ? (at[1], Works.HalfM(Works.Wall) + FaceSlackM) : (at[0], OldBridgeOutM);
+        return gates.Any(g => (face - g).Length <= within * perMetre);
+    }
+
+    public static void Relooked(BuiltThing old, List<BuiltPart> parts, int from, double perMetre)
+    {
+        var posts = Posts(old);
+        var looked = old.Parts.Where(p => p.Kept && p.Kind == PartKinds.Sign && Posted(p, posts)).ToList();
+        if (looked.Count == 0) return;
+        var standing = parts.Where(Run).SelectMany(p => Enumerable.Range(0, p.At.Count / 2).Select(i => (p.At[2 * i], p.At[2 * i + 1]))).ToHashSet();
+        double near = Math.Max(perMetre * SameTowerM, 1e-9);
+        foreach (var was in looked)
+        {
+            var at = BuiltSite.Round(was).At;
+            int laid = parts.FindIndex(from, p => p.Kind == PartKinds.Sign && p.Class == "tower" && (BuiltSite.Round(p).At - at).Length <= near);
+            if (laid >= 0) (parts[laid].Roof, parts[laid].Storeys, parts[laid].Turn, parts[laid].Kept) = (was.Roof, was.Storeys, was.Turn, true);
+            else if (standing.Contains((was.At[0], was.At[1]))) parts.Add(was.Clone());
+        }
+    }
 
     public static BuiltThing Rebuilt(BuiltSite site, BuiltThing place, Trace trace, bool kept = true)
     {
         site = site.In(Manners.Of(place));
-        var rebuilt = Without(place);
+        var rebuilt = Without(place, site.UnitsPerMetre);
         int from = rebuilt.Parts.Count;
         var streets = rebuilt.Parts.Where(BuiltSite.IsRoad).Select(p => new Settlements.Street(Points(p), p.Class, false)).ToList();
         Enclosures.Wall(site, trace.Corners, streets, trace.Masonry, rebuilt.Parts, trace.Gates, trace.Towers, trace.Ditch);
         for (int i = from; i < rebuilt.Parts.Count; i++) rebuilt.Parts[i].Kept = kept;
+        Relooked(place, rebuilt.Parts, from, site.UnitsPerMetre);
         rebuilt.Settings[TowersSetting] = trace.Towers;
         rebuilt.Settings[DitchSetting] = trace.Ditch ? 1 : 0;
         return rebuilt;
@@ -211,11 +243,13 @@ public static class Walls
         return Rebuilt(site, place, trace with { Gates = trace.Gates.Append(gate).ToList() }, place.Parts.Any(p => Run(p) && p.Kept));
     }
 
-    public static BuiltThing Without(BuiltThing place)
+    public static BuiltThing Without(BuiltThing place, double perMetre = 0)
     {
         var posts = Posts(place);
+        var gates = Of(place)?.Gates ?? [];
+        if (perMetre <= 0) perMetre = place.Setting(BuiltThings.Scale, 0);
         var bare = place.Clone();
-        bare.Parts.RemoveAll(p => Work(p, posts));
+        bare.Parts.RemoveAll(p => Work(place, p, posts, gates, perMetre));
         return bare;
     }
 

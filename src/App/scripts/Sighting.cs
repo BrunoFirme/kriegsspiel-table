@@ -1267,7 +1267,7 @@ sealed class Sighting
 
     static void PutWithPiece(VisualInstance3D visual, bool leftOut)
     {
-        if ((visual.Layers & Table.LiveOnlyLayer) != 0) return;
+        if ((visual.Layers & (Table.LiveOnlyLayer | Table.FromAboveLayer)) != 0) return;
         uint shown = visual is Label3D ? Table.TextLayer : Table.WorldLayer;
         visual.Layers = leftOut ? (visual.Layers & ~shown) | Table.OutOfPictureLayer : (visual.Layers | shown) & ~Table.OutOfPictureLayer;
     }

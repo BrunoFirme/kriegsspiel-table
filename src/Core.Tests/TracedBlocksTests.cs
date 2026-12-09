@@ -145,4 +145,18 @@ public class TracedBlocksTests
         Spot[] old = [new(0.5 - l, 0.5 - d), new(0.5 + l, 0.5 - d), new(0.5 + l, 0.5 + d), new(0.5 - l, 0.5 + d)];
         Assert.Equal(old.Select(p => p.Stored), theatre.Select(p => p.Stored));
     }
+
+    [Fact]
+    public void A_block_moved_and_filled_again_is_found_again_among_the_town_s_parts()
+    {
+        var site = Site();
+        var town = Blocked(site, NorthBlock);
+        int block = town.Parts.FindIndex(Traces.IsBlock);
+        var moved = BuiltThings.WithPartsMoved(town, [block], BuiltGeometry.Stored(-4), 0);
+        var laid = Traces.Refilled(site, moved, [block]);
+        int now = Traces.Found(moved, block, laid);
+        Assert.NotEqual(block, now);
+        Assert.True(now >= 0 && Traces.IsBlock(laid.Parts[now]) && laid.Parts[now].At.SequenceEqual(moved.Parts[block].At), "the moved block is found where the town laid it");
+        Assert.Equal(-1, Traces.Found(moved, -1, laid));
+    }
 }

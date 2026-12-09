@@ -44,14 +44,35 @@ public static class BuiltThings
         var stands = kept.Where(k => k.Kind == PartKinds.Block).Select(k => (Part: k, Round: BuiltSite.Round(k))).ToList();
         var beds = kept.Where(k => k.Kind == PartKinds.Area && k.Class is "garden" or "orchard").ToList();
         var marks = kept.Where(k => k.Kind == PartKinds.Sign && k.At.Count >= 2).Select(At).ToList();
+        var towers = kept.Where(k => k.Kind == PartKinds.Sign && k.Class == "tower" && k.At.Count >= 2).Select(At).ToList();
         bool Covered(BuiltPart made) => made.Kind switch
         {
             PartKinds.Block when BuiltSite.Round(made) is var (at, _) =>
                 stands.Any(s => Reach(s.Part, at) <= 0 || Reach(made, s.Round.At) <= 0) || beds.Any(b => Reach(b, at) <= 0) || marks.Any(m => Reach(made, m) <= 0),
-            PartKinds.Sign => made.Class is not ("tower" or "bridge" or BuiltSite.Drawbridge or "ford") && made.At.Count >= 2 && stands.Any(s => Reach(s.Part, At(made)) <= 0),
+            PartKinds.Sign when made.Class == "tower" => made.At.Count >= 2 && towers.Any(t => (t - At(made)).Length < SameSpot),
+            PartKinds.Sign => made.Class is not ("bridge" or BuiltSite.Drawbridge or "ford") && made.At.Count >= 2 && stands.Any(s => Reach(s.Part, At(made)) <= 0),
             _ => false,
         };
         fresh.Parts.RemoveAll(Covered);
+    }
+
+    const double SameSpot = 1e-6;
+
+    static void Bridged(BuiltThing old, List<BuiltPart> fresh, List<BuiltPart> staying, double perMetre)
+    {
+        if (perMetre <= 0) return;
+        bool way = old.Kind is BuiltKinds.Road or BuiltKinds.Water;
+        var line = old.Parts.FirstOrDefault(p => p.Kind == PartKinds.Line);
+        int manner = Manners.Of(old);
+        foreach (var was in old.Parts.Where(Looks.Spans))
+        {
+            bool own = way && line != null && (was.Surface != BuiltSite.BridgeSurface(manner, line.Class, line.Surface) || was.SizePercent != BuiltSite.DeckPercent(line.Class));
+            if (!was.Kept && !own) continue;
+            var middle = BuiltSite.Round(was).At;
+            var now = fresh.FirstOrDefault(p => Looks.Spans(p) && BuiltSite.OnDeck(p, middle, perMetre) != null);
+            if (now != null) (now.Surface, now.SizePercent, now.Kept) = (was.Surface, was.SizePercent, was.Kept);
+            if (now != null || way) staying.RemoveAll(s => Looks.Spans(s) && s.At.SequenceEqual(was.At));
+        }
     }
 
     public static BuiltThing Remade(BuiltSite site, BuiltThing old, int seed)
@@ -62,7 +83,7 @@ public static class BuiltThings
         double walls = old.Setting(Settlements.Walls, 0);
         var byHand = walls >= Settlements.WalledFrom && walls < Settlements.BastionedFrom ? Walls.ByHand(old) : null;
         if (byHand != null && seed != old.Seed) byHand = byHand with { Gates = [] };
-        var staying = (old.Kind == BuiltKinds.Settlement ? Walls.Without(old) : old).Parts.Where(p => p.Kept).Select(p => p.Clone()).ToList();
+        var staying = (old.Kind == BuiltKinds.Settlement ? Walls.Without(old, site.UnitsPerMetre) : old).Parts.Where(p => p.Kept).Select(p => p.Clone()).ToList();
         var given = BuiltGeometry.Points(old.Outline).Select(Spot.Of).ToList();
         BuiltThing fresh = old.Kind switch
         {
@@ -83,6 +104,8 @@ public static class BuiltThings
         else if (old.Settings.TryGetValue(Manners.Setting, out double kept)) fresh.Settings[Manners.Setting] = kept;
         else fresh.Settings.Remove(Manners.Setting);
         if (site.UnitsPerMetre > 0) fresh.Settings.TryAdd(Scale, site.UnitsPerMetre);
+        Bridged(old, fresh.Parts, staying, site.UnitsPerMetre);
+        if (old.Kind == BuiltKinds.Settlement) Walls.Relooked(old, fresh.Parts, 0, site.UnitsPerMetre);
         Cleared(fresh, staying);
         foreach (var works in site.Others.Where(o => o.Kind == BuiltKinds.Works))
             if (Works.Cleared(fresh, works, site.UnitsPerMetre) is { } clear) fresh.Parts = clear.Parts;

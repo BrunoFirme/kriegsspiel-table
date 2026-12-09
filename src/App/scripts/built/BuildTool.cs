@@ -1034,8 +1034,8 @@ sealed class BuildTool
         }
         var a = BuiltGeometry.ToSheet(sheet, from);
         var b = BuiltGeometry.ToSheet(sheet, to);
-        var moved = PickedParts is { Count: > 0 } parts ? Refilled(BuiltThings.WithPartsMoved(thing, parts, b.X - a.X, b.Y - a.Y), parts) : BuiltGeometry.Moved(thing, b.X - a.X, b.Y - a.Y);
-        _c.S.Do(new SetBuilt { Thing = moved });
+        if (PickedParts is { Count: > 0 } parts) Relaid(BuiltThings.WithPartsMoved(thing, parts, b.X - a.X, b.Y - a.Y), parts);
+        else _c.S.Do(new SetBuilt { Thing = BuiltGeometry.Moved(thing, b.X - a.X, b.Y - a.Y) });
     }
 
     BuiltThing? GateDragged(BuiltThing thing, SheetDef sheet, Vec2 from, Vec2 to)
@@ -1181,11 +1181,17 @@ sealed class BuildTool
     {
         if (_c.Tool != Tool.Build || Picked is not { } thing || !_c.S.CanEdit(Layers.Umpire)) return false;
         double radians = degrees * Math.PI / 180;
-        _c.S.Do(new SetBuilt { Thing = PickedParts is { Count: > 0 } parts ? Refilled(BuiltThings.WithPartsTurned(thing, parts, radians), parts) : BuiltThings.Turned(thing, radians) });
+        if (PickedParts is { Count: > 0 } parts) Relaid(BuiltThings.WithPartsTurned(thing, parts, radians), parts);
+        else _c.S.Do(new SetBuilt { Thing = BuiltThings.Turned(thing, radians) });
         return true;
     }
 
-    BuiltThing Refilled(BuiltThing changed, IReadOnlyList<int> parts) => SheetOf(changed.Sheet) is { } sheet ? Traces.Refilled(Site(_c.S, sheet, changed.Id), changed, parts) : changed;
+    void Relaid(BuiltThing changed, IReadOnlyList<int> parts)
+    {
+        var laid = SheetOf(changed.Sheet) is { } sheet ? Traces.Refilled(Site(_c.S, sheet, changed.Id), changed, parts) : changed;
+        _c.S.Do(new SetBuilt { Thing = laid });
+        if (!ReferenceEquals(laid, changed)) Pick(_picked, Traces.Found(changed, _part, laid), _alone);
+    }
 
     bool Add(Vec2 g)
     {
@@ -1213,7 +1219,7 @@ sealed class BuildTool
     {
         if ((P.Mode == BuildPrefs.Pick || Doing == BuildPrefs.Things) && Picked is { } thing && PickedParts is { Count: > 0 } parts && _c.S.CanEdit(Layers.Umpire))
         {
-            _c.S.Do(new SetBuilt { Thing = Refilled(BuiltThings.WithPartsSized(thing, parts, up ? PartStep : 1 / PartStep), parts) });
+            Relaid(BuiltThings.WithPartsSized(thing, parts, up ? PartStep : 1 / PartStep), parts);
             return;
         }
         P.Brush = Math.Clamp(Brush * (up ? 1.15f : 1 / 1.15f), LeastBrush(_c.S), MostBrush(_c.S));

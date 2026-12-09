@@ -1024,4 +1024,47 @@ static class BuildToolTests
                     Check.That(!thatch || form is not (Form.Mansard or Form.Pyramid or Form.Flat or Form.Dome or Form.Vault), $"{cls} by {Manners.Id(builds)}: {cover} on a {form} roof");
                 }
     }
+
+    [NodeTest]
+    static async Task A_drawn_block_turned_and_moved_stays_in_hand_while_its_houses_are_laid_again(TestRunner r)
+    {
+        var t = await Ground(r);
+        var build = t.Table.Build;
+        var sheet = t.S.View.Sheets[0];
+        Spot On(Vec2 at) => Spot.Of(BuiltGeometry.ToSheet(sheet, at));
+        var site = BuildTool.Site(t.S, sheet);
+        var corners = new[] { new Vec2(-3, -3), new Vec2(3, -3), new Vec2(3, 3), new Vec2(-3, 3) };
+        var town = Traces.WithBlock(site, Settlements.Lay(site, sheet.Id, On(new Vec2(0, 0)), TownReach, TownSeed, 0.6, 0, 0), corners.Select(On).ToList());
+        t.S.Do(new LayBuilt { Thing = town });
+        t.Table.Rig.Frame(Coords.ToWorld(new Vec2(0, 0)), BlockView);
+        await r.Frames(2);
+        static Vec2 Within(System.Collections.Generic.IReadOnlyList<Vec2> ring, double u, double v) =>
+            new(ring[0].X + (ring[1].X - ring[0].X) * u + (ring[3].X - ring[0].X) * v, ring[0].Z + (ring[1].Z - ring[0].Z) * u + (ring[3].Z - ring[0].Z) * v);
+        var laid = t.S.View.Built.Single();
+        double near = t.Table.Overlay.Px(ToolPickPx), perMetre = t.S.View.BuiltPerMetre ?? 0;
+        bool OnBlock(Vec2 at) => BuiltThings.Nearest(laid, On(at), near, perMetre) is var (part, reach) && part >= 0 && reach < near && Traces.IsBlock(laid.Parts[part]);
+        var grip = Enumerable.Range(1, Spots).SelectMany(i => Enumerable.Range(1, Spots).Select(j => (U: i / (Spots + 1.0), V: j / (Spots + 1.0))))
+            .FirstOrDefault(s => OnBlock(Within(corners, s.U, s.V)), (U: -1.0, V: -1.0));
+        Check.That(grip.U >= 0, "bare ground in the block lies under the pointer");
+        t.Table.Settings.Build.Do(BuildPrefs.Pick);
+        bool InHand() => build.PickedPart is { } held && Traces.IsBlock(held) && held.Kept;
+        for (int i = 0; i < ClicksToAPart && !InHand(); i++)
+        {
+            build.Press(Within(corners, grip.U, grip.V), false);
+            build.Release();
+            await r.Frame();
+        }
+        Check.That(InHand(), "clicks on bare ground in the block pick it");
+        int before = build.PickedParts.Single();
+        Check.That(build.Turn(30), "Q and E turn it");
+        await r.Frames(2);
+        Check.That(InHand() && build.PickedParts.Single() != before, $"turned and filled again, the block is still in hand: part {before} is now {build.PickedParts.Single()}");
+        var held = build.PickedPart!.At.ToList();
+        var from = Within(BuiltGeometry.Points(held).Select(p => BuiltGeometry.ToWorld(sheet, p)).ToList(), grip.U, grip.V);
+        await Drag(r, build, from, from + new Vec2(1, 0));
+        Check.That(InHand() && !build.PickedPart!.At.SequenceEqual(held), "moved, it is still in hand");
+    }
+
+    const int Spots = 9, ClicksToAPart = 2;
+    const float BlockView = 2, ToolPickPx = 12;
 }

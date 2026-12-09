@@ -15,6 +15,10 @@ public static class Traces
         changed.Kind == BuiltKinds.Settlement && site.UnitsPerMetre > 0 && parts.Any(i => i >= 0 && i < changed.Parts.Count && IsBlock(changed.Parts[i]))
             ? BuiltThings.Remade(site, changed, changed.Seed) : changed;
 
+    public static int Found(BuiltThing before, int part, BuiltThing after) =>
+        part < 0 || part >= before.Parts.Count ? -1
+            : after.Parts.FindIndex(p => p.Kept && p.Kind == before.Parts[part].Kind && p.Class == before.Parts[part].Class && p.At.SequenceEqual(before.Parts[part].At));
+
     public static BuiltThing? Holder(IEnumerable<BuiltThing> built, string sheet, Spot at) =>
         built.Where(b => b.Sheet == sheet && b.Kind == BuiltKinds.Settlement && !BuiltThings.Fixed(b))
             .Select(b => (Place: b, Round: BuiltThings.Round(b))).Where(b => (b.Round.At - at).Length <= b.Round.Reach)
