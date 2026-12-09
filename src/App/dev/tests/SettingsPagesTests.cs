@@ -75,4 +75,17 @@ static class SettingsPagesTests
             pages.Root.QueueFree();
         }
     }
+
+    [NodeTest]
+    static Task A_built_in_adapter_or_a_card_of_four_gigabytes_or_less_starts_on_the_gentler_graphics(TestRunner r)
+    {
+        const int Twelve = 12288, Six = 6144, Four = 4095, Three = 3072;
+        Check.That(VideoMemory.Weak(RenderingDevice.DeviceType.IntegratedGpu, Twelve), "a built-in adapter is weak whatever memory another card of the PC has");
+        Check.That(VideoMemory.Weak(RenderingDevice.DeviceType.DiscreteGpu, Four) && VideoMemory.Weak(RenderingDevice.DeviceType.DiscreteGpu, Three), "a card of 4 GB or of 3 GB is weak");
+        Check.That(!VideoMemory.Weak(RenderingDevice.DeviceType.DiscreteGpu, Six) && !VideoMemory.Weak(RenderingDevice.DeviceType.DiscreteGpu, null), "a card of 6 GB, or one whose memory is not known, is not");
+        var cfg = new Settings();
+        cfg.FitToCard(VideoMemory.Weak(RenderingDevice.DeviceType.DiscreteGpu, Four), 3840L * 2160);
+        Check.That(cfg.Antialias == Settings.AntialiasGentle && cfg.RenderScale == Settings.RenderScaleMin, $"on a 4K screen it starts at 2 samples and half the pixels: {cfg.Antialias}, {cfg.RenderScale}");
+        return Task.CompletedTask;
+    }
 }

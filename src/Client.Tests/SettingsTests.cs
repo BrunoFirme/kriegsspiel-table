@@ -247,7 +247,7 @@ public class SettingsTests
         Assert.Equal(
             "{\"Keys\":{\"Keys\":{\"ruler\":\"R\"}},\"CaptureToClipboard\":true,\"CaptureToFolder\":true,\"CaptureFolder\":\"C\",\"CaptureScale\":4,"
             + "\"SightingFormat\":\"round\",\"SightingFirstPerson\":false,\"SightingViewshed\":false,\"SightingLens\":60,\"SightingFacing\":null,\"SightingEyeShare\":1,\"SightingWatch\":1.7,\"SightingHideText\":false,\"SightingScale\":0,\"SightingLines\":\"block\",\"SightingLineBlur\":0.04,\"SightingKeep\":false,\"CaptureGif\":false,\"GifLarge\":false,\"CaptureProfiles\":{},\"CaptureBoxed\":false,\"CaptureBoxes\":{},\"BoxProfiles\":{},\"LastName\":\"\",\"LastAddress\":\"127.0.0.1\",\"Port\":7777,\"ShareCursor\":true,\"FaceText\":true,\"LabelPlates\":false,\"WheelTurnsHovered\":false,\"HeadBob\":true,\"HeadBobStrength\":0.35,\"NameTags\":true,\"HoverLightsCarrier\":false,\"LiftHeight\":2.4,"
-            + "\"LetteringReach\":250,\"ReduceFarDetail\":false,\"MakerTools\":false,\"AgentOn\":false,\"AgentPort\":7796,\"AgentToken\":\"\",\"FaceTextScale\":1,\"ShowCursors\":true,\"ShowZones\":true,\"UiScale\":1,\"Tint\":\"\",\"Antialias\":2,\"SmoothFineEdges\":false,\"ShadowDetail\":1,\"ContactShade\":false,\"LampReachM\":4000,\"RaisedReachM\":4000,\"RaisedDetailM\":800,\"EyeHaze\":true,\"EyeSun\":true,\"EyeRelief\":true,\"EyeFooting\":true,\"EyeGrass\":true,\"EyeClouds\":true,\"EyeFilmic\":true,\"GroundSlots\":16,\"EyeFovDeg\":85,\"EyeGrassReachM\":24,\"WindowMode\":0,\"VSync\":true,\"FrameLimit\":0,\"RestWhenIdle\":true,\"ShowFrameRate\":false,\"Renderer\":\"vulkan\",\"FarDetail\":1,\"RenderScale\":1,\"MapPictureMemory\":0,\"SoundVolume\":0.6,\"SoundMuted\":false,\"SoundInBackground\":false,"
+            + "\"LetteringReach\":250,\"ReduceFarDetail\":false,\"MakerTools\":false,\"AgentOn\":false,\"AgentPort\":7796,\"AgentToken\":\"\",\"FaceTextScale\":1,\"ShowCursors\":true,\"ShowZones\":true,\"UiScale\":1,\"Tint\":\"\",\"Antialias\":2,\"SmoothFineEdges\":false,\"ShadowDetail\":1,\"ContactShade\":false,\"LampReachM\":4000,\"RaisedReachM\":4000,\"RaisedDetailM\":800,\"EyeHaze\":true,\"EyeSun\":true,\"EyeRelief\":true,\"EyeFooting\":true,\"EyeGrass\":true,\"EyeClouds\":true,\"EyeFilmic\":true,\"GroundSlots\":16,\"EyeFovDeg\":85,\"EyeGrassReachM\":24,\"WindowMode\":0,\"VSync\":true,\"FrameLimit\":0,\"RestWhenIdle\":true,\"ShowFrameRate\":false,\"Renderer\":\"vulkan\",\"FarDetail\":1,\"RenderScale\":1,\"FittedToCard\":false,\"MapPictureMemory\":0,\"SoundVolume\":0.6,\"SoundMuted\":false,\"SoundInBackground\":false,"
             + "\"CameraAt\":{},\"CameraViews\":{},\"PanelPos\":{},\"PanelSize\":{},\"StripSize\":30,\"StripHidden\":[],\"TopLine\":true,\"TopLineWidth\":1,\"PenInk\":\"#1a1a1a\",\"PenMetres\":null,\"PenUnits\":null,\"NameMetres\":null,\"NameUnits\":null,\"NameInk\":\"\",\"NameAlign\":\"left\",\"NameSpacing\":0,\"NameFont\":\"serif\",\"NameBold\":false,\"NameItalic\":false,\"PenOpacity\":1,"
             + "\"DrawMode\":\"free\",\"DrawLayer\":{},\"HiddenLayers\":{},\"HiddenSheets\":{},\"Decal\":{},\"RulerPins\":{},\"DecalTurn\":0,\"DecalGrowth\":1,\"FormationRanks\":{},\"RangeMetres\":null,\"RangeUnits\":null,\"CircleMetres\":null,\"CircleUnits\":null,\"DiceHand\":{},\"PiecesPack\":null,\"PiecesTab\":0,"
             + "\"ShapeKind\":\"line\",\"FillReach\":0.12,\"FillStopsAtGrid\":true,\"LeftWidth\":300,\"RightWidth\":320,\"LogHeight\":200,\"LeftOpen\":true,\"LeftPage\":\"pieces\","
@@ -316,6 +316,35 @@ public class SettingsTests
         Assert.Equal("Bruno", back.LastName);
         Assert.Equal(new[] { 1f, 2f }, back.CameraAt["feud"]);
         Assert.Equal("Ctrl+R", back.Keys.Of("roll"));
+    }
+
+    [Fact]
+    public void A_weak_card_still_on_the_usual_graphics_starts_gentler_once_and_a_chosen_setting_is_left_alone()
+    {
+        const long FullHd = 1920L * 1080, Qhd = 2560L * 1440, UltraHd = 3840L * 2160;
+        const float ThreeQuarters = 0.75f;
+        Assert.Equal(Settings.RenderScaleNative, Settings.GentleScale(FullHd));
+        Assert.Equal(ThreeQuarters, Settings.GentleScale(Qhd));
+        Assert.Equal(Settings.RenderScaleMin, Settings.GentleScale(UltraHd));
+        var strong = new Settings();
+        Assert.True(strong.FitToCard(weak: false, UltraHd));
+        Assert.Equal((Settings.AntialiasUsual, Settings.RenderScaleNative), (strong.Antialias, strong.RenderScale));
+        var weak = new Settings();
+        Assert.True(weak.FitToCard(weak: true, Qhd));
+        Assert.Equal((Settings.AntialiasGentle, ThreeQuarters), (weak.Antialias, weak.RenderScale));
+        weak.Antialias = Settings.AntialiasUsual;
+        weak.RenderScale = Settings.RenderScaleNative;
+        Assert.False(weak.FitToCard(weak: true, UltraHd));
+        Assert.Equal((Settings.AntialiasUsual, Settings.RenderScaleNative), (weak.Antialias, weak.RenderScale));
+        var chosen = new Settings { Antialias = 0 };
+        chosen.FitToCard(weak: true, UltraHd);
+        Assert.Equal((0, Settings.RenderScaleNative), (chosen.Antialias, chosen.RenderScale));
+        weak.Save();
+        Assert.False(Settings.Load().FitToCard(weak: true, FullHd));
+        File.WriteAllText(_file, "{\"Antialias\":2,\"RenderScale\":1}");
+        var older = Settings.Load();
+        Assert.True(older.FitToCard(weak: true, UltraHd));
+        Assert.Equal((Settings.AntialiasGentle, Settings.RenderScaleMin), (older.Antialias, older.RenderScale));
     }
 
     [Fact]

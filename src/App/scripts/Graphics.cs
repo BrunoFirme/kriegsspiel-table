@@ -39,6 +39,16 @@ static class Graphics
 
     public static void ApplyFrames(Settings cfg) => Engine.MaxFps = cfg.FramesAtMost(Resting);
 
+    public static void FitToCard(Settings cfg)
+    {
+        var screen = DisplayServer.ScreenGetSize(DisplayServer.WindowGetCurrentScreen());
+        bool weak = VideoMemory.Weak(RenderingServer.GetVideoAdapterType(), VideoMemory.MegabytesOnCard());
+        if (!cfg.FitToCard(weak, (long)screen.X * screen.Y)) return;
+        cfg.Save();
+        GD.Print($"[graphics] {RenderingServer.GetVideoAdapterName()} ({RenderingServer.GetVideoAdapterType()}, {VideoMemory.MegabytesOnCard()?.ToString() ?? "unknown"} MB) on a {screen.X}x{screen.Y} screen "
+            + $"(screen {DisplayServer.WindowGetCurrentScreen()} of {DisplayServer.GetScreenCount()}): {(weak ? "weak" : "not weak")}, smooth edges {cfg.Antialias}, render scale {cfg.RenderScale}");
+    }
+
     public static string RendererNote(string chosen) =>
         chosen == RendererNow ? ""
         : chosen == AskedAtStart ? $"{RendererName(chosen)} did not start on this card: drawing through {RendererName(RendererNow)}."

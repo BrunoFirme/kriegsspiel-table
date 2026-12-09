@@ -68,7 +68,8 @@ public sealed class Settings
     public static float Fitted(float windowsScale, float windowHeight) =>
         Math.Clamp(Math.Max(windowsScale, MathF.Floor(windowHeight / ReferenceHeight + 1 - NextStepFrom)), 1f, FittedMost);
     public float UiScaleFor(float windowsScale, float windowHeight) => Fitted(windowsScale, windowHeight) * UiScale;
-    public int Antialias { get; set; } = 2;
+    public int Antialias { get; set; } = AntialiasUsual;
+    public const int AntialiasUsual = 2, AntialiasGentle = 1;
     public bool SmoothFineEdges { get; set; }
     public int ShadowDetail { get; set; } = ShadowDetailDefault;
     public const int ShadowDetailDefault = 1, ShadowDetailMost = 2;
@@ -111,6 +112,22 @@ public sealed class Settings
     public const int FarDetailDefault = 1, FarDetailMost = 2;
     public float RenderScale { get; set; } = RenderScaleNative;
     public const float RenderScaleMin = 0.5f, RenderScaleNative = 1f, RenderScaleMax = 2f;
+    public bool FittedToCard { get; set; }
+    public const int WeakCardMegabytes = 4096;
+    public const long GentlePixels = 2_800_000;
+    static readonly float[] GentleScales = { RenderScaleNative, 0.75f };
+    public static float GentleScale(long screenPixels) => GentleScales.FirstOrDefault(s => screenPixels * s * s <= GentlePixels, RenderScaleMin);
+
+    public bool FitToCard(bool weak, long screenPixels)
+    {
+        if (FittedToCard) return false;
+        FittedToCard = true;
+        if (!weak || Antialias != AntialiasUsual || RenderScale != RenderScaleNative) return true;
+        Antialias = AntialiasGentle;
+        RenderScale = GentleScale(screenPixels);
+        return true;
+    }
+
     public int MapPictureMemory { get; set; }
     public static readonly int[] MapPictureMemoryChoices = { 0, 256, 512, 1024, 2048, 4096, 8192 };
     public float SoundVolume { get; set; } = 0.6f;

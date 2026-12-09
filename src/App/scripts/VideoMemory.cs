@@ -22,6 +22,9 @@ static class VideoMemory
         return _onCard;
     }
 
+    public static bool Weak(Godot.RenderingDevice.DeviceType adapter, int? megabytes) =>
+        adapter is Godot.RenderingDevice.DeviceType.IntegratedGpu or Godot.RenderingDevice.DeviceType.Cpu || megabytes is <= Settings.WeakCardMegabytes;
+
     public static int SuggestedPictureMegabytes() =>
         MegabytesOnCard() is { } mb ? Math.Clamp(mb / PictureShare, LeastPictureMegabytes, MostPictureMegabytes) : UnknownPictureMegabytes;
 

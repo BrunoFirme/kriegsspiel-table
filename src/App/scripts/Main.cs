@@ -86,6 +86,7 @@ public partial class Main : Node
         Pointer.Watch(GetTree().Root);
         if (!devRun)
         {
+            Graphics.FitToCard(_cfg);
             Graphics.ApplyDisplay(_cfg);
             FramePace.Install(this, _cfg);
         }
