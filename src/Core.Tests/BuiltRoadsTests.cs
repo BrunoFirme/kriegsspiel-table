@@ -86,6 +86,91 @@ public class BuiltRoadsTests
         Assert.Equal("ford", Assert.Single(track.Parts, p => p.Kind == PartKinds.Sign).Class);
     }
 
+    const double ValleyTop = 0.8, ValleyDeep = 0.16, RiverHalf = 7.5 / MetresToTheUnit, LandHalf = 9.5 / MetresToTheUnit;
+
+    static BuiltThing DrawnRiver() => new() { Kind = BuiltKinds.Water, Parts = { BuiltSite.Line("river", [new Spot(30, 5), new Spot(30, 55)]) } };
+
+    static List<Spot> Ends(BuiltPart bridge) => BuiltGeometry.Points(bridge.At).Select(Spot.Of).Skip(1).ToList();
+
+    [Fact]
+    public void A_road_over_a_drawn_river_is_carried_on_a_span_from_bank_to_bank_up_to_the_top_of_each_bank()
+    {
+        var valley = ReliefGrid.Flat(Side, Side);
+        for (int y = 0; y < valley.Rows; y++)
+            for (int x = 0; x < valley.Cols; x++)
+                valley.H[y * valley.Cols + x] = (float)(ValleyDeep / Side * Math.Min(Math.Abs(x * Side / (valley.Cols - 1) - 30) / ValleyTop, 1));
+        var deep = Site(valley, DrawnRiver());
+        var bridge = Assert.Single(BuiltRoads.Lay(deep, "s", [new Spot(10, 30), new Spot(50, 30)], "road", false).Parts, p => p.Kind == PartKinds.Sign);
+        Assert.Equal("bridge", bridge.Class);
+        Assert.Equal(6, bridge.At.Count);
+        foreach (var end in Ends(bridge))
+        {
+            Assert.InRange(Math.Abs(end.X - 30), ValleyTop * 0.9, ValleyTop * 1.2);
+            Assert.True(deep.HeightAt(end) >= ValleyDeep * 0.9, $"the end at {end} stands on the bank top: {deep.HeightAt(end):0.000} of {ValleyDeep}");
+        }
+        var flat = Site(null, DrawnRiver());
+        var level = Assert.Single(BuiltRoads.Lay(flat, "s", [new Spot(10, 30), new Spot(50, 30)], "road", false).Parts, p => p.Kind == PartKinds.Sign);
+        Assert.All(Ends(level), end => Assert.InRange(Math.Abs(end.X - 30), LandHalf * 0.9, LandHalf * 1.1));
+        var slant = Assert.Single(BuiltRoads.Lay(flat, "s", [new Spot(10, 10), new Spot(50, 50)], "road", false).Parts, p => p.Kind == PartKinds.Sign);
+        Assert.All(Ends(slant), end => Assert.True(Math.Abs(end.X - 30) > RiverHalf, $"a slanting span reaches past the river's bank: {end}"));
+        var town = Settlements.Lay(Site(null, DrawnRiver()), "s", new Spot(30, 30), 5, 4, 0.7, 0, 0);
+        var spans = town.Parts.Where(p => p.Kind == PartKinds.Sign && p.Class == "bridge").ToList();
+        Assert.NotEmpty(spans);
+        Assert.All(spans, span => Assert.True(span.At.Count == 6 && Ends(span).All(e => Math.Abs(e.X - 30) > RiverHalf), "a town street crosses the river on a span"));
+    }
+
+    static BuiltPart Bridged(int manner, string road, string? surface = null) =>
+        BuiltRoads.Lay(new BuiltSite { Width = Side, Height = Side, UnitsPerMetre = 1 / MetresToTheUnit, Manner = manner, Others = [DrawnRiver()] }, "s",
+            [new Spot(10, 30), new Spot(50, 30)], road, false, surface).Parts.Single(p => p.Kind == PartKinds.Sign && p.Class == "bridge");
+
+    [Fact]
+    public void A_bridge_is_timber_or_stone_by_its_culture_and_road_and_as_wide_as_its_road()
+    {
+        Assert.Equal(Looks.Flags, Bridged(Manners.Gothic, "road").Surface);
+        Assert.Equal(Looks.Planks, Bridged(Manners.Gothic, "lane").Surface);
+        Assert.Equal(Looks.Planks, Bridged(Manners.Gothic, "track").Surface);
+        Assert.Equal(Looks.Planks, Bridged(Manners.Rus, "road").Surface);
+        Assert.Equal(Looks.Planks, Bridged(Manners.Tribal, "road").Surface);
+        Assert.Equal(Looks.Flags, Bridged(Manners.Roman, "chaussee").Surface);
+        Assert.Equal(Looks.Flags, Bridged(Manners.Soviet, "road").Surface);
+        Assert.Equal(Looks.Planks, Bridged(Manners.Gothic, "road", Looks.Planks).Surface);
+        Assert.Equal(Looks.Flags, Bridged(Manners.Rus, "road", Looks.Cobbles).Surface);
+        double Half(string road) => BuiltSite.DeckHalfOf(Bridged(Manners.Gothic, road));
+        Assert.Equal(BuiltSite.DeckWideM / 2, Half("road"), 3);
+        Assert.True(Half("track") < Half("lane") && Half("lane") < Half("road") && Half("road") < Half("chaussee") && Half("chaussee") < Half("highway"),
+            $"decks: track {Half("track"):0.0}, lane {Half("lane"):0.0}, road {Half("road"):0.0}, chaussee {Half("chaussee"):0.0}, highway {Half("highway"):0.0} m");
+        var highway = new BuiltThing { Kind = BuiltKinds.Road, Parts = { BuiltSite.Line("highway", [new Spot(5, 30), new Spot(55, 30)]) } };
+        var river = BuiltRoads.Lay(new BuiltSite { Width = Side, Height = Side, UnitsPerMetre = 1 / MetresToTheUnit, Manner = Manners.Gothic, Others = [highway] }, "s",
+            [new Spot(30, 5), new Spot(30, 55)], "river", false);
+        var over = Assert.Single(river.Parts, p => p.Kind == PartKinds.Sign);
+        Assert.Equal(BuiltSite.DeckPercent("highway"), over.SizePercent);
+        Assert.True(Math.Abs(BuiltGeometry.Points(over.At).Select(Spot.Of).Skip(1).Sum(e => e.Y - 30)) < 1e-6 && over.At.Count == 6, "a river laid across a highway leaves it a span");
+    }
+
+    const double WiderBy = 1.5;
+
+    [Fact]
+    public void A_road_given_planks_lays_its_bridges_in_timber_and_one_bridge_can_be_given_stone()
+    {
+        var road = BuiltRoads.Lay(new BuiltSite { Width = Side, Height = Side, UnitsPerMetre = 1 / MetresToTheUnit, Manner = Manners.Gothic, Others = [DrawnRiver()] }, "s",
+            [new Spot(10, 30), new Spot(50, 30)], "road", false);
+        int line = road.Parts.FindIndex(p => p.Kind == PartKinds.Line), span = road.Parts.FindIndex(Looks.Spans);
+        Assert.Equal(Looks.Flags, road.Parts[span].Surface);
+        var middle = Spot.Of(BuiltGeometry.Points(road.Parts[span].At)[0]);
+        var river = DrawnRiver();
+        var (onRoad, reach) = BuiltThings.Nearest(road, middle, 0, 1 / MetresToTheUnit);
+        Assert.Equal(span, onRoad);
+        Assert.True(reach < BuiltThings.Nearest(river, middle, 0, 1 / MetresToTheUnit).Reach, "a click on the deck picks the bridge before the road it carries and the river under it");
+        var planked = Looks.WithSurface(road, line, Looks.Planks);
+        Assert.Equal(Looks.Planks, planked.Parts[span].Surface);
+        var stone = Looks.WithSurface(planked, span, Looks.Flags);
+        Assert.Equal(Looks.Flags, stone.Parts[span].Surface);
+        Assert.Equal(Looks.Planks, stone.Parts[line].Surface);
+        var wider = BuiltThings.WithPartSized(stone, span, WiderBy);
+        Assert.Equal(BuiltSite.DeckHalfOf(stone.Parts[span]) * WiderBy, BuiltSite.DeckHalfOf(wider.Parts[span]), 3);
+        Assert.Equal(stone.Parts[span].At, wider.Parts[span].At);
+    }
+
     [Fact]
     public void A_road_that_finds_its_way_goes_round_the_hill()
     {

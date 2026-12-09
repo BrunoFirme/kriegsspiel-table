@@ -6,11 +6,14 @@ namespace KTable.App;
 
 static class RaisedArcades
 {
-    const int ArcSteps = 6;
+    const int ArcSteps = 6, DeckSteps = 4, TrestleSteps = 2;
     const float SinkM = 0.6f, KeyM = 0.4f, LeastOpenM = 1.2f, AqueductWideM = 2.6f, AqueductBayM = 6, AqueductPierM = 1.6f, ChannelM = 1.4f, AqueductLiftM = 3;
-    const float BridgeWideM = 7.2f, BridgeBayM = 9, BridgePierM = 1.8f, BridgeDeckM = 1.2f, BridgeLiftM = 1.6f, RiseShare = 0.1f, MostRiseM = 8, WaterDeepM = 2, BankM = 0.3f;
-    const float ParapetM = 0.9f, ParapetWideM = 0.4f, AbutmentM = 3;
+    public const float BridgeWideM = (float)KTable.Core.Model.BuiltSite.DeckWideM;
+    const float BridgeBayM = 9, BridgePierM = 1.8f, BridgeDeckM = 1.2f, BridgeLiftM = 1.6f, RiseShare = 0.1f, MostRiseM = 8, WaterDeepM = 2, BankM = 0.3f;
+    const float ParapetM = 0.9f, ParapetWideM = 0.4f, AbutmentM = BuiltShapes.AbutmentM;
     const float PlankLiftM = 0.8f, PlankM = 0.3f, PlankWideM = 4.5f, PostM = 0.35f, PostHighM = 4.5f;
+    const float TrestleBayM = 5, TrestleLiftM = 1.2f, TrestleRiseShare = 0.04f, MostTrestleRiseM = 4, PileM = 0.32f, PileEveryM = 2.4f, CapM = 0.35f;
+    const float RailM = 1.05f, RailPostM = 0.16f, RailBarM = 0.12f;
 
     public static void Prism(RaisedMesh m, Vector3 a, Vector3 b, Vector3 side, float lowA, float topA, float lowB, float topB, RaisedMesh.Paint paint, bool ends = true)
     {
@@ -20,58 +23,95 @@ static class RaisedArcades
         m.Face([la with { Y = lowA }, lb with { Y = lowB }, lb with { Y = topB }, la with { Y = topA }], -side, along, la with { Y = lowA }, paint);
         m.Face([ra with { Y = lowA }, rb with { Y = lowB }, rb with { Y = topB }, ra with { Y = topA }], side, along, ra with { Y = lowA }, paint);
         if (!ends) return;
-        m.Face([la with { Y = lowA }, ra with { Y = lowA }, ra with { Y = topA }, la with { Y = topA }], -along, side, la with { Y = lowA }, paint);
-        m.Face([lb with { Y = lowB }, rb with { Y = lowB }, rb with { Y = topB }, lb with { Y = topB }], along, side, lb with { Y = lowB }, paint);
+        End(m, a, side, lowA, topA, -along, paint);
+        End(m, b, side, lowB, topB, along, paint);
+    }
+
+    static void End(RaisedMesh m, Vector3 at, Vector3 side, float low, float top, Vector3 facing, RaisedMesh.Paint paint) =>
+        m.Face([(at - side) with { Y = low }, (at + side) with { Y = low }, (at + side) with { Y = top }, (at - side) with { Y = top }], facing, side, (at - side) with { Y = low }, paint);
+
+    static int Bays(float length, float bay) => Math.Max(1, (int)Math.Round(length / bay));
+
+    static float[] Knots(float length, int bays, int steps)
+    {
+        int n = Math.Max(1, bays * steps);
+        var knots = new float[n + 1];
+        for (int i = 0; i <= n; i++) knots[i] = length * i / n;
+        return knots;
+    }
+
+    static float Humped(float x, float length, float lowA, float lowB, float crown)
+    {
+        float half = length / 2, t = Mathf.Clamp(x <= half ? x / half : (length - x) / half, 0, 1);
+        return Mathf.Lerp(x <= half ? lowA : lowB, crown, 1 - (1 - t) * (1 - t));
+    }
+
+    static void Band(RaisedMesh m, Vector3 a, Vector3 along, Vector3 side, float[] knots, Func<float, float> low, Func<float, float> top, RaisedMesh.Paint paint)
+    {
+        for (int i = 0; i + 1 < knots.Length; i++)
+        {
+            float x0 = knots[i], x1 = knots[i + 1];
+            Prism(m, a + along * x0, a + along * x1, side, low(x0), top(x0), low(x1), top(x1), paint, false);
+        }
+        End(m, a + along * knots[0], side, low(knots[0]), top(knots[0]), -along, paint);
+        End(m, a + along * knots[^1], side, low(knots[^1]), top(knots[^1]), along, paint);
     }
 
     static void Run(RaisedMesh m, Vector3 a, Vector3 b, float deckA, float deckB, Func<Vector3, float> ground, float halfWide, float bayM, float pierM, float bandM,
+        RaisedMesh.Paint paint, bool pierAtEnds, float deepM = 0)
+    {
+        float length = ((b - a) with { Y = 0 }).Length();
+        Run(m, a, b, x => Mathf.Lerp(deckA, deckB, length > 0 ? x / length : 0), 0, ground, halfWide, bayM, pierM, bandM, paint, pierAtEnds, deepM);
+    }
+
+    static void Run(RaisedMesh m, Vector3 a, Vector3 b, Func<float, float> deck, int steps, Func<Vector3, float> ground, float halfWide, float bayM, float pierM, float bandM,
         RaisedMesh.Paint paint, bool pierAtEnds, float deepM = 0)
     {
         float upm = m.PerMetre, length = ((b - a) with { Y = 0 }).Length();
         if (length < 1e-6f) return;
         var along = ((b - a) with { Y = 0 }) / length;
         var side = new Vector3(-along.Z, 0, along.X) * halfWide;
-        int bays = Math.Max(1, (int)Math.Round(length / (bayM * upm)));
+        int bays = Bays(length, bayM * upm);
         float bay = length / bays, pier = pierM * upm, band = bandM * upm, sink = SinkM * upm;
-        float Deck(float x) => Mathf.Lerp(deckA, deckB, x / length);
         Vector3 At(float x) => a + along * x;
-        Prism(m, a, b, side, deckA - band, deckA, deckB - band, deckB, paint);
+        Band(m, a, along, side, Knots(length, bays, steps), x => deck(x) - band, deck, paint);
         for (int k = 0; k <= bays; k++)
         {
             if (!pierAtEnds && (k == 0 || k == bays)) continue;
             float x = k * bay, x0 = Mathf.Max(0, x - pier / 2), x1 = Mathf.Min(length, x + pier / 2);
             float foot = Mathf.Min(ground(At(x0)), ground(At(x1))) - sink;
-            if (Deck(x) - band > foot) Prism(m, At(x0), At(x1), side, foot, Deck(x0) - band, foot, Deck(x1) - band, paint);
+            if (deck(x) - band > foot) Prism(m, At(x0), At(x1), side, foot, deck(x0) - band, foot, deck(x1) - band, paint);
         }
         for (int k = 0; k < bays; k++)
         {
             float x0 = k * bay + pier / 2, x1 = (k + 1) * bay - pier / 2;
             if (x1 <= x0) continue;
-            float r = (x1 - x0) / 2, mid = (x0 + x1) / 2, top = Deck(mid) - band, floor = ground(At(mid)) - deepM * upm, spring = top - r - KeyM * upm;
+            float r = (x1 - x0) / 2, mid = (x0 + x1) / 2, top = Mathf.Min(deck(x0), deck(x1)) - band, floor = ground(At(mid)) - deepM * upm, spring = top - r - KeyM * upm;
             if (spring < floor + LeastOpenM * upm)
             {
-                if (top > floor - sink) Prism(m, At(x0), At(x1), side, floor - sink, Deck(x0) - band, floor - sink, Deck(x1) - band, paint, false);
+                if (top > floor - sink) Prism(m, At(x0), At(x1), side, floor - sink, deck(x0) - band, floor - sink, deck(x1) - band, paint, false);
                 continue;
             }
-            Arch(m, At(mid), along, side, r, spring, top, paint);
+            Arch(m, At(mid), along, side, r, spring, off => deck(mid + off) - band, paint);
         }
     }
 
-    static void Arch(RaisedMesh m, Vector3 centre, Vector3 along, Vector3 side, float r, float spring, float top, RaisedMesh.Paint paint)
+    static void Arch(RaisedMesh m, Vector3 centre, Vector3 along, Vector3 side, float r, float spring, Func<float, float> top, RaisedMesh.Paint paint)
     {
-        var arc = new List<Vector3>();
+        var arc = new List<(Vector3 At, float Off)>();
         for (int i = 0; i <= ArcSteps; i++)
         {
-            float t = Mathf.Pi * (1 - i / (float)ArcSteps);
-            arc.Add(centre + along * (Mathf.Cos(t) * r) + Vector3.Up * (spring - centre.Y + Mathf.Sin(t) * r));
+            float t = Mathf.Pi * (1 - i / (float)ArcSteps), off = Mathf.Cos(t) * r;
+            arc.Add((centre + along * off + Vector3.Up * (spring - centre.Y + Mathf.Sin(t) * r), off));
         }
         for (int i = 0; i < ArcSteps; i++)
         {
-            Vector3 p = arc[i], q = arc[i + 1];
+            var (p, pOff) = arc[i];
+            var (q, qOff) = arc[i + 1];
             foreach (int face in new[] { 1, -1 })
             {
                 var o = side * face;
-                m.Face([p + o, q + o, q with { Y = top } + o, p with { Y = top } + o], o, along, p + o, paint);
+                m.Face([p + o, q + o, q with { Y = top(qOff) } + o, p with { Y = top(pOff) } + o], o, along, p + o, paint);
             }
             var inward = (centre with { Y = spring } - (p + q) / 2).Normalized();
             m.Face([p - side, q - side, q + side, p + side], inward, along, p - side, paint);
@@ -98,23 +138,57 @@ static class RaisedArcades
             Run(m, world[i], world[i + 1], deck[i], deck[i + 1], ground, AqueductWideM / 2 * upm, AqueductBayM, AqueductPierM, ChannelM, stone, true);
     }
 
-    public static void Bridge(RaisedMesh m, Vector3 centre, Vector3 axis, float spanM, Func<Vector3, float> ground, RaisedMesh.Paint stone)
+    public static void Bridge(RaisedMesh m, Vector3 centre, Vector3 axis, float spanM, float wideM, Func<Vector3, float> ground, RaisedMesh.Paint stone)
     {
-        float upm = m.PerMetre, half = (spanM / 2 + AbutmentM) * upm;
+        float upm = m.PerMetre, half = (spanM / 2 + AbutmentM) * upm, length = 2 * half;
         var flat = (axis with { Y = 0 }).Normalized();
-        Vector3 a = centre - flat * half, b = centre + flat * half;
+        Vector3 a = centre - flat * half, b = centre + flat * half, across = new Vector3(-flat.Z, 0, flat.X);
         float lowA = ground(a) + BankM * upm, lowB = ground(b) + BankM * upm;
         float crown = Mathf.Max(ground(a), ground(b)) + Mathf.Min(BridgeLiftM + spanM * RiseShare, MostRiseM) * upm;
-        var side = new Vector3(-flat.Z, 0, flat.X) * (BridgeWideM / 2 * upm);
-        Run(m, a, centre, lowA, crown, ground, BridgeWideM / 2 * upm, BridgeBayM, BridgePierM, BridgeDeckM, stone, true, WaterDeepM);
-        Run(m, centre, b, crown, lowB, ground, BridgeWideM / 2 * upm, BridgeBayM, BridgePierM, BridgeDeckM, stone, true, WaterDeepM);
+        float Deck(float x) => Humped(x, length, lowA, lowB, crown);
+        float halfWide = wideM / 2 * upm, parapet = ParapetWideM / 2 * upm;
+        Run(m, a, b, Deck, DeckSteps, ground, halfWide, BridgeBayM, BridgePierM, BridgeDeckM, stone, true, WaterDeepM);
+        var knots = Knots(length, Bays(length, BridgeBayM * upm), DeckSteps);
+        foreach (int face in new[] { 1, -1 })
+            Band(m, a + across * (face * (halfWide - parapet)), flat, across * parapet, knots, Deck, x => Deck(x) + ParapetM * upm, stone);
+    }
+
+    public static void Trestle(RaisedMesh m, Vector3 centre, Vector3 axis, float spanM, float wideM, Func<Vector3, float> ground, RaisedMesh.Paint wood)
+    {
+        float upm = m.PerMetre, half = (spanM / 2 + BuiltShapes.TrestleLandM) * upm, length = 2 * half;
+        var flat = (axis with { Y = 0 }).Normalized();
+        Vector3 a = centre - flat * half, b = centre + flat * half, across = new Vector3(-flat.Z, 0, flat.X);
+        float lowA = ground(a) + BankM * upm, lowB = ground(b) + BankM * upm;
+        float crown = Mathf.Max(ground(a), ground(b)) + Mathf.Min(TrestleLiftM + spanM * TrestleRiseShare, MostTrestleRiseM) * upm;
+        float Deck(float x) => Humped(x, length, lowA, lowB, crown);
+        float halfWide = wideM / 2 * upm, plank = PlankM * upm, cap = CapM * upm, pile = PileM / 2 * upm, rail = RailPostM / 2 * upm;
+        int bays = Bays(length, TrestleBayM * upm), piles = Math.Max(2, (int)Math.Round(wideM / PileEveryM) + 1);
+        var knots = Knots(length, bays, TrestleSteps);
+        Band(m, a, flat, across * halfWide, knots, x => Deck(x) - plank, Deck, wood);
+        for (int k = 1; k < bays; k++)
+        {
+            float x = length * k / bays, under = Deck(x) - plank;
+            var at = a + flat * x;
+            Prism(m, at - across * halfWide, at + across * halfWide, flat * (cap / 2), under - cap, under, under - cap, under, wood);
+            for (int j = 0; j < piles; j++)
+            {
+                var foot = at + across * Mathf.Lerp(pile - halfWide, halfWide - pile, j / (float)(piles - 1));
+                float bottom = ground(foot) - (WaterDeepM + SinkM) * upm;
+                if (bottom < under - cap) Post(m, foot, flat, across, pile, bottom, under - cap, wood);
+            }
+        }
         foreach (int face in new[] { 1, -1 })
         {
-            var rail = side * face - side.Normalized() * (face * ParapetWideM / 2 * upm);
-            var thick = side.Normalized() * (ParapetWideM / 2 * upm);
-            Prism(m, a + rail, centre + rail, thick, lowA, lowA + ParapetM * upm, crown, crown + ParapetM * upm, stone);
-            Prism(m, centre + rail, b + rail, thick, crown, crown + ParapetM * upm, lowB, lowB + ParapetM * upm, stone);
+            var edge = a + across * (face * (halfWide - rail));
+            foreach (float x in knots) Post(m, edge + flat * x, flat, across, rail, Deck(x), Deck(x) + RailM * upm, wood);
+            Band(m, edge, flat, across * (RailBarM / 2 * upm), knots, x => Deck(x) + (RailM - RailBarM) * upm, x => Deck(x) + RailM * upm, wood);
         }
+    }
+
+    static void Post(RaisedMesh m, Vector3 at, Vector3 along, Vector3 across, float half, float bottom, float top, RaisedMesh.Paint paint)
+    {
+        Vector3 x = along * half, z = across * half;
+        RaisedRoofs.Block(m, [at - x - z, at + x - z, at + x + z, at - x + z], bottom, top, paint);
     }
 
     public static void Drawbridge(RaisedMesh m, Vector3 centre, Vector3 axis, float spanM, Func<Vector3, float> ground, RaisedMesh.Paint wood, RaisedMesh.Paint iron)

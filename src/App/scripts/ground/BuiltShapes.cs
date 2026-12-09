@@ -17,7 +17,7 @@ readonly record struct Roofed(Vector2[] A, Vector2 From, Vector2 To, float LongP
 static class BuiltShapes
 {
     public const string Drawbridge = KTable.Core.Model.BuiltSite.Drawbridge;
-    public const float GateNearM = 20, RubbleSpillM = 2.2f, AbutmentM = 3;
+    public const float GateNearM = 20, RubbleSpillM = 2.2f, AbutmentM = 3, TrestleLandM = 1.5f;
 
     public static Vector2 Mid(Vector2[] of) => of.Aggregate(Vector2.Zero, (sum, p) => sum + p) / of.Length;
 

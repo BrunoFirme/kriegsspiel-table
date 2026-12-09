@@ -848,9 +848,11 @@ its course and let go, or **Shift+click** its corners and click the last; **Back
   last. Track, Lane, Street and Road belong to every age (water is painted, in the **Paint** tab); under the
   **Later** mark the Chaussée, lined by a tree every 9 m on either side; under **Modern** the **Highway** (a metalled
   motor road) and the **Railway**. Every line is offered on any map; roads carry pole lines on a Modern map. Trenches and wire are under **Fortifications**. With **Finds its way** the line takes the easiest path over the relief between
-  waypoints. A road bridges the water it crosses; a
-  track fords a narrow stream. A street or lane drawn inside a settlement is part of its plan when it is laid.
-  **Surface** gives a road earth, mud, sand, grass, gravel, cobbles, flags, planks or tar in place of what its kind and culture give it. A road begun or ended on the dead end of another of its kind carries that road on as one road; a way of another kind starts on that end.
+  waypoints. A road bridges the water it crosses from bank top to bank top, the deck as wide as the road: a track or lane,
+  and any road of a timber-building culture (Northern, Rus', American, Japanese, Tribal, Mongol) before the modern age,
+  crosses on timber, others on stone arches. A track fords a narrow stream. A street or lane drawn inside a settlement is part of its plan when it is laid.
+  **Surface** gives a road earth, mud, sand, grass, gravel, cobbles, flags, planks or tar in place of what its kind and culture give it;
+  planks lays its bridges in timber, cobbles, flags or tar in stone. A road begun or ended on the dead end of another of its kind carries that road on as one road; a way of another kind starts on that end.
 - **Change → Block**: drag round a block inside a settlement and let go, or Shift+click its corners and click the
   first again. The settlement is laid again with houses round the block's edges, and its own streets and houses keep out
   of it; the rest of it is generated as before. Blocks show in brass while you draw or pick, never at the table.
@@ -899,7 +901,8 @@ its course and let go, or **Shift+click** its corners and click the last; **Back
   other umpires see them.
   **Q / E** turn what is picked, a whole place, one building or one part; **= / −** size a building or a part, a well, tree or shrine too.
   A picked building part shows its **Size X** (along its front) and **Size Y** (front to back) in metres, to set one alone.
-  A picked building also shows its **Storeys**, **Roof** and **Covering**, to set by hand; the map and the raised house take them alike, and **As built** gives each back to its culture. A picked road shows its **Surface**.
+  A picked building also shows its **Storeys**, **Roof** and **Covering**, to set by hand; the map and the raised house take them alike, and **As built** gives each back to its culture. A picked road shows its **Surface**; a picked bridge shows its **Surface** too, **Flags** for stone or **Planks** for timber,
+  and **= / −** make its deck wider or narrower.
   **Keep** on a part holds it where it is when the place is laid again; whatever you move, turn, size or stand is
   kept already. **Keep** on a whole place holds all of it: **Again** and its settings go until you let it go.
   A picked place with a wall or palisade shows a ring at each corner of it: drag one and the wall follows.

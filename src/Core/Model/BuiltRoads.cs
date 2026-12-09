@@ -7,7 +7,7 @@ public static class BuiltRoads
     const double BayM = 7, TraverseM = 3.5, StepM = 2.6;
 
     static bool Wayless(string cls) => cls is "railway" or "trench" or "wire";
-    const double RiverBedM = 7.5, StreamBedM = 1.8, MouthLong = 8, MouthWide = 3.2;
+    const double MouthLong = 8, MouthWide = 3.2;
     public static readonly IReadOnlyList<string> Waters = ["stream", "river"];
     const int Rounds = 2, MostWanders = 4000, MostSamples = 40000, MostAvenueTrees = 2000;
     const double Corner = 0.25, KeepWithinCells = 0.35, DrawnWithinM = 1, FordWithinM = 25, SampleEveryM = 4, JoinWithinM = 30, EndWithinM = 60, DeadEndM = 6;
@@ -23,6 +23,8 @@ public static class BuiltRoads
     {
         var laid = Lay(site, sheet, waypoints, cls, findsWay);
         foreach (var line in laid.Parts.Where(p => p.Kind == PartKinds.Line && p.Class == cls)) line.Surface = Looks.Surface(surface);
+        if (!IsWater(cls))
+            foreach (var bridge in laid.Parts.Where(p => p.Kind == PartKinds.Sign && p.Class == "bridge")) bridge.Surface = BuiltSite.BridgeSurface(site.Manner, cls, Looks.Surface(surface));
         return laid;
     }
 
@@ -100,7 +102,7 @@ public static class BuiltRoads
     static BuiltPart? Mouth(BuiltSite site, List<Spot> path, string cls)
     {
         var flow = (path[^1] - path[^2]).Unit;
-        double half = site.M(cls == "river" ? RiverBedM : StreamBedM);
+        double half = site.M(BuiltSite.WaterHalfM(cls));
         if (half <= 0 || !site.Sea(path[^1] + flow * half) && !site.Sea(path[^1])) return null;
         Spot back = path[^1] - flow * (half * MouthLong), wide = flow.Left * (half * MouthWide), narrow = flow.Left * half;
         return BuiltSite.Area("pond", [back - narrow, path[^1] - wide, path[^1] + flow * (half * 2), path[^1] + wide, back + narrow]);
@@ -182,36 +184,38 @@ public static class BuiltRoads
         return path;
     }
 
-    static BuiltPart Over(string road, string water, Spot at, Spot along) =>
-        BuiltSite.Sign(road == "track" && water is "stream" or "ditch" ? "ford" : "bridge", at, Math.Atan2(along.Y, along.X));
+    static BuiltPart Over(BuiltSite site, string road, string water, Spot at, Spot along, Spot flow) =>
+        road == "track" && water is "stream" or "ditch" ? BuiltSite.Sign("ford", at, Math.Atan2(along.Y, along.X)) : site.Bridge(at, along, flow, water, road, null);
 
     static IEnumerable<BuiltPart> RoadsCrossed(BuiltSite site, List<Spot> path, string cls)
     {
         for (int i = 0; i + 1 < path.Count; i++)
             foreach (var (a, b, road) in site.RoadsAlong(path[i], path[i + 1]))
-                if (BuiltSite.Crossing(path[i], path[i + 1], a, b) is { } at) yield return Over(road, cls, at, b - a);
+                if (BuiltSite.Crossing(path[i], path[i + 1], a, b) is { } at) yield return Over(site, road, cls, at, b - a, path[i + 1] - path[i]);
     }
 
     static IEnumerable<BuiltPart> Crossings(BuiltSite site, List<Spot> path, string cls)
     {
         double step = Every(site, SampleEveryM, path, MostSamples);
         Spot? entered = null;
+        Spot shore = path[0], landed = path[0];
         for (int i = 0; i + 1 < path.Count; i++)
         {
             foreach (var (a, b, water) in site.WatersAlong(path[i], path[i + 1]))
-                if (BuiltSite.Crossing(path[i], path[i + 1], a, b) is { } over) yield return Over(cls, water, over, path[i + 1] - path[i]);
+                if (BuiltSite.Crossing(path[i], path[i + 1], a, b) is { } over) yield return Over(site, cls, water, over, path[i + 1] - path[i], b - a);
             for (int s = 1, samples = Math.Max(1, (int)Math.Ceiling((path[i + 1] - path[i]).Length / step)); s <= samples; s++)
             {
                 var at = path[i] + (path[i + 1] - path[i]) * (s / (double)samples);
                 bool water = site.KindAt(at) == GroundKinds.Water;
-                if (water && entered == null) entered = at;
+                if (water && entered == null) (entered, landed) = (at, shore);
                 else if (!water && entered is { } from)
                 {
                     var across = at - from;
                     bool ford = cls == "track" && across.Length <= site.M(FordWithinM);
-                    if (!site.Sea(from + across * 0.5)) yield return ford ? BuiltSite.Sign("ford", from + across * 0.5, Math.Atan2(across.Y, across.X)) : BuiltSite.Spanning("bridge", from, at);
+                    if (!site.Sea(from + across * 0.5)) yield return ford ? BuiltSite.Sign("ford", from + across * 0.5, Math.Atan2(across.Y, across.X)) : site.Bridge(landed, at, cls, null);
                     entered = null;
                 }
+                if (!water) shore = at;
             }
         }
     }

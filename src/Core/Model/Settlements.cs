@@ -177,8 +177,8 @@ public static class Settlements
                 parts.Add(way);
                 if (street.Class == "street" && paved) Paving(site, ashore, street.Main, net?.Centre ?? centre, within, parts);
                 for (int i = 0; i + 1 < ashore.Count; i++)
-                    if (site.WaterCrossing(ashore[i], ashore[i + 1]) is { } over)
-                        parts.Add(BuiltSite.Sign("bridge", over, Math.Atan2(ashore[i + 1].Y - ashore[i].Y, ashore[i + 1].X - ashore[i].X)));
+                    if (site.WaterLeg(ashore[i], ashore[i + 1]) is { } over)
+                        parts.Add(site.Bridge(over.At, ashore[i + 1] - ashore[i], over.Flow, over.Class, street.Class, way.Surface));
             }
             for (int k = 0; k + 1 < runs.Count; k++)
                 if (runs[k].Count >= 2 && runs[k + 1].Count >= 2) parts.Add(BuiltSite.Line("causeway", [runs[k][^1], runs[k + 1][0]]));

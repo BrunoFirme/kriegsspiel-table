@@ -136,10 +136,18 @@ sealed class RaisedChunk
             RaisedProps.Add(_plain, shape.Class, at, across, 0);
             return;
         }
+        float wide = RaisedArcades.BridgeWideM * shape.Wide;
+        if (shape.Paved == Looks.Planks)
+        {
+            var wood = new RaisedMesh.Paint(RaisedColours.Timber, RaisedCodes.Timber);
+            RaisedArcades.Trestle(_mesh, at, axis, span, wide, height, wood);
+            RaisedArcades.Trestle(_plain, at, axis, span, wide, height, wood);
+            return;
+        }
         int builders = RaisedLooks.Aged(style, shape.Built);
         var stone = new RaisedMesh.Paint(RaisedColours.Wall(Fabric.Stone, builders, BuiltCanvas.Chanced(shape.Uv[0] * BuiltCanvas.KeyScale, 3.9f)), (int)Fabric.Stone);
-        RaisedArcades.Bridge(_mesh, at, axis, span, height, stone);
-        RaisedArcades.Bridge(_plain, at, axis, span, height, stone);
+        RaisedArcades.Bridge(_mesh, at, axis, span, wide, height, stone);
+        RaisedArcades.Bridge(_plain, at, axis, span, wide, height, stone);
     }
 
     public void Tree(Vector3 at, TreeKind kind, float crown, float pick)

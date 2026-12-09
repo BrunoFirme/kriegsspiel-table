@@ -251,10 +251,12 @@ public sealed class BuiltSite
 
     static double Side(Spot a, Spot b, Spot p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
 
-    public Spot? WaterCrossing(Spot a, Spot b)
+    public Spot? WaterCrossing(Spot a, Spot b) => WaterLeg(a, b)?.At;
+
+    public (Spot At, Spot Flow, string Class)? WaterLeg(Spot a, Spot b)
     {
-        foreach (var (c, d, _) in Waters)
-            if (Crossing(a, b, c, d) is { } over) return over;
+        foreach (var (c, d, cls) in Waters)
+            if (Crossing(a, b, c, d) is { } over) return (over, d - c, cls);
         return null;
     }
 
@@ -398,9 +400,57 @@ public sealed class BuiltSite
 
     public const string Drawbridge = "drawbridge";
 
-    public const double BridgeLandM = 2, DeckHalfM = 2.25;
+    public const double BridgeLandM = 2, DeckHalfM = 2.25, DeckWideM = 7.2;
+    const double KerbM = 0.7, BankStepM = 2, MostBankM = 40, FlatGrade = 0.03, LeastSine = 0.35;
+    const double RiverHalfM = 7.5, StreamHalfM = 1.8, DitchHalfM = 1.3;
 
     public static bool IsBridge(string? cls) => cls is "bridge" or Drawbridge;
+
+    public static double WaterHalfM(string water) => water switch { "river" or "moat" => RiverHalfM, "ditch" => DitchHalfM, _ => StreamHalfM };
+
+    public static double DeckHalfOf(BuiltPart part) => part.Class == Drawbridge ? DeckHalfM : DeckWideM / 2 * part.Size;
+
+    public static string BridgeSurface(int manner, string road, string? surface)
+    {
+        if (surface is Looks.Planks or Looks.Cobbles or Looks.Flags or Looks.Tar) return surface == Looks.Planks ? Looks.Planks : Looks.Flags;
+        bool timber = road is "track" or "lane" || Manners.Named(manner).Epoch != Manners.Modern && Manners.Kin(manner) is Manners.Northern or Manners.Tribal or Manners.Mongol;
+        return timber ? Looks.Planks : Looks.Flags;
+    }
+
+    public static int DeckPercent(string road)
+    {
+        int percent = (int)Math.Round((2 * Grades.HalfM(road) + KerbM) / DeckWideM * BuiltPart.WholeSize);
+        return percent == BuiltPart.WholeSize ? 0 : Math.Clamp(percent, BuiltPart.LeastSizePercent, BuiltPart.MostSizePercent);
+    }
+
+    public BuiltPart Bridge(Spot from, Spot to, string road, string? surface)
+    {
+        var way = (to - from).Unit;
+        var bridge = Spanning("bridge", Climbed(from, way * -1), Climbed(to, way));
+        bridge.Surface = BridgeSurface(Manner, road, surface);
+        bridge.SizePercent = DeckPercent(road);
+        return bridge;
+    }
+
+    public BuiltPart Bridge(Spot at, Spot along, Spot flow, string water, string road, string? surface)
+    {
+        Spot way = along.Unit, stream = flow.Unit;
+        double sine = Math.Max(LeastSine, Math.Abs(way.X * stream.Y - way.Y * stream.X));
+        var reach = way * (M(WaterHalfM(water)) / sine + M(BridgeLandM));
+        return Bridge(at - reach, at + reach, road, surface);
+    }
+
+    Spot Climbed(Spot end, Spot outward)
+    {
+        double step = M(BankStepM);
+        for (double gone = 0; Grid != null && gone < M(MostBankM); gone += step)
+        {
+            var next = end + outward * step;
+            if (HeightAt(next) - HeightAt(end) < step * FlatGrade) break;
+            end = next;
+        }
+        return end;
+    }
 
     public bool Drawn => Epoch is Manners.Medieval or Manners.Later;
 

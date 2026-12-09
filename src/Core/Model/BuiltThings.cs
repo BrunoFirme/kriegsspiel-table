@@ -247,7 +247,7 @@ public static class BuiltThings
     }
 
     static double Decked(BuiltPart part, double reach, double perMetre) =>
-        part.Kind == PartKinds.Sign && BuiltSite.IsBridge(part.Class) && part.At.Count >= 6 ? Math.Max(0, reach - BuiltSite.DeckHalfM * perMetre) : reach;
+        part.Kind == PartKinds.Sign && BuiltSite.IsBridge(part.Class) && part.At.Count >= 6 ? reach - BuiltSite.DeckHalfOf(part) * perMetre : reach;
 
     public static double Reach(BuiltPart part, Spot p)
     {

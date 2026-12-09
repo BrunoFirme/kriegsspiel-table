@@ -193,6 +193,39 @@ static class BuildPanelTests
 
     static bool Offers(Opened p, string tip) => All<Control>(p.Body).Any(c => c.TooltipText.StartsWith(tip, System.StringComparison.Ordinal));
 
+    const int MostPickClicks = 3, MostSettleFrames = 60;
+
+    [NodeTest]
+    static async Task A_picked_bridge_offers_flags_or_planks_and_takes_the_one_chosen(TestRunner r)
+    {
+        var p = await Open(r);
+        var build = p.H.Table.Build;
+        var sheet = p.H.S.View.Sheets.First(s => s.Id == "g");
+        Spot At(double x, double y) => Spot.Of(BuiltGeometry.ToSheet(sheet, new Vec2(x, y)));
+        p.H.S.Do(new LayBuilt { Thing = new BuiltThing { Id = "w", Sheet = sheet.Id, Kind = BuiltKinds.Water, Parts = { BuiltSite.Line("river", [At(0, -15), At(0, 15)]) } } });
+        await r.Frames(2);
+        p.H.S.Do(new LayBuilt { Thing = BuiltRoads.Lay(BuildTool.Site(p.H.S, sheet), sheet.Id, [At(-10, 0), At(10, 0)], "road", false) });
+        await r.Frames(2);
+        BuiltPart Bridge() => p.H.S.View.Built.Single(b => b.Kind == BuiltKinds.Road).Parts.Single(Looks.Spans);
+        Check.Equal(Looks.Flags, Bridge().Surface, "a Continental road crosses the river on a stone bridge");
+        p.Prefs.Do(BuildPrefs.Pick);
+        var middle = BuiltGeometry.ToWorld(sheet, new SheetPoint(Bridge().At[0], Bridge().At[1]));
+        for (int click = 0; click < MostPickClicks && !(build.PickedLead is { } lead && Looks.Spans(lead)); click++)
+        {
+            build.Press(middle, false);
+            build.Release();
+            await r.Frames(2);
+        }
+        Check.That(build.PickedLead is { } picked && Looks.Spans(picked), "a click on the bridge picks it before the road and the river");
+        p.Relief.Rebuild();
+        var surface = p.Picker("Surface");
+        Check.That(surface.ItemCount == Looks.Decks.Count && surface.GetItemText(0) == "Flags" && surface.GetItemText(1) == "Planks", "its Surface row offers Flags and Planks alone");
+        Check.That(p.Faults.Length == 0, p.Faults);
+        surface.EmitSignal(OptionButton.SignalName.ItemSelected, Index(surface, "Planks"));
+        for (int i = 0; i < MostSettleFrames && Bridge().Surface != Looks.Planks; i++) await r.Frame();
+        Check.Equal(Looks.Planks, Bridge().Surface, "Planks makes it a timber bridge");
+    }
+
     static void Crowds(Opened p, bool on)
     {
         var light = Json.Clone(p.H.S.View.Lighting);

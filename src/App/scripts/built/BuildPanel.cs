@@ -667,11 +667,13 @@ sealed class BuildPanel : HudPart
         }
         if (T.Build.PickedLead is { } looked && Looks.Takes(looked) && S.CanEdit(Layers.Umpire)) AddLook(looked);
         if (T.Build.PickedLead is { } housed && Looks.Takes(housed) && S.CanEdit(Layers.Umpire)) _zone.Building(picked, housed, _box);
-        if (T.Build.PickedLead is { } way && Looks.Paved(way) && S.CanEdit(Layers.Umpire))
+        if (T.Build.PickedLead is { } way && (Looks.Paved(way) || Looks.Spans(way)) && S.CanEdit(Layers.Umpire))
         {
+            bool deck = Looks.Spans(way);
             var form = Ui.Form(Ui.PanelLabels);
             form.AddChild(new Label { Text = "Surface" });
-            form.AddChild(Ui.Picker(Own(Looks.Surfaces, "The surface its kind and culture give it"), way.Surface ?? "", key => T.Build.Pave(key.Length == 0 ? null : key)));
+            form.AddChild(Ui.Picker(deck ? Listed(Looks.Decks) : Own(Looks.Surfaces, "The surface its kind and culture give it"),
+                deck ? (way.Surface == Looks.Planks ? Looks.Planks : Looks.Flags) : way.Surface ?? "", key => T.Build.Pave(key.Length == 0 ? null : key)));
             Ui.AlignForm(form);
             _box.AddChild(form);
         }
@@ -752,7 +754,10 @@ sealed class BuildPanel : HudPart
     const string AsBuilt = "As built";
 
     static (string Key, string Text, string Tip, Texture2D? Sign)[] Own(IEnumerable<string> names, string tip) =>
-        new[] { ("", AsBuilt, tip, (Texture2D?)null) }.Concat(names.Select(n => (n, n == "halfhip" ? "Half hip" : char.ToUpperInvariant(n[0]) + n[1..], "", (Texture2D?)null))).ToArray();
+        new[] { ("", AsBuilt, tip, (Texture2D?)null) }.Concat(Listed(names)).ToArray();
+
+    static (string Key, string Text, string Tip, Texture2D? Sign)[] Listed(IEnumerable<string> names) =>
+        names.Select(n => (n, n == "halfhip" ? "Half hip" : char.ToUpperInvariant(n[0]) + n[1..], "", (Texture2D?)null)).ToArray();
 
     void AddLook(BuiltPart part)
     {

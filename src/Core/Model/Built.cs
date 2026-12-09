@@ -103,17 +103,24 @@ public static class Looks
 
     public static bool Paved(BuiltPart part) => part.Kind == PartKinds.Line && Array.IndexOf(Ways, part.Class) >= 0;
 
+    public static bool Spans(BuiltPart part) => part.Kind == PartKinds.Sign && part.Class == "bridge" && part.At.Count >= 6;
+
+    public static readonly IReadOnlyList<string> Decks = [Flags, Planks];
+
     public static string? Surface(string? asked) => asked != null && Surfaces.Contains(asked) ? asked : null;
 
     public static BuiltThing WithSurface(BuiltThing thing, int part, string? surface)
     {
         var set = thing.Clone();
-        string cls = set.Parts[part].Class;
-        foreach (var one in thing.Kind is BuiltKinds.Road ? set.Parts.Where(p => p.Kind == PartKinds.Line && p.Class == cls) : [set.Parts[part]])
+        var picked = set.Parts[part];
+        bool road = thing.Kind is BuiltKinds.Road && picked.Kind == PartKinds.Line;
+        foreach (var one in road ? set.Parts.Where(p => p.Kind == PartKinds.Line && p.Class == picked.Class) : [picked])
         {
             one.Surface = Surface(surface);
             if (thing.Kind != BuiltKinds.Road) one.Kept = true;
         }
+        if (road)
+            foreach (var bridge in set.Parts.Where(Spans)) bridge.Surface = BuiltSite.BridgeSurface((int)thing.Setting(Manners.Setting, Manners.Continental), picked.Class, Surface(surface));
         return set;
     }
 

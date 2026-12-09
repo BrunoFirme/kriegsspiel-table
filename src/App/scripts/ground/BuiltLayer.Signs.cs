@@ -51,19 +51,20 @@ sealed partial class BuiltLayer
 
     void Deck(BuiltHand hand, BuiltPainter.Shape s, Vector2 at, Vector2 across, Vector2 along)
     {
-        bool drawn = s.Class == Drawbridge;
-        float reach = True(DeckLongM, DeckLeastPx * 1.4f), half = True(drawn ? DrawbridgeHalfM : DeckHalfM, DeckLeastPx);
+        bool drawn = s.Class == Drawbridge, timber = drawn || s.Paved == KTable.Core.Model.Looks.Planks;
+        float reach = True(DeckLongM, DeckLeastPx * 1.4f), half = True(drawn ? DrawbridgeHalfM : DeckHalfM * s.Wide, DeckLeastPx);
         if (s.Uv.Length >= 3)
         {
             var ends = Px(s.Uv);
-            reach = Mathf.Max(reach, (ends[2] - ends[1]).Length() / 2 + (drawn ? 0 : AbutmentM * _m));
+            reach = Mathf.Max(reach, (ends[2] - ends[1]).Length() / 2 + (drawn ? 0 : (timber ? TrestleLandM : AbutmentM) * _m));
         }
         Vector2 run = across * reach, side = along * half;
-        if (half >= RingFromPx) DrawColoredPolygon([at - run - side, at + run - side, at + run + side, at - run + side], drawn ? hand.Wood : hand.Stone);
+        if (half >= RingFromPx) DrawColoredPolygon([at - run - side, at + run - side, at + run + side, at - run + side], timber ? hand.Wood : hand.Stone);
         foreach (int bank in new[] { 1, -1 })
         {
             Vector2 a = at - across * reach + along * (half * bank), b = at + across * reach + along * (half * bank);
             DrawLine(a, b, hand.Ink, Medium, true);
+            if (timber) continue;
             DrawLine(a, a - across * (half * 0.5f) + along * (half * 0.5f * bank), hand.Ink, Medium, true);
             DrawLine(b, b + across * (half * 0.5f) + along * (half * 0.5f * bank), hand.Ink, Medium, true);
         }

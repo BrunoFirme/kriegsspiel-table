@@ -733,6 +733,48 @@ static class RaisedTests
         return Task.CompletedTask;
     }
 
+    static int Doubled(RaisedMesh m)
+    {
+        var seen = new HashSet<string>();
+        int doubled = 0;
+        for (int i = 0; i + 2 < m.Corners.Count; i += 3)
+        {
+            var corners = new[] { m.Points[m.Corners[i]], m.Points[m.Corners[i + 1]], m.Points[m.Corners[i + 2]] };
+            if (!seen.Add(string.Join(";", corners.Select(p => $"{p.X:0.0000},{p.Y:0.0000},{p.Z:0.0000}").Order()))) doubled++;
+        }
+        return doubled;
+    }
+
+    const float SpanM = 40, BedM = 4, PileUnderM = 2;
+
+    [NodeTest]
+    static Task A_stone_bridge_rises_in_one_hump_with_no_face_laid_twice_and_a_timber_one_stands_on_piles_as_wide_as_its_road(TestRunner r)
+    {
+        float Bed(Vector3 p) => -Mathf.Max(0, 1 - Mathf.Abs(p.X) / (SpanM / 2 * Upm)) * BedM * Upm;
+        var stone = new RaisedMesh { PerMetre = Upm };
+        RaisedArcades.Bridge(stone, Vector3.Zero, Vector3.Right, SpanM, RaisedArcades.BridgeWideM, Bed, new RaisedMesh.Paint(Colors.White, (int)Fabric.Stone));
+        Check.Equal(0, Doubled(stone), "no face of a stone bridge is laid twice over another, as the two halves once met at the crown");
+        var top = stone.Points.MaxBy(p => p.Y);
+        Check.That(Mathf.Abs(top.X) < 4 * Upm, $"its deck is highest at the middle ({top.X / Upm:0.0} m off)");
+        float lane = RaisedArcades.BridgeWideM * BuiltSite.DeckPercent("lane") / BuiltPart.WholeSize;
+        var timber = new RaisedMesh { PerMetre = Upm };
+        RaisedArcades.Trestle(timber, Vector3.Zero, Vector3.Right, SpanM, lane, Bed, new RaisedMesh.Paint(Colors.White, RaisedCodes.Timber));
+        float across = (timber.Points.Max(p => p.Z) - timber.Points.Min(p => p.Z)) / Upm;
+        Check.That(Mathf.Abs(across - lane) < 0.05f, $"a lane's timber bridge is {lane:0.0} m wide ({across:0.0} m)");
+        var piles = timber.Points.Where(p => p.Y < Bed(p) - PileUnderM * Upm).Select(p => Mathf.Round(p.X / Upm)).Distinct().Count();
+        Check.That(piles >= 6, $"it stands on rows of piles driven into the bed ({piles} rows)");
+        Check.Equal(0, Doubled(timber), "no face of a timber bridge is laid twice");
+        var thing = new BuiltThing { Kind = BuiltKinds.Road, Settings = { [Manners.Setting] = Manners.Gothic } };
+        var span = BuiltSite.Spanning("bridge", new Spot(20, 20), new Spot(20.8, 20));
+        span.Surface = Looks.Planks;
+        span.SizePercent = BuiltSite.DeckPercent("highway");
+        thing.Parts.Add(span);
+        var shape = BuiltPainter.ShapesOf(thing, 40, 40, 0.02f).Single(s => s.Kind == PartKinds.Sign);
+        Check.That(shape.Paved == Looks.Planks && Mathf.Abs(shape.Wide - span.Size) < 1e-4f && Mathf.Abs(shape.PerMetre - 0.02f) < 1e-6f,
+            $"a stored span reaches the 3D in its timber and its road's width, not scaled whole ({shape.Paved}, {shape.Wide:0.00}, {shape.PerMetre})");
+        return Task.CompletedTask;
+    }
+
     [NodeTest]
     static async Task Ground_and_building_pictures_are_packed_by_the_app_itself_so_a_release_keeps_them_small(TestRunner r)
     {

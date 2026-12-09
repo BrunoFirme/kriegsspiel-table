@@ -10,7 +10,7 @@ namespace KTable.App;
 public sealed class BuiltPainter
 {
     public readonly record struct Shape(string Kind, string Class, Vector2[] Uv, Rect2 Box, int Turn, int Rank, float PerMetre, int Manner, int Builds = -1, int Adorns = -1, float Town = -1,
-        float Ravaged = 0, int Foot = -1, int Storeys = 0, string? Roof = null, string? Cover = null, string? Paved = null, float ReachM = 0, bool Core = false)
+        float Ravaged = 0, int Foot = -1, int Storeys = 0, string? Roof = null, string? Cover = null, string? Paved = null, float ReachM = 0, bool Core = false, float Wide = 1)
     {
         public int Built => Builds < 0 ? Manner : Builds;
 
@@ -97,15 +97,16 @@ public sealed class BuiltPainter
             var box = new Rect2(uv[0], Vector2.Zero);
             foreach (var p in uv) box = box.Expand(p);
             int own = ZoneOverrides.CultureId(part.Culture) is { } id ? Manners.For(epoch, Manners.Of(id)) : warded(part) ? mix.Ward : -1;
-            float per = laidAt > 0 ? laidAt : perMetre, size = part.Kind == PartKinds.Sign ? (float)part.Size : 1;
-            if (size > 1) box = box.Grow(SignHalfM * per * size / (float)Math.Max(1e-9, Math.Min(fullWidth, fullHeight)));
+            bool spans = part.Kind == PartKinds.Sign && BuiltSite.IsBridge(part.Class) && part.At.Count >= 6;
+            float per = laidAt > 0 ? laidAt : perMetre, size = part.Kind == PartKinds.Sign && !spans ? (float)part.Size : 1, wide = spans ? (float)part.Size : 1;
+            if (size * wide > 1) box = box.Grow(SignHalfM * per * size * wide / (float)Math.Max(1e-9, Math.Min(fullWidth, fullHeight)));
             bool drawn = part.Class == "bridge" && part.At.Count == 2 && gatehouses.Any(g => (g - BuiltSite.Round(part).At).Length / per < BuiltShapes.GateNearM);
             string cls = drawn ? BuiltShapes.Drawbridge : WealthLooks.ClassOf(part, own >= 0 ? own : mix.Lays, laidAt);
             bool core = reach > 0 && part.Kind == PartKinds.Block && (BuiltSite.Round(part).At - middle).Length < reach * CoreShare;
             shapes.Add(new Shape(part.Kind, cls, uv, box, turn, BuiltHand.Rank(part.Kind, part.Class), per * size, mix.Lays,
                 own >= 0 ? own : mix.Builds,
                 own >= 0 ? own : mix.Adorns, own >= 0 ? Mathf.PosMod(town + 0.5f, 1) : town, ravaged, foot, part.Storeys, part.Roof, part.Cover, part.Surface,
-                reach > 0 ? (float)(reach / per) : 0, core));
+                reach > 0 ? (float)(reach / per) : 0, core, wide));
         }
         return shapes;
     }

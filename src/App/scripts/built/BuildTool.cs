@@ -1136,7 +1136,7 @@ sealed class BuildTool
 
     public void Pave(string? surface)
     {
-        if (Picked is not { } thing || PickedLead is not { } lead || !Looks.Paved(lead) || !_c.S.CanEdit(Layers.Umpire) || lead.Surface == Looks.Surface(surface)) return;
+        if (Picked is not { } thing || PickedLead is not { } lead || !(Looks.Paved(lead) || Looks.Spans(lead)) || !_c.S.CanEdit(Layers.Umpire) || lead.Surface == Looks.Surface(surface)) return;
         _c.S.Do(new SetBuilt { Thing = Looks.WithSurface(thing, _part, surface) });
     }
 
