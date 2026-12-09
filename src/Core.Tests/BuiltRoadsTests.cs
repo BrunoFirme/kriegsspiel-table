@@ -36,6 +36,26 @@ public class BuiltRoadsTests
         }
     }
 
+    const int CoarseCells = 16, ArcClicks = 12;
+    const double ArcRadius = 25, ArcSlack = 1.25;
+
+    [Fact]
+    public void A_bend_shift_clicked_on_a_coarse_map_keeps_to_its_clicks()
+    {
+        var grid = new ReliefGrid(CoarseCells, CoarseCells);
+        var site = new BuiltSite { Width = Side, Height = Side, UnitsPerMetre = 1 / MetresToTheUnit, Grid = grid, HeightUnit = Side };
+        double within = Side / (CoarseCells - 1) * 0.35 * ArcSlack;
+        var clicks = Enumerable.Range(0, ArcClicks).Select(i => new Spot(10, 10) + Spot.Toward(i * Math.PI / 2 / (ArcClicks - 1)) * ArcRadius).ToList();
+        foreach (var cls in new[] { "street", "road" })
+        {
+            var line = BuiltRoads.Lay(site, "s", clicks, cls, false).Parts.Single(p => p.Kind == PartKinds.Line && p.Class == cls);
+            var road = BuiltGeometry.Points(line.At).Select(Spot.Of).ToList();
+            double worst = clicks.Max(c => road.Zip(road.Skip(1)).Min(leg => c.FromSegment(leg.First, leg.Second)));
+            Assert.True(worst <= within, $"{cls}: a click lies {worst:0.00} from the road, more than {within:0.00}");
+            Assert.True(road.Count >= ArcClicks / 2, $"{cls}: the bend keeps {road.Count} points");
+        }
+    }
+
     [Fact]
     public void A_road_runs_through_its_waypoints_with_its_corners_rounded()
     {

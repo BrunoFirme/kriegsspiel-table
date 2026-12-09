@@ -10,7 +10,7 @@ public static class BuiltRoads
     const double RiverBedM = 7.5, StreamBedM = 1.8, MouthLong = 8, MouthWide = 3.2;
     public static readonly IReadOnlyList<string> Waters = ["stream", "river"];
     const int Rounds = 2, MostWanders = 4000, MostSamples = 40000, MostAvenueTrees = 2000;
-    const double Corner = 0.25, KeepWithinCells = 0.35, FordWithinM = 25, SampleEveryM = 4, JoinWithinM = 30, EndWithinM = 60, DeadEndM = 6;
+    const double Corner = 0.25, KeepWithinCells = 0.35, DrawnWithinM = 1, FordWithinM = 25, SampleEveryM = 4, JoinWithinM = 30, EndWithinM = 60, DeadEndM = 6;
     const double WanderEveryM = 90, TrackWanderM = 7, RoadWanderM = 3.5, StreamWanderM = 12, RiverWanderM = 20;
     const double WaysideM = 7, WaysideShare = 0.6, AvenueM = 9, AvenueOffM = 4.6, AvenueClearM = 1.5;
     const double TrackHalfM = 3, RoadHalfM = 5, ChausseeHalfM = 8, StreamHalfM = 3, RiverHalfM = 12, ClearM = 3;
@@ -62,7 +62,9 @@ public static class BuiltRoads
             thing.Parts.Add(BuiltSite.Line(cls, cls == "trench" ? Defences.Crenellated(path, site.M(BayM), site.M(TraverseM), site.M(StepM)) : path));
             return thing;
         }
-        path = Thinned(Rounded(path), site.Grid == null ? 0 : site.Width / Math.Max(1, site.Grid.Cols - 1) * KeepWithinCells);
+        double within = site.Grid == null ? 0 : site.Width / Math.Max(1, site.Grid.Cols - 1) * KeepWithinCells;
+        if (!findsWay) within = Math.Min(within, site.M(DrawnWithinM));
+        path = within > 0 ? Works.Straightened(Rounded(path), within) : Rounded(path);
         double wander = site.M(cls switch { "track" => TrackWanderM, "road" or "lane" => RoadWanderM, "stream" => StreamWanderM, "river" => RiverWanderM, _ => 0 });
         if (wander > 0 && !(findsWay && IsWater(cls))) path = Rounded(Wandering(site, path, wander, !IsWater(cls)));
         if (IsWater(cls) && RunsUp(site, path)) path.Reverse();
@@ -178,16 +180,6 @@ public static class BuiltRoads
             path = next;
         }
         return path;
-    }
-
-    static List<Spot> Thinned(List<Spot> path, double within)
-    {
-        if (within <= 0 || path.Count < 3) return path;
-        var kept = new List<Spot> { path[0] };
-        for (int i = 1; i + 1 < path.Count; i++)
-            if (path[i].FromSegment(kept[^1], path[i + 1]) > within) kept.Add(path[i]);
-        kept.Add(path[^1]);
-        return kept;
     }
 
     static BuiltPart Over(string road, string water, Spot at, Spot along) =>
