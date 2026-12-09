@@ -15,6 +15,24 @@ public class LampTests
 
     static int Count(List<Lamp> lamps, int kind) => lamps.Count(l => l.Kind == kind);
 
+    const double BridgeHalfM = 7;
+
+    [Fact]
+    public void A_bridge_is_lit_at_its_two_ends_not_over_the_water()
+    {
+        var from = new Spot(20, 30);
+        var to = new Spot(22, 30);
+        var spanning = new BuiltThing { Kind = BuiltKinds.Road, Parts = { BuiltSite.Spanning("bridge", from, to) } };
+        var lamps = Lamps.Of(spanning, Manners.Later, 1 / MetresToTheUnit);
+        Assert.Equal(2, lamps.Count);
+        Assert.All(lamps, l => Assert.True(l.At.X < from.X || l.At.X > to.X, $"a lamp at {l.At.X:0.00} stands over the span"));
+        Assert.True(lamps.Any(l => l.At.X < from.X) && lamps.Any(l => l.At.X > to.X), "one at each end");
+        var single = new BuiltThing { Kind = BuiltKinds.Road, Parts = { BuiltSite.Sign("bridge", Middle) } };
+        var beside = Lamps.Of(single, Manners.Later, 1 / MetresToTheUnit);
+        Assert.Equal(2, beside.Count);
+        Assert.All(beside, l => Assert.True(Math.Abs(l.At.X - Middle.X) > BridgeHalfM / MetresToTheUnit, "a short bridge is lit beyond its deck"));
+    }
+
     [Fact]
     public void Each_age_lights_its_town_its_own_way()
     {

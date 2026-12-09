@@ -8,7 +8,7 @@ public static class Lamps
 
     const double ElectricApartM = 64, LaneApartM = 92, VillageApartM = 150, LanternApartM = 116, OffRoadM = 1.2, ModernTownFrom = 0.15, LanternTownFrom = 0.35, GateAsideM = 4;
     const double WindowsModern = 0.25, WindowsLater = 0.17, WindowsAncient = 0.11, HearthsTribal = 0.22, RowWindowM = 16, FrontOutM = 1, DoorOutM = 2, CornerInM = 3;
-    const double TowerTorch = 0.18, WellLantern = 0.25, TentFire = 0.17, LeastPartM = 2;
+    const double TowerTorch = 0.18, WellLantern = 0.25, TentFire = 0.17, LeastPartM = 2, BridgeHalfM = 7, BridgeEndM = 1.5;
     static readonly string[] Homes = ["house", "shop", "villa", "domus", "cabin", "stonehouse", "farm", "fisher", "hut", "roundhouse", "longhouse", "greathouse", "taberna"];
     static readonly string[] Rows = ["flats", "terrace", "barracks", "insula"];
     static readonly string[] Sacred = ["church", "public", "basilica", "cloister", "baths", "rotunda"];
@@ -210,8 +210,14 @@ public static class Lamps
         switch (part.Class)
         {
             case "bridge" when part.At.Count >= 2:
-                foreach (int side in new[] { -1, 1 }) lamps.Add(Made(at + road.Left * (side * M(GateAsideM)), Street(epoch)));
+            {
+                var points = Points(part);
+                var (from, to) = points.Count >= 3 ? (points[1], points[2]) : (at - road * M(BridgeHalfM), at + road * M(BridgeHalfM));
+                var way = (to - from).Length > 0 ? (to - from).Unit : road;
+                lamps.Add(Made(from - way * M(BridgeEndM) - way.Left * M(GateAsideM), Street(epoch)));
+                lamps.Add(Made(to + way * M(BridgeEndM) + way.Left * M(GateAsideM), Street(epoch)));
                 break;
+            }
             case "tower" when epoch != Manners.Modern && rolled(at, 19, TowerTorch):
                 lamps.Add(Made(at, Torch));
                 break;
