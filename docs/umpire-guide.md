@@ -526,7 +526,9 @@ ground.
   size; **Up to** stops a rise at a height, **Down to** stops a cut; **Ctrl** turns one into the other. The top
   line shows the height and slope under the pointer, and the inner ring marks half strength. **Set height**
   lays an exact height in metres, typed or taken from the map with **Alt+click**; **Smooth** reaches further
-  with a wider brush; **Hardness** runs from a soft bell to flat across with a short edge. Four forms are laid
+  with a wider brush; **Hardness** runs from a soft bell to flat across with a short edge. **Smoothing** above
+  **Off**, on any ground brush, trails the brush behind the pointer on a string that many pixels long, so a shaky
+  hand lays a steady stroke. Four forms are laid
   whole, at a **Height** in metres and a **Profile** (Round, Sharp, Flat): **Hill**, dragged from its summit
   to its foot, or a click for one of the **Radius**; **Ridge** and **Valley**, clicked along their line as a road is; and **Slope**, dragged from
   top to foot for one even grade: its **Rise** stands the top that many metres over the foot, and at **as it
