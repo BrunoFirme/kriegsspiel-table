@@ -99,6 +99,54 @@ static class RaisedTests
         return Task.CompletedTask;
     }
 
+    static readonly BuiltPainter.Shape StoneWall = new(PartKinds.Line, "wall", [Vector2.Zero, Vector2.One * 0.01f], new Rect2(Vector2.Zero, Vector2.One * 0.01f), 0, 0, Upm, Manners.Continental);
+
+    static bool Topped(RaisedMesh mesh, Vector3 at, float top)
+    {
+        const float Slack = 1e-4f;
+        static float Cross(Vector3 a, Vector3 b, Vector3 p) => (b.X - a.X) * (p.Z - a.Z) - (b.Z - a.Z) * (p.X - a.X);
+        for (int i = 0; i + 2 < mesh.Corners.Count; i += 3)
+        {
+            Vector3 a = mesh.Points[mesh.Corners[i]], b = mesh.Points[mesh.Corners[i + 1]], c = mesh.Points[mesh.Corners[i + 2]];
+            if (new[] { a, b, c }.Any(p => Mathf.Abs(p.Y - top) > Slack)) continue;
+            float ab = Cross(a, b, at), bc = Cross(b, c, at), ca = Cross(c, a, at);
+            if (ab >= -Slack && bc >= -Slack && ca >= -Slack || ab <= Slack && bc <= Slack && ca <= Slack) return true;
+        }
+        return false;
+    }
+
+    [NodeTest]
+    static Task A_closed_wall_is_joined_at_every_corner_its_start_included(TestRunner r)
+    {
+        const float SquareM = 30, Inside = 0.3f;
+        var corners = new[] { Vector3.Zero, new Vector3(SquareM, 0, 0), new Vector3(SquareM, 0, SquareM), new Vector3(0, 0, SquareM) }.Select(c => c * Upm).ToArray();
+        var mesh = new RaisedMesh { PerMetre = Upm, Plain = true };
+        RaisedLines.Add(mesh, StoneWall, [.. corners, corners[0]], _ => 0, MapStyles.Survey);
+        float top = mesh.Points.Max(p => p.Y), half = RaisedLines.WideM(StoneWall, MapStyles.Survey) / 2 * Upm;
+        var middle = new Vector3(SquareM / 2, 0, SquareM / 2) * Upm;
+        foreach (var corner in corners)
+            Check.That(Topped(mesh, corner + (corner - middle).Normalized() * (half * Inside), top), $"the corner at {corner / Upm} is closed round its outside");
+        return Task.CompletedTask;
+    }
+
+    [NodeTest]
+    static Task A_wall_stair_is_laid_only_where_the_wall_runs_straight_past_it(TestRunner r)
+    {
+        const float LegM = 18, OnwardM = 40;
+        var asked = new List<Vector3>();
+        bool Stands(Vector3 p)
+        {
+            asked.Add(p);
+            return false;
+        }
+        Vector3[] line = [Vector3.Zero, new Vector3(LegM, 0, 0) * Upm, new Vector3(LegM, 0, -OnwardM) * Upm];
+        RaisedLines.Add(new RaisedMesh { PerMetre = Upm }, StoneWall, line, _ => 0, MapStyles.Survey, Stands);
+        float inner = LegM - RaisedLines.WideM(StoneWall, MapStyles.Survey) / 2;
+        Check.That(asked.Count > 0, "the long straight leg takes a stair");
+        Check.That(asked.All(p => p.X / Upm <= inner + 1e-3f), $"no stair runs past the inward corner into the next leg: furthest at {asked.Max(p => p.X) / Upm:0.0} m against {inner:0.0} m");
+        return Task.CompletedTask;
+    }
+
     [NodeTest]
     static Task A_whole_metre_wall_gets_every_window_its_length_holds(TestRunner r)
     {

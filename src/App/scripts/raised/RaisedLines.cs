@@ -8,7 +8,7 @@ namespace KTable.App;
 static class RaisedLines
 {
     const float KerbWideM = 0.25f, KerbHighM = 0.15f, KerbInM = 0.1f, KerbEndM = 6, RevetmentM = 1.4f, StiltM = 0.22f, RevetmentReachM = 1.5f, CopingM = 0.25f;
-    const float StairFromM = 14, StairEveryM = 90, StairDegrees = 38, StairWideM = 1.4f, StairMostM = 12, LevelFromM = 2.5f;
+    const float StairFromM = 14, StairEveryM = 90, StairDegrees = 38, StairWideM = 1.4f, StairMostM = 12, LevelFromM = 2.5f, StraightCos = 0.995f;
     const int LevelPieces = 2;
     const float BendLeast = 0.01f, PieceM = 6, SinkM = 0.4f, MerlonM = 1.9f, PostApartM = 2.5f, PostM = 0.13f, RailM = 0.07f, FenceM = 1.2f, StonePick = 33.3f;
 
@@ -40,17 +40,34 @@ static class RaisedLines
         };
     }
 
-    static void Bend(RaisedMesh m, Vector3 at, Vector3 from, Vector3 to, Vector3 along, float top, Func<Vector3, float> height, RaisedMesh.Paint paint)
+    static void Bend(RaisedMesh m, Vector3 at, Vector3 into, Vector3 onward, float half, float top, Func<Vector3, float> height, RaisedMesh.Paint paint)
     {
-        float turn = (from.X * to.Z - from.Z * to.X) / Mathf.Max(from.Length() * to.Length(), 1e-12f);
-        if (Mathf.Abs(turn) < BendLeast) return;
-        foreach (float way in new[] { 1f, -1f })
+        Vector3 u = into.Normalized(), v = onward.Normalized();
+        if (u.Dot(v) > 0 && Mathf.Abs(u.X * v.Z - u.Z * v.X) < BendLeast) return;
+        Vector3 tip = (u - v).Normalized(), a = LeftOf(u) * half, b = LeftOf(v) * half;
+        if ((a + b).Dot(tip) < 0) (a, b) = (-a, -b);
+        Vector3 p = at + a, c = at + tip * half, q = at + b;
+        float bottom = Mathf.Min(Mathf.Min(height(p), height(q)), Mathf.Min(height(c), height(at))) - SinkM * m.PerMetre;
+        m.Wall(p, c, bottom, top, at, paint, top, top);
+        m.Wall(c, q, bottom, top, at, paint, top, top);
+        m.Face([p with { Y = top }, c with { Y = top }, at with { Y = top }], Vector3.Up, u, p with { Y = top }, paint);
+        m.Face([c with { Y = top }, q with { Y = top }, at with { Y = top }], Vector3.Up, v, c with { Y = top }, paint);
+    }
+
+    static Vector3 LeftOf(Vector3 along) => new Vector3(-along.Z, 0, along.X).Normalized();
+
+    static float Straight(Vector3[] line, int leg, Vector3 from, int way)
+    {
+        var dir = (line[leg + 1] - line[leg]).Normalized();
+        float run = ((way > 0 ? line[leg + 1] : line[leg]) - from).Length();
+        for (int k = leg + way; k >= 0 && k + 1 < line.Length; k += way)
         {
-            Vector3 a = at + from * way, b = at + to * way;
-            float bottom = Mathf.Min(Mathf.Min(height(a), height(b)), height(at)) - SinkM * m.PerMetre;
-            m.Wall(a, b, bottom, top, at, paint, top, top);
-            m.Face([a with { Y = top }, b with { Y = top }, at with { Y = top }], Vector3.Up, along, a with { Y = top }, paint);
+            var next = line[k + 1] - line[k];
+            if (next.LengthSquared() < 1e-12f) continue;
+            if (next.Normalized().Dot(dir) < StraightCos) break;
+            run += next.Length();
         }
+        return run;
     }
 
     public static float HighM(BuiltPainter.Shape s, string? style) => RunOf(s, style) is { } run ? run.HighM + run.CrownHighM : 0;
@@ -86,28 +103,36 @@ static class RaisedLines
         if (RunOf(s, style) is not { } run) return;
         float half = run.WideM / 2 * m.PerMetre, high = run.HighM * m.PerMetre, sink = SinkM * m.PerMetre, walked = 0, stairAt = StairFromM * m.PerMetre;
         var within = RaisedFrame.Middle(world) with { Y = 0 };
-        var pieces = new List<(Vector3 From, Vector3 To)>(Pieces(world, PieceM * m.PerMetre));
+        var flat = Array.ConvertAll(world, w => w with { Y = 0 });
+        var pieces = new List<(Vector3 From, Vector3 To, int Leg)>(Legged(world, PieceM * m.PerMetre));
         if (pieces.Count == 0) return;
+        bool closed = flat.Length >= 4 && (flat[0] - flat[^1]).LengthSquared() < 1e-10f;
         var ground = new float[pieces.Count + 1];
         for (int i = 0; i < pieces.Count; i++) ground[i] = height(pieces[i].From);
         ground[^1] = height(pieces[^1].To);
         int level = run.HighM >= LevelFromM ? LevelPieces : 0;
         var crest = new float[ground.Length];
         for (int i = 0; i < ground.Length; i++)
-            for (int j = Math.Max(0, i - level); j <= Math.Min(ground.Length - 1, i + level); j++) crest[i] = j == Math.Max(0, i - level) ? ground[j] : Mathf.Max(crest[i], ground[j]);
-        Vector3? lastSide = null;
+        {
+            crest[i] = float.MinValue;
+            for (int j = i - level; j <= i + level; j++)
+                if (closed || j >= 0 && j < ground.Length) crest[i] = Mathf.Max(crest[i], ground[closed ? Mathf.PosMod(j, pieces.Count) : j]);
+        }
+        Vector3? firstAlong = null, lastAlong = null;
         for (int i = 0; i < pieces.Count; i++)
         {
-            var (p, q) = pieces[i];
+            var (p, q, leg) = pieces[i];
             var along = (q - p) with { Y = 0 };
             if (along.LengthSquared() < 1e-12f) continue;
             var side = new Vector3(-along.Z, 0, along.X).Normalized() * half;
             if (run.Merlons && side.Dot(((p + q) / 2 - within) with { Y = 0 }) < 0) side = -side;
             float tp = crest[i] + high, tq = crest[i + 1] + high;
-            if (lastSide is { } was) Bend(m, p, was, was.Dot(side) < 0 ? -side : side, along, tp, height, run.Paint);
-            lastSide = side;
+            if (lastAlong is { } was) Bend(m, p, was, along, half, tp, height, run.Paint);
+            firstAlong ??= along;
+            lastAlong = along;
             walked += along.Length();
-            if (run.Merlons && !m.Plain && walked >= stairAt && Stair(m, p, along.Normalized(), -side, tp, height, run.Paint, stands)) stairAt = walked + StairEveryM * m.PerMetre;
+            if (run.Merlons && !m.Plain && walked >= stairAt && Stair(m, p, along.Normalized(), -side, tp, height, run.Paint, stands, Straight(flat, leg, p, 1), Straight(flat, leg, p, -1)))
+                stairAt = walked + StairEveryM * m.PerMetre;
             Vector3 a = p + side, b = q + side, c = q - side, d = p - side;
             float bottom = Mathf.Min(Mathf.Min(height(a), height(b)), Mathf.Min(height(c), height(d))) - sink;
             m.Wall(a, b, bottom, tq, p - side * 2, run.Paint, tp, tq);
@@ -122,6 +147,11 @@ static class RaisedLines
                 RaisedArcades.Prism(m.Small, p + side - crown, q + side - crown, crown * 1.5f, tp + tall, tp + tall + eave, tq + tall, tq + tall + eave,
                     new RaisedMesh.Paint(RaisedColours.Roof(Cover.Kawara, 0.5f), RaisedCodes.Roof + (int)Cover.Kawara), false);
             }
+        }
+        if (closed && firstAlong is { } first && lastAlong is { } last)
+        {
+            Bend(m, flat[0], last, first, half, crest[0] + high, height, run.Paint);
+            return;
         }
         Cap(m, world[0], world[1], ground[0] - sink, crest[0] + high, half, run.Paint);
         Cap(m, world[^1], world[^2], ground[^1] - sink, crest[^1] + high, half, run.Paint);
@@ -161,9 +191,11 @@ static class RaisedLines
         }
     }
 
-    static bool Stair(RaisedMesh m, Vector3 from, Vector3 along, Vector3 inward, float top, Func<Vector3, float> height, RaisedMesh.Paint paint, Func<Vector3, bool>? stands)
+    static bool Stair(RaisedMesh m, Vector3 from, Vector3 along, Vector3 inward, float top, Func<Vector3, float> height, RaisedMesh.Paint paint, Func<Vector3, bool>? stands,
+        float ahead, float behind)
     {
-        float upm = m.PerMetre, foot = height(from + inward * 2), run = (top - foot) / Mathf.Tan(Mathf.DegToRad(StairDegrees));
+        float upm = m.PerMetre, foot = height(from + inward * 2), run = (top - foot) / Mathf.Tan(Mathf.DegToRad(StairDegrees)), clear = StairWideM * upm + inward.Length() * 2;
+        if (run + clear > ahead || clear > behind) return false;
         var to = from + along * run;
         Vector3 wide = inward.Normalized() * (StairWideM * upm), a0 = from + inward, a1 = a0 + wide, b0 = to + inward, b1 = b0 + wide;
         if (run <= 0 || top - foot > StairMostM * upm || Mathf.Abs(height(b1) - foot) > (top - foot) * 0.3f) return false;
@@ -232,6 +264,11 @@ static class RaisedLines
 
     static IEnumerable<(Vector3 From, Vector3 To)> Pieces(Vector3[] line, float most)
     {
+        foreach (var (from, to, _) in Legged(line, most)) yield return (from, to);
+    }
+
+    static IEnumerable<(Vector3 From, Vector3 To, int Leg)> Legged(Vector3[] line, float most)
+    {
         float total = 0;
         for (int i = 0; i + 1 < line.Length; i++) total += ((line[i + 1] - line[i]) with { Y = 0 }).Length();
         most = Mathf.Max(most, total / MostPiecesOfALine);
@@ -239,7 +276,7 @@ static class RaisedLines
         {
             Vector3 a = line[i] with { Y = 0 }, b = line[i + 1] with { Y = 0 };
             int pieces = Mathf.Max(1, Mathf.CeilToInt((b - a).Length() / Mathf.Max(most, 1e-6f)));
-            for (int k = 0; k < pieces; k++) yield return (a.Lerp(b, k / (float)pieces), a.Lerp(b, (k + 1) / (float)pieces));
+            for (int k = 0; k < pieces; k++) yield return (a.Lerp(b, k / (float)pieces), a.Lerp(b, (k + 1) / (float)pieces), i);
         }
     }
 }
