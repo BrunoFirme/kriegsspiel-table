@@ -344,10 +344,11 @@ public static class Settlements
     {
         var bound = site.Bounds;
         site = site.Bounded(null, 0);
-        bool trace = Traced(site, walls) && bound == null, town = trace || within >= site.M(TownFromM) || houses >= TownHouses;
+        bool trace = Traced(site, walls), town = trace || within >= site.M(TownFromM) || houses >= TownHouses;
         bool Held(BuiltPart p) => p.Kind == PartKinds.Block && !Industry.Outlying(p.Class)
             || p.Kind == PartKinds.Area && p.Class != BuiltThings.Quarter && (!town || p.Class is "square" or "churchyard" or "green" or "forum");
         var held = parts.Where(Held).SelectMany(Points).ToList();
+        if (trace && bound != null && held.Count >= 3) held.AddRange(bound);
         if (held.Count < 3) return;
         if (site.Modern)
         {

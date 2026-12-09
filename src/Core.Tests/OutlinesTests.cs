@@ -81,6 +81,21 @@ public class OutlinesTests
     }
 
     [Fact]
+    public void A_painted_town_given_bastions_in_the_later_age_is_closed_in_a_bastioned_trace_round_its_outline()
+    {
+        var ring = Outlines.Around(Snake, Brush * 1.4)!;
+        foreach (int seed in Seeds)
+        {
+            var town = Town(ring, 1, seed, Site(Manners.Continental));
+            Assert.DoesNotContain(town.Parts, p => p.Kind == PartKinds.Line && p.Class is "wall" or "palisade");
+            var ramparts = town.Parts.Where(p => p.Kind == PartKinds.Line && p.Class == "rampart").Select(p => BuiltGeometry.Points(p.At).Select(Spot.Of).ToList()).ToList();
+            Assert.True(ramparts.Count > 0, $"seed {seed}: no bastioned trace");
+            var trace = ramparts.MaxBy(r => r.Count)!;
+            Assert.True(ring.Count(c => Outlines.Inside(trace, c)) >= ring.Count * 0.9, $"seed {seed}: the trace leaves the outline out");
+        }
+    }
+
+    [Fact]
     public void Its_wall_runs_on_the_outline_and_laying_it_again_keeps_the_outline()
     {
         var ring = Outlines.Around(Snake, Brush * 1.4)!;
