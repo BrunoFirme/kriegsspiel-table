@@ -252,21 +252,21 @@ public sealed class ReliefGrid
 
     public bool CanBeFiner(int times = 2) => (Cols - 1) * times + 1 <= MaxSide && (Rows - 1) * times + 1 <= MaxSide;
 
-    public ReliefGrid Finer(int times = 2)
+    public ReliefGrid Finer(int times = 2, bool edgesAsDrawn = false)
     {
         var fine = new ReliefGrid((Cols - 1) * times + 1, (Rows - 1) * times + 1);
-        FinerInto(fine, times, new CellBox(0, 0, fine.Cols - 1, fine.Rows - 1));
+        FinerInto(fine, times, new CellBox(0, 0, fine.Cols - 1, fine.Rows - 1), edgesAsDrawn);
         return fine;
     }
 
-    public void FinerInto(ReliefGrid fine, int times, CellBox box)
+    public void FinerInto(ReliefGrid fine, int times, CellBox box, bool edgesAsDrawn = false)
     {
         if (Layers != null)
         {
             fine.Layered();
             fine.Order = Order;
         }
-        var votes = times >= DrawnEdge.FromTimes ? DrawnEdge.Weights(times) : null;
+        var votes = edgesAsDrawn && times >= DrawnEdge.FromTimes ? DrawnEdge.Weights(times) : null;
         for (int y = box.Y0; y <= box.Y1; y++)
             for (int x = box.X0; x <= box.X1; x++)
             {

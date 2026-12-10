@@ -378,6 +378,32 @@ public class BuiltJoinTests
     }
 
     [Fact]
+    public void A_field_bound_moved_by_hand_is_still_the_umpire_s_after_a_road_or_wall_cuts_it_and_stays_cut_when_its_country_is_laid_again()
+    {
+        const string Flags = "flags";
+        Spot[] across = [new(30, 5), new(30, 55)];
+        var road = Line(BuiltKinds.Road, "road", across);
+        var wall = Works.Lay(Site(), "s", across, Works.Wall, Works.NoTowers, false);
+        foreach (var cut in new Func<BuiltThing, BuiltThing?>[] { c => BuiltRoads.MadeWay(c, road, 1 / MetresToTheUnit), c => Works.Cleared(c, wall, 1 / MetresToTheUnit) })
+        {
+            var country = BuiltDetails.Lay(Site(), "s", [new Spot(15, 30), new Spot(45, 30)], 14, 3, 0.9, 0);
+            var own = BuiltSite.Line("hedge", [new Spot(8, 29.5), new Spot(52, 29.5)]);
+            (own.Kept, own.Surface) = (true, Flags);
+            country.Parts.Add(own);
+            var cleared = cut(country);
+            Assert.NotNull(cleared);
+            var pieces = cleared!.Parts.Where(p => p.Kept).ToList();
+            Assert.Equal(2, pieces.Count);
+            Assert.All(pieces, p => Assert.Equal(("hedge", Flags), (p.Class, p.Surface)));
+            Assert.All(pieces.SelectMany(Points), p => Assert.True(Math.Abs(p.X - 30) > 0.01, "the bound is cut where it is crossed"));
+            var again = BuiltThings.Remade(Site(null, road, wall), cleared, 5);
+            var kept = again.Parts.Where(p => p.Kept).ToList();
+            Assert.Equal(2, kept.Count);
+            Assert.Equal(pieces.Select(p => p.At), kept.Select(p => p.At));
+        }
+    }
+
+    [Fact]
     public void Field_bounds_stop_at_a_wall_or_ditch_already_laid()
     {
         var wall = Works.Lay(Site(), "s", [new Spot(30, 5), new Spot(30, 55)], Works.Wall, Works.NoTowers, true);

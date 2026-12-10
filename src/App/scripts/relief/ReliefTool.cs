@@ -460,7 +460,7 @@ sealed class ReliefTool
     {
         int times = ReliefBrush.TimesFiner(_draft!, BandCells(_sheet!, _draft!));
         if (times == 1) return;
-        _draft = _draft!.Finer(times);
+        _draft = _draft!.Finer(times, edgesAsDrawn: true);
         _c.S.Relief.Aim(_draft);
     }
 

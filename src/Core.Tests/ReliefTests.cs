@@ -967,7 +967,7 @@ public class ReliefTests : IDisposable
                 bool wood = x > y;
                 (g.Kind[y * Side + x], g.Salt[y * Side + x], g.Detail[y * Side + x]) = wood ? (GroundKinds.Wood, WoodSalt, WoodDetail) : (GroundKinds.Grass, GrassSalt, GrassDetail);
             }
-        var fine = g.Finer(Times);
+        var fine = g.Finer(Times, edgesAsDrawn: true);
         int n = fine.Cols;
         double worst = 0;
         for (int y = Times * 2; y < n - Times * 2; y++)
@@ -987,7 +987,7 @@ public class ReliefTests : IDisposable
         var g = new ReliefGrid(Side, Side);
         Array.Fill(g.Kind, GroundKinds.Grass);
         for (int x = 0; x < Side; x++) g.Kind[Row * Side + x] = GroundKinds.Water;
-        var fine = g.Finer(Times);
+        var fine = g.Finer(Times, edgesAsDrawn: true);
         int n = fine.Cols;
         for (int x = Times * 2; x < n - Times * 2; x++)
         {

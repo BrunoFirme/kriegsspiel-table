@@ -169,6 +169,36 @@ public class WorksTests
         Assert.True(walls > 40, $"{walls} walls looked at");
     }
 
+    static BuiltThing LaidTheOtherWayBefore(BuiltThing works)
+    {
+        var old = works.Clone();
+        old.Settings.Remove(Works.Sided);
+        old.Outline = BuiltGeometry.Flat(Works.Course(works).AsEnumerable().Reverse().Select(p => p.Stored));
+        foreach (var wall in Of(old, PartKinds.Line, Works.Wall)) wall.At = BuiltSite.Line(Works.Wall, Points(wall).AsEnumerable().Reverse()).At;
+        return old;
+    }
+
+    [Fact]
+    public void A_wall_laid_before_walls_kept_to_one_side_shows_its_outside_where_its_ditch_was_dug()
+    {
+        Spot gate = new(15, 10), east = new(40, 30), west = new(20, 30);
+        foreach (bool ditch in new[] { true, false })
+        {
+            var ring = Works.Lay(Site(), "s", Square, Works.Wall, Works.NoTowers, ditch, [gate]);
+            var runs = Of(ring, PartKinds.Line, Works.Wall).Select(Points).ToList();
+            Assert.NotEmpty(runs);
+            Assert.All(runs, run => Assert.False(Works.Closed(run), "the gate opens the ring into runs"));
+            Assert.All(runs, run => Assert.True(Works.OutsideOnLeft(ring, run)));
+            var clockwise = LaidTheOtherWayBefore(ring);
+            Assert.All(Of(clockwise, PartKinds.Line, Works.Wall).Select(Points),
+                run => Assert.False(Works.OutsideOnLeft(clockwise, run), $"a ring drawn clockwise before, ditch {ditch}, has its outside on the right of each run"));
+        }
+        var open = LaidTheOtherWayBefore(Works.Lay(Site(), "s", [east, west], Works.Wall, Works.NoTowers, true));
+        Assert.False(Works.OutsideOnLeft(open, Works.Course(open)), "an open wall laid before faces its own ditch");
+        var bare = LaidTheOtherWayBefore(Works.Lay(Site(), "s", [east, west], Works.Wall, Works.NoTowers, false));
+        Assert.True(Works.OutsideOnLeft(bare, Works.Course(bare)), "with no ditch to tell, an open wall's outside is its left");
+    }
+
     [Fact]
     public void A_tower_takes_the_bearing_of_the_wall_it_stands_on()
     {

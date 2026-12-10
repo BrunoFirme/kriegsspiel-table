@@ -51,7 +51,18 @@ public static class Works
     public static bool OutsideOnLeft(BuiltThing owner, IReadOnlyList<Spot> line)
     {
         if (Closed(line)) return Twice(line) >= 0;
-        return owner.Kind == BuiltKinds.Works || owner.Setting(Sided, 0) > 0 || Away(line, BuiltThings.Round(owner).At) >= 0;
+        if (owner.Setting(Sided, 0) > 0) return true;
+        if (owner.Kind != BuiltKinds.Works) return Away(line, BuiltThings.Round(owner).At) >= 0;
+        var dug = owner.Parts.Where(p => p.Kind == PartKinds.Line && p.Class == Ditch).SelectMany(p => BuiltGeometry.Points(p.At).Select(Spot.Of)).ToList();
+        if (dug.Count > 0) return Enumerable.Range(0, line.Count - 1).Sum(i => Beside(line[i], line[i + 1], dug)) >= 0;
+        var course = Course(owner);
+        return !Closed(course) || Twice(course) >= 0;
+    }
+
+    static double Beside(Spot a, Spot b, List<Spot> dug)
+    {
+        var middle = (a + b) * 0.5;
+        return (b - a).Left.Dot(dug.MinBy(p => (p - middle).Length) - middle);
     }
 
     public static List<Spot> Oriented(BuiltSite site, IReadOnlyList<Spot> course)

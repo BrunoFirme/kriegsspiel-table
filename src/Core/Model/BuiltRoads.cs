@@ -292,6 +292,12 @@ public static class BuiltRoads
     {
         var points = BuiltGeometry.Points(hedge.At).Select(Spot.Of).ToList();
         var run = new List<Spot> { points[0] };
+        BuiltPart Piece()
+        {
+            var piece = hedge.Clone();
+            piece.At = BuiltSite.Line(hedge.Class, run).At;
+            return piece;
+        }
         for (int k = 1; k < points.Count; k++)
         {
             Spot from = points[k - 1], to = points[k], along = (to - from).Unit;
@@ -299,11 +305,11 @@ public static class BuiltRoads
             {
                 var stop = at - along * half;
                 if (run.Count > 0 && (stop - run[^1]).Dot(along) > 0) run.Add(stop);
-                if (run.Count > 1) yield return BuiltSite.Line(hedge.Class, run);
+                if (run.Count > 1) yield return Piece();
                 run = (to - at).Length > half ? [at + along * half] : [];
             }
             run.Add(to);
         }
-        if (run.Count > 1) yield return BuiltSite.Line(hedge.Class, run);
+        if (run.Count > 1) yield return Piece();
     }
 }
