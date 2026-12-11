@@ -128,6 +128,68 @@ static class PieceMenuTests
         Check.Equal("Held in reserve", h.S.View.Find(U, "p1")!.Note, "closing the card keeps the description typed");
     }
 
+    [NodeTest]
+    static async Task A_label_or_description_typed_for_several_pieces_is_asked_about_with_their_number_and_lands_on_them_all_as_one_undo(TestRunner r)
+    {
+        const int Settle = 4;
+        var h = await HudTests.Host(r, pieces: 3);
+        string[] ids = ["p1", "p2", "p3"];
+        h.S.Do(new SetLabel { Layer = U, Id = "p1", Value = "Old" });
+        await r.Frames(2);
+        h.Table.Selection.Set(ids);
+        string?[] Labels() => ids.Select(id => h.S.View.Find(U, id)!.Label).ToArray();
+        IEnumerable<Node> Everything() => WindowTests.Descendants(r.GetTree().Root);
+        Button? Asking(string text) => Everything().OfType<ConfirmationDialog>().Where(d => d.Visible).Select(d => d.GetOkButton()).FirstOrDefault(b => b.Text == text);
+        bool Reads(string title, string? told = null) => Everything().OfType<ConfirmationDialog>().Any(d => d.Visible && d.Title == title && (told == null || d.DialogText == told));
+        async Task<PopupPanel> Opened()
+        {
+            h.Hud.Menus.Show(At, h.Table.Pieces.NodeOf(U, "p1"));
+            await r.Frames(2);
+            return Card(h);
+        }
+        LineEdit Box(PopupPanel on) => WindowTests.Descendants(on).OfType<LineEdit>().Single(e => e.IsVisibleInTree());
+
+        var card = await Opened();
+        Check.Equal(("", "3 pieces"), (Box(card).Text, Box(card).PlaceholderText), "pieces labelled apart show an empty label box that counts them");
+        card.Hide();
+        await r.Frames(Settle);
+        Check.That(Asking("Label") == null && Asking("Clear") == null, "nothing typed, nothing asked");
+
+        card = await Opened();
+        Box(card).Text = "2nd Brigade";
+        Box(card).EmitSignal(LineEdit.SignalName.TextSubmitted, "2nd Brigade");
+        await r.Frames(Settle);
+        Check.That(Labels().SequenceEqual(new[] { "Old", null, null }), "nothing changes before the answer");
+        Check.That(Reads("Label 3 pieces", "2nd Brigade"), "the question says how many pieces it labels and with what");
+        (Asking("Label") ?? throw new TestFailure("the card asks before labelling several pieces")).EmitSignal(BaseButton.SignalName.Pressed);
+        await r.Frames(Settle);
+        Check.That(Labels().All(l => l == "2nd Brigade"), "the label lands on every picked piece: " + string.Join(", ", Labels()));
+        h.S.UndoLast();
+        await r.Frames(Settle);
+        Check.That(Labels().SequenceEqual(new[] { "Old", null, null }), "one undo takes it back from them all: " + string.Join(", ", Labels()));
+
+        h.S.Do(new SetLabel { Layer = U, Id = "p1", Value = "" });
+        h.S.Do(new SetLabel { Layer = U, Id = "p2", Value = "Guard" });
+        h.S.Do(new SetLabel { Layer = U, Id = "p3", Value = "Guard" });
+        await r.Frames(2);
+        card = await Opened();
+        Box(card).Text = "Guard";
+        WindowTests.Descendants(card).OfType<TextEdit>().Single().Text = "Held in reserve";
+        card.Hide();
+        await r.Frames(Settle);
+        Check.That(Reads("Label and describe 3 pieces"), "a label one piece lacks and a description for all three is asked as one change");
+        (Asking("Change") ?? throw new TestFailure("label and description are asked about together")).EmitSignal(BaseButton.SignalName.Pressed);
+        await r.Frames(Settle);
+        Check.That(Labels().All(l => l == "Guard") && ids.All(id => h.S.View.Find(U, id)!.Note == "Held in reserve"), "both land on all three");
+
+        card = await Opened();
+        Check.Equal("Guard", Box(card).Text, "a label they share shows in the box");
+        Box(card).Text = "";
+        card.Hide();
+        await r.Frames(Settle);
+        Check.That(Reads("Clear the label of 3 pieces") && Asking("Clear") != null, "emptying the box asks to clear the label");
+    }
+
     static void Tap(Key key, char ch = '\0')
     {
         Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = ch, Pressed = true });

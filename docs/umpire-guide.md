@@ -224,8 +224,9 @@ time rather than a drag. Orders are off until a lead turns them on: Scenario pro
 - **Books:** a PDF brought in from a module, or made in the piece studio, is a book. Double-click it, or
   right-click → **Read…**, to turn its pages in a window of your own; **Show on the table** turns the piece
   itself to the page you are on, for everyone.
-- **Label and description:** right-click → **Properties…**. Both show on hover to everyone, observers
-  included, and are in the scenario file: not a hiding place.
+- **Label and description:** right-click a piece and type them at the top of its card, or use **Properties…**.
+  With several pieces picked, what you type goes to all of them once you confirm; one undo takes it back.
+  Both show on hover to everyone, observers included, and are in the scenario file: not a hiding place.
 - **Markers:** drop a piece on one at least its own size and it rides along, however deep that one already rides. Drop
   it elsewhere to free it.
 - **Attached pieces:** in the **Pieces** panel, **On the table** lists what rides on what. Drag rows onto another

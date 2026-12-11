@@ -40,6 +40,12 @@ sealed class MenuCards : HudPart
         var sum = Tally(hit, nodes);
         if (one is { IsDie: false } && S.CanTouch(one.Layer, one.Piece))
             TextRows(menu, one, menu.EditHead(one.Piece.Label ?? "", one.Def?.Name ?? one.Piece.Def, sum.Length > 0 ? $"{sum} · {size}" : size, SizeTip));
+        else if (one == null && nodes.Where(n => !n.IsDie && S.CanTouch(n.Layer, n.Piece)).ToList() is { Count: > 1 } written)
+        {
+            string shared = Shared(written.Select(n => n.Piece.Label));
+            string beside = shared.Length == 0 ? sum : sum.Length > 0 ? $"{head} · {sum}" : head;
+            TextRowsOfSeveral(menu, written, menu.EditHead(shared, head, beside));
+        }
         else
         {
             menu.Head(sum.Length > 0 ? $"{head} · {sum}" : head, size, SizeTip);
@@ -87,11 +93,16 @@ sealed class MenuCards : HudPart
 
     const int DescriptionTall = 68, DescriptionGap = 3, DescriptionCaptionInset = 2;
 
-    void TextRows(MenuCard menu, PieceNode one, LineEdit label)
+    const int MostToldLetters = 80;
+
+    static string Shared(IEnumerable<string?> texts) => texts.Select(t => t ?? "").Distinct().ToList() is [var same] ? same : "";
+
+    static string Counted(int pieces) => pieces == 1 ? "1 piece" : $"{pieces} pieces";
+
+    static string Told(string text) => text.Length > MostToldLetters ? text[..(MostToldLetters - 1)] + "…" : text;
+
+    static TextEdit DescriptionBox(MenuCard menu, string text)
     {
-        var p = one.Piece;
-        var layer = one.Layer;
-        label.TooltipText = "Label";
         var stack = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         stack.AddThemeConstantOverride("separation", Ui.Px(DescriptionGap));
         var caption = new MarginContainer();
@@ -100,12 +111,62 @@ sealed class MenuCards : HudPart
         stack.AddChild(caption);
         var note = new TextEdit
         {
-            Text = p.Note ?? "", TooltipText = "Shown on hover to whoever sees the piece, never printed on it", CustomMinimumSize = Ui.Px(0, DescriptionTall),
+            Text = text, TooltipText = "Shown on hover to whoever sees the piece, never printed on it", CustomMinimumSize = Ui.Px(0, DescriptionTall),
             WrapMode = TextEdit.LineWrappingMode.Boundary, ScrollFitContentHeight = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };
         stack.AddChild(note);
         menu.Add(stack);
         menu.Separator();
+        return note;
+    }
+
+    void TextRowsOfSeveral(MenuCard menu, List<PieceNode> written, LineEdit label)
+    {
+        label.TooltipText = "Label";
+        var note = DescriptionBox(menu, Shared(written.Select(n => n.Piece.Note)));
+        string hadLabel = label.Text, hadNote = note.Text;
+        bool asked = false;
+        void Ask()
+        {
+            if (asked || !GodotObject.IsInstanceValid(label) || !GodotObject.IsInstanceValid(note)) return;
+            string newLabel = label.Text, newNote = note.Text;
+            bool labels = newLabel != hadLabel, notes = newNote != hadNote;
+            if (!labels && !notes) return;
+            asked = true;
+            var items = new List<Command>();
+            int pieces = 0;
+            foreach (var n in written)
+            {
+                if (S.View.Find(n.Layer, n.Piece.Id) is not { } now) continue;
+                int before = items.Count;
+                if (labels && (now.Label ?? "") != newLabel) items.Add(new SetLabel { Layer = n.Layer, Id = now.Id, Value = newLabel });
+                if (notes && (now.Note ?? "") != newNote) items.Add(new SetNote { Layer = n.Layer, Id = now.Id, Value = newNote });
+                if (items.Count > before) pieces++;
+            }
+            if (pieces == 0) return;
+            string count = Counted(pieces);
+            var (title, ok) = labels && notes ? ($"Label and describe {count}", "Change")
+                : labels ? newLabel.Length > 0 ? ($"Label {count}", "Label") : ($"Clear the label of {count}", "Clear")
+                : newNote.Length > 0 ? ($"Describe {count}", "Describe") : ($"Clear the description of {count}", "Clear");
+            var told = new[] { labels ? newLabel : "", notes ? newNote : "" }.Where(t => t.Length > 0).Select(Told).ToList();
+            Ui.Confirm(HudNode, title, ok, () => S.Do(new Batch { Items = items }), told.Count > 0 ? string.Join("\n", told) : null);
+        }
+        void Cancel()
+        {
+            if (GodotObject.IsInstanceValid(label)) label.Text = hadLabel;
+            if (GodotObject.IsInstanceValid(note)) note.Text = hadNote;
+        }
+        label.TextSubmitted += _ => menu.Pop.Hide();
+        menu.Pop.WindowInput += e => { if (e.IsActionPressed("ui_cancel")) Cancel(); };
+        menu.Pop.VisibilityChanged += () => { if (!menu.Pop.Visible) Ask(); };
+    }
+
+    void TextRows(MenuCard menu, PieceNode one, LineEdit label)
+    {
+        var p = one.Piece;
+        var layer = one.Layer;
+        label.TooltipText = "Label";
+        var note = DescriptionBox(menu, p.Note ?? "");
         string sentLabel = p.Label ?? "", sentNote = p.Note ?? "";
         bool StillThere() => S.View.Find(layer, p.Id) != null;
         void CommitLabel(string text)
