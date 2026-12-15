@@ -439,8 +439,6 @@ public partial class PieceNode : Node3D
             Callable.From(Rebuild).CallDeferred();
     }
 
-    void Bumps(string pack, string file, params StandardMaterial3D[] mats) => Dress(pack, file, mats, (m, t) => { m.NormalEnabled = true; m.NormalTexture = t; });
-
     void Dress(string pack, string file, IReadOnlyList<StandardMaterial3D> mats, Action<StandardMaterial3D, Texture2D> wear)
     {
         var tex = _s.Assets.Texture(pack, file, t => { if (IsInstanceValid(this)) foreach (var m in mats) wear(m, t); }, maxSize: 2048);
@@ -461,29 +459,13 @@ public partial class PieceNode : Node3D
     void BuildMesh(string meshPack, string meshFile, string texPack, string? texFile, string? normalFile, float w, float h, Color tint, string? finishFile = null)
     {
         bool die = Def!.Tags.Contains("die");
-        StandardMaterial3D Body(Color c) => die
-            ? new StandardMaterial3D { AlbedoColor = c, Roughness = 0.32f, Metallic = 0f, MetallicSpecular = 0.6f, CullMode = BaseMaterial3D.CullModeEnum.Back,
-                TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic }
-            : new StandardMaterial3D { AlbedoColor = c, CullMode = BaseMaterial3D.CullModeEnum.Disabled, Transparency = PieceArt.SeeThrough(c) ? BaseMaterial3D.TransparencyEnum.Alpha
-                : BaseMaterial3D.TransparencyEnum.AlphaScissor };
-        var mat = _modelMat = Body(tint);
-        var untinted = Body(_layerTint);
-        if (!die)
-        {
-            PieceFinish.Apply(mat, Def!);
-            PieceFinish.Apply(untinted, Def!);
-        }
+        (double, double, double)? shine = Def.Shine is { } lit ? (lit.Sharpness, lit.Strength, lit.Rim) : null;
+        var look = new ModelLook(meshPack, meshFile, texPack, texFile, normalFile, finishFile, tint, _layerTint, Def.Finish, shine);
+        var skin = die ? new ModelSkin(_s.Assets, look, Def, die: true) : Art.Skin(look, Def);
+        _modelMat = die ? skin.Tinted : null;
         var shadow = PieceShadow.None(this) ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
         _model = new MeshInstance3D { RotationDegrees = new Vector3(0, 180, 0), CastShadow = shadow };
         AddChild(_model);
-        var worn = new List<StandardMaterial3D> { mat, untinted };
-        if (texFile != null)
-        {
-            var tex = _s.Assets.Texture(texPack, texFile, t => { if (IsInstanceValid(this)) foreach (var m in worn) m.AlbedoTexture = t; }, maxSize: die ? 1024 : 2048);
-            if (tex != null) mat.AlbedoTexture = untinted.AlbedoTexture = tex;
-        }
-        if (normalFile != null) Bumps(meshPack, normalFile, mat, untinted);
-        if (finishFile != null && !die) Dress(texPack, finishFile, worn, PieceFinish.Painted);
         var model = _model;
         _s.Assets.EnsureFile(meshPack, meshFile, () =>
         {
@@ -491,24 +473,16 @@ public partial class PieceNode : Node3D
             var mesh = ModelCache.Get(_s.Assets.Abs(meshPack, meshFile));
             if (mesh == null) return;
             model.Mesh = mesh;
-            var drawn = new Dictionary<(bool, SurfaceDraw), StandardMaterial3D>();
-            for (int s = 0; s < mesh.GetSurfaceCount(); s++)
-            {
-                var (tinted, draw) = die ? (s == 0, SurfaceDraw.Plain) : ObjLoader.Surface(mesh, s);
-                var basis = tinted ? mat : untinted;
-                if (draw != SurfaceDraw.Plain && !drawn.TryGetValue((tinted, draw), out var own))
-                {
-                    drawn[(tinted, draw)] = own = PieceArt.Drawn(basis, draw);
-                    worn.Add(own);
-                    if (normalFile != null) Bumps(meshPack, normalFile, own);
-                }
-                model.SetSurfaceOverrideMaterial(s, draw == SurfaceDraw.Plain ? basis : drawn[(tinted, draw)]);
-            }
-            if (!die && (mesh.SurfaceGetFormat(0) & Mesh.ArrayFormat.FormatColor) != 0) foreach (var m in worn) { m.VertexColorUseAsAlbedo = true; m.VertexColorIsSrgb = true; }
+            if (!die && (mesh.SurfaceGetFormat(0) & Mesh.ArrayFormat.FormatColor) != 0) skin.VertexColoured();
             var aabb = mesh.GetAabb();
             float sx = aabb.Size.X > 0 ? w / aabb.Size.X : 1, sz = aabb.Size.Z > 0 ? h / aabb.Size.Z : 1;
             float sy = Stretch.Upright(sx, sz, die ? null : Def?.HeightScale, Piece);
-            model.Scale = FinishGrain.Fitted(worn, new Vector3(sx, sy, sz));
+            for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+            {
+                var (tinted, draw) = die ? (s == 0, SurfaceDraw.Plain) : ObjLoader.Surface(mesh, s);
+                model.SetSurfaceOverrideMaterial(s, skin.For(tinted, draw, sx));
+            }
+            model.Scale = new Vector3(sx, sy, sz);
             _plates.ModelTop = aabb.Size.Y * sy;
             if (Piece.Ui.Count > 0) SyncUi(force: true);
             if (Piece.Widgets.Count > 0) SyncWidgets(force: true);
@@ -736,14 +710,16 @@ public partial class PieceNode : Node3D
 
 public static class ModelCache
 {
-    static readonly Dictionary<string, ArrayMesh?> Cache = new();
+    static readonly Dictionary<string, ArrayMesh?> Cache = new(), Frames = new();
     public static ArrayMesh? Get(string path)
     {
         if (Cache.TryGetValue(path, out var m)) return m;
-        Cache[path] = m = ObjLoader.Load(path);
+        Cache[path] = m = ObjLoader.Load(path) is { } read ? ModelDetail.ForDrawing(read) : null;
         if (m != null) MeshTops.Warm(m);
         return m;
     }
+
+    public static ArrayMesh? Frame(string path) => Frames.TryGetValue(path, out var m) ? m : Frames[path] = ObjLoader.Load(path);
 
     public static string? PathOf(Mesh mesh) => Cache.FirstOrDefault(kept => kept.Value == mesh).Key;
 }

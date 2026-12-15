@@ -56,7 +56,7 @@ sealed class Gait(PieceNode body, TableContext c) : IFigureMotion
         var loaded = new List<ArrayMesh>();
         foreach (var file in kept.Files)
         {
-            if (ModelCache.Get(file.Abs) is not { } mesh)
+            if (ModelCache.Frame(file.Abs) is not { } mesh)
             {
                 Built[kept.Key] = null;
                 yield break;
@@ -114,7 +114,7 @@ sealed class Gait(PieceNode body, TableContext c) : IFigureMotion
         if ((_onDisk = OnDisk(_kept, c, _asked, _onDisk)) < Frames.Count) return Lost(_kept, c) ? Built[_kept.Key] = null : null;
         if (_loaded.Count < Frames.Count)
         {
-            if (ModelCache.Get(Frames[_loaded.Count].Abs) is { } mesh) _loaded.Add(mesh);
+            if (ModelCache.Frame(Frames[_loaded.Count].Abs) is { } mesh) _loaded.Add(mesh);
             else Built[_kept.Key] = null;
             return null;
         }

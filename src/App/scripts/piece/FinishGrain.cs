@@ -77,12 +77,6 @@ static class FinishGrain
 
     const string GrainMeta = "grain";
 
-    public static Vector3 Fitted(IEnumerable<StandardMaterial3D> worn, Vector3 scale)
-    {
-        Fit(worn, scale.X);
-        return scale;
-    }
-
     public static void Fit(IEnumerable<StandardMaterial3D> worn, float unitsPerMesh)
     {
         foreach (var m in worn)

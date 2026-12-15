@@ -21,11 +21,14 @@ public sealed class PieceArt
     readonly Dictionary<(string tex, float w, float h, float t), ArrayMesh?> _walls = new();
     readonly Dictionary<(string pkg, string rel, int size, Color tint, bool scissor, bool oneSided), StandardMaterial3D> _prints = new();
     readonly Dictionary<Color, StandardMaterial3D> _edges = new();
+    readonly Dictionary<ModelLook, ModelSkin> _skins = new();
 
     readonly Dictionary<(string shape, float w, float h, bool under, bool sameUnderside), ArrayMesh> _caps = new();
 
     public int Meshes => _slabs.Count + _planes.Count + _walls.Count + _caps.Count;
     public int Materials => _prints.Count + _edges.Count;
+
+    internal ModelSkin Skin(ModelLook look, KTable.Core.Model.PieceDef def) => _skins.TryGetValue(look, out var had) ? had : _skins[look] = new ModelSkin(_assets, look, def, die: false);
 
     public ArrayMesh Slab(string shape, float w, float h, float t, bool sameUnderside)
     {
@@ -318,6 +321,7 @@ public sealed class PieceArt
         _walls.Clear();
         _prints.Clear();
         _edges.Clear();
+        _skins.Clear();
     }
 
     static ArrayMesh BuildSlab(List<Vector2> outline, float w, float h, float t, bool sameUnderside)
