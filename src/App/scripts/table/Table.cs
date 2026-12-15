@@ -383,6 +383,7 @@ public partial class Table : Node3D
     public override void _Process(double delta)
     {
         if (S == null) return;
+        SurfaceReaches.NextFrame();
         S.Assets.Process();
         Router.CatchLostReleases();
         Rig.Tick(delta);

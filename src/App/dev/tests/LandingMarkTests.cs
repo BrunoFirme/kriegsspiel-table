@@ -15,7 +15,7 @@ static class LandingMarkTests
     const string U = Layers.Umpire;
     const float Clear = 0.02f, Dark = 0.4f;
 
-    static void Shapes(PackageStore store)
+    internal static void Shapes(PackageStore store)
     {
         var dir = Path.Combine(store.Root, "shapes", "assets");
         Directory.CreateDirectory(dir);

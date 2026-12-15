@@ -15,7 +15,8 @@ public partial class PieceNode : ITablePiece
     public Vec2 CentreOffset(double rotDeg) => TablePieces.CentreOffset(this, rotDeg);
     bool ITablePiece.IsProp => ShowsModel;
     float? ITablePiece.SurfaceAt(Vec2 p) => SurfaceAt(Coords.ToWorld(p));
-    float ITablePiece.SurfaceReach => SurfaceReaches.Of(this, _model);
+    (int Frame, float Reach) _reached;
+    float ITablePiece.SurfaceReach => SurfaceReaches.ThisFrame(this, _model, ref _reached);
 
     public float? SurfaceAt(Vector3 world)
     {
@@ -54,6 +55,15 @@ public partial class PieceNode : ITablePiece
 static class SurfaceReaches
 {
     const float SteepModel = 1e-4f;
+    static int _frame = 1;
+
+    public static void NextFrame() => _frame++;
+
+    public static float ThisFrame(PieceNode n, MeshInstance3D? model, ref (int Frame, float Reach) kept)
+    {
+        if (kept.Frame != _frame) kept = (_frame, Of(n, model));
+        return kept.Reach;
+    }
 
     public static float Of(PieceNode n, MeshInstance3D? model)
     {

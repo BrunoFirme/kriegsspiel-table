@@ -1008,7 +1008,8 @@ public static partial class StateMachine
     {
         var rollback = new List<Action>();
         var err = ApplyItems(g, b, rollback, out inverse);
-        if (err != null) foreach (var back in rollback) back();
+        if (err != null)
+            for (int i = rollback.Count - 1; i >= 0; i--) rollback[i]();
         return err;
     }
 
@@ -1030,14 +1031,15 @@ public static partial class StateMachine
                     if (err == null && (inv != null || keep != null))
                     {
                         var undo = inv;
-                        rollback.Insert(0, () => { if (undo != null) Apply(g, undo, out _); keep?.Invoke(); });
+                        rollback.Add(() => { if (undo != null) Apply(g, undo, out _); keep?.Invoke(); });
                     }
                 }
             }
             catch (Exception e) { err = $"{item?.GetType().Name} failed: {e.Message}"; inv = null; }
             if (err != null) return err;
-            if (inv != null) inverses.Insert(0, inv);
+            if (inv != null) inverses.Add(inv);
         }
+        inverses.Reverse();
         inverse = inverses.Count > 0 ? new Batch { Items = inverses } : null;
         return null;
     }

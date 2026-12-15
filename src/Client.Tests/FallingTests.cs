@@ -9,7 +9,7 @@ public class FallingTests
     static Falling<FakePiece> On(params FakePiece[] table)
     {
         var footing = new Footing<FakePiece>((_, _) => table, _ => false);
-        return new Falling<FakePiece>(footing, (_, _) => table, (_, id) => table.FirstOrDefault(p => p.Piece.Id == id), _ => true);
+        return new Falling<FakePiece>(footing, (_, _) => table, (_, id) => table.FirstOrDefault(p => p.Piece.Id == id), _ => true, () => table.Where(p => p.Piece.Y > 0));
     }
 
     static Dictionary<string, double> Drops(Command c) =>
@@ -123,10 +123,56 @@ public class FallingTests
             looked++;
             return table;
         }
-        var falling = new Falling<FakePiece>(footing, Around, (_, id) => table.FirstOrDefault(p => p.Piece.Id == id), _ => true, () => table.Any(p => p.Piece.Y > 0));
+        var falling = new Falling<FakePiece>(footing, Around, (_, id) => table.FirstOrDefault(p => p.Piece.Id == id), _ => true, () => table.Where(p => p.Piece.Y > 0));
         var moves = new Batch { Items = table.Select(p => (Command)new MovePiece { Layer = Layers.Umpire, Id = p.Piece.Id, Pos = new Vec2(p.Piece.Pos.X + 40, p.Piece.Pos.Z) }).ToList() };
 
         Assert.Same(moves, falling.With(moves));
         Assert.Equal(0, looked);
+    }
+
+    [Fact]
+    public void Two_pieces_side_by_side_on_one_that_leaves_both_come_down()
+    {
+        var block = new FakePiece("base", 0, 0, 4, 4, thickness: 0.3f);
+        var left = new FakePiece("left", -1, 0, 1, 1, y: 0.3);
+        var right = new FakePiece("right", 1, 0, 1, 1, y: 0.3);
+        var sent = On(block, left, right).With(new DeletePiece { Layer = Layers.Umpire, Id = "base" });
+        Assert.Equal(new Dictionary<string, double> { ["left"] = 0, ["right"] = 0 }, Drops(sent));
+    }
+
+    [Fact]
+    public void A_piece_on_one_that_stays_is_left_alone_when_its_neighbours_on_the_ground_leave()
+    {
+        var stays = new FakePiece("stays", 0, 0, 2, 2, thickness: 0.3f);
+        var rider = new FakePiece("rider", 0, 0, 1, 1, y: 0.3);
+        var goes = new FakePiece("goes", 1.6, 0, 1, 1, thickness: 0.2f);
+        var move = Move(goes, 30, 0);
+        Assert.Same(move, On(stays, rider, goes).With(move));
+    }
+
+    const int Marching = 400, Stacked = 12, LooksAStackedPiece = 8;
+
+    [Fact]
+    public void A_far_move_of_many_pieces_looks_round_the_stacked_ones_only()
+    {
+        var table = Enumerable.Range(0, Marching).Select(i => new FakePiece("m" + i, i % 20 * 2.0, i / 20 * 2.0, 1, 1) { Unbounded = true }).ToList();
+        for (int i = 0; i < Stacked; i++)
+        {
+            table.Add(new FakePiece("s" + i, 100 + i * 4.0, 0, 2, 2, thickness: 0.3f));
+            table.Add(new FakePiece("r" + i, 100 + i * 4.0, 0, 1, 1, y: 0.3));
+        }
+        int looked = 0;
+        var footing = new Footing<FakePiece>((_, _) => table, _ => false);
+        IEnumerable<FakePiece> Around(Vec2 at, double reach)
+        {
+            looked++;
+            return table;
+        }
+        var falling = new Falling<FakePiece>(footing, Around, (_, id) => table.FirstOrDefault(p => p.Piece.Id == id), _ => true, () => table.Where(p => p.Piece.Y > 0));
+        Command Far(FakePiece p) => new MovePiece { Layer = Layers.Umpire, Id = p.Piece.Id, Pos = new Vec2(p.Piece.Pos.X, p.Piece.Pos.Z + 500) };
+        var moves = new Batch { Items = table.Take(Marching).Select(Far).ToList() };
+
+        Assert.Same(moves, falling.With(moves));
+        Assert.True(looked <= Stacked * LooksAStackedPiece, $"{looked} looks round the table for {Stacked} stacked pieces and {Marching} moved ones");
     }
 }

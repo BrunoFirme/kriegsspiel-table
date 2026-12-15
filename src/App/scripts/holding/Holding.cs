@@ -30,7 +30,7 @@ sealed partial class Carry : IHeldPieces
         _poses = poses;
         _footing = new Footing<PieceNode>(_pieces.Grid.Around, n => _heldNodes.Contains(n), () => _c.S.Ground);
         _sticking = new Sticking<PieceNode>(p => _pieces.Grid.Near(p), _pieces.NodeOf, l => _c.S.View.Layer(l), _footing);
-        Falls = new Falling<PieceNode>(_footing, _pieces.Grid.Around, _pieces.NodeOf, _c.LayerInteractive, AnyRaised);
+        Falls = new Falling<PieceNode>(_footing, _pieces.Grid.Around, _pieces.NodeOf, _c.LayerInteractive, () => _pieces.Nodes.Where(n => n.Piece.Y > 0));
     }
 
     public Falling<PieceNode> Falls { get; }
@@ -210,6 +210,7 @@ sealed partial class Carry : IHeldPieces
 
     public void Tick(bool overUi)
     {
+        LetFall();
         if (_held.Count == 0) return;
         if (Marching) { MarchOn(); return; }
         var m = Pointer.In(_c.Scene.GetViewport());
@@ -414,16 +415,40 @@ sealed partial class Carry : IHeldPieces
         n.Position = from;
         n.BeginSettle();
         _c.Moving(n);
-        var tw = n.CreateTween();
-        tw.TweenMethod(Callable.From<float>(k =>
-        {
-            if (n.Held) return;
-            n.Position = from.Lerp(to, k * k);
-            n.Quaternion = turnFrom.Slerp(turnTo, k * k);
-            _c.Moving(n);
-        }), 0f, 1f, t);
-        tw.Finished += () => { n.EndSettle(); if (!n.Placed) n.Refresh(n.Piece); };
+        _falling.Add(new Descent(n, from, to, turnFrom, turnTo, Now, t));
         return t;
+    }
+
+    readonly record struct Descent(PieceNode Node, Vector3 From, Vector3 To, Quaternion TurnFrom, Quaternion TurnTo, double Began, float Lasts);
+
+    readonly List<Descent> _falling = new();
+
+    void LetFall()
+    {
+        if (_falling.Count == 0) return;
+        double now = Now;
+        int still = 0;
+        for (int i = 0; i < _falling.Count; i++)
+        {
+            var fall = _falling[i];
+            var n = fall.Node;
+            if (!GodotObject.IsInstanceValid(n)) continue;
+            float k = (float)Math.Clamp((now - fall.Began) / fall.Lasts, 0, 1);
+            if (!n.Held)
+            {
+                n.Position = fall.From.Lerp(fall.To, k * k);
+                n.Quaternion = fall.TurnFrom.Slerp(fall.TurnTo, k * k);
+                _c.Moving(n);
+            }
+            if (k < 1)
+            {
+                _falling[still++] = fall;
+                continue;
+            }
+            n.EndSettle();
+            if (!n.Placed) n.Refresh(n.Piece);
+        }
+        _falling.RemoveRange(still, _falling.Count - still);
     }
 
     public const int SimulateAtMost = 32;

@@ -6,30 +6,29 @@ namespace KTable.Client.Hand;
 public sealed class Falling<T> where T : class, ITablePiece
 {
     const double Drops = 0.005, Above = 0.005;
-    const int AsksTheTableFrom = 64;
 
     readonly Footing<T> _footing;
     readonly Func<Vec2, double, IEnumerable<T>> _around;
     readonly Func<string, string, T?> _node;
     readonly Func<string, bool> _interactive;
-    readonly Func<bool>? _anyRaised;
+    readonly Func<IEnumerable<T>> _raised;
 
     readonly record struct Leaving(T Node, Vec2? To, double Rot);
 
-    public Falling(Footing<T> footing, Func<Vec2, double, IEnumerable<T>> around, Func<string, string, T?> node, Func<string, bool> interactive, Func<bool>? anyRaised = null)
+    public Falling(Footing<T> footing, Func<Vec2, double, IEnumerable<T>> around, Func<string, string, T?> node, Func<string, bool> interactive, Func<IEnumerable<T>> raised)
     {
         _footing = footing;
         _around = around;
         _node = node;
         _interactive = interactive;
-        _anyRaised = anyRaised;
+        _raised = raised;
     }
 
     public Command With(Command c)
     {
         var leaving = new List<Leaving>();
         Collect(c, leaving);
-        if (leaving.Count == 0 || leaving.Count >= AsksTheTableFrom && _anyRaised?.Invoke() == false) return c;
+        if (leaving.Count == 0) return c;
         var falls = Falls(leaving);
         if (falls.Count == 0) return c;
         var items = c is Batch b ? new List<Command>(b.Items) : new List<Command> { c };
@@ -58,30 +57,46 @@ public sealed class Falling<T> where T : class, ITablePiece
 
     List<Command> Falls(List<Leaving> leaving)
     {
-        var moving = new HashSet<T>();
-        foreach (var l in leaving) WithAttached(l.Node, moving);
         var falls = new List<Command>();
+        var raised = _raised().ToList();
+        if (raised.Count == 0) return falls;
+        var moving = new HashSet<T>();
+        var left = new Dictionary<T, Leaving>();
         foreach (var l in leaving)
         {
-            var under = l.Node;
-            var raised = _around(under.Piece.Pos, under.SurfaceReach).Where(n => n.Piece.Y > 0 && !moving.Contains(n)).ToList();
-            if (raised.Count == 0) continue;
-            double underY = _footing.AbsoluteY(under, under.Piece.Pos, under.Piece.RotDeg, under.Piece.Y);
-            foreach (var n in raised)
-            {
-                if (moving.Contains(n) || !CanFall(n, under) || n.Piece.Y <= underY + Above) continue;
-                if ((n.Piece.Pos - under.Piece.Pos).Length > under.SurfaceReach + n.SurfaceReach) continue;
-                if (l.To is { } to && under.ContainsAt(n.Piece.Pos, to, l.Rot)) continue;
-                var skip = new HashSet<T>(moving) { n };
-                foreach (var o in _around(n.Piece.Pos, n.SurfaceReach)) if (o.Piece.Y >= n.Piece.Y - Above) skip.Add(o);
-                var (_, y) = _footing.Rest(n, n.Piece.Pos, n.Piece.RotDeg, skip, slide: false);
-                double stored = _footing.Stored(n, n.Piece.Pos, n.Piece.RotDeg, y, skip);
-                double drop = n.Piece.Y - _footing.AbsoluteY(n, n.Piece.Pos, n.Piece.RotDeg, stored);
-                if (drop <= Drops) continue;
-                Lower(n, stored, drop, moving, falls);
-            }
+            WithAttached(l.Node, moving);
+            left.TryAdd(l.Node, l);
+        }
+        var aside = new List<T>();
+        foreach (var n in raised)
+        {
+            if (moving.Contains(n) || !LeftInTheAir(n, left)) continue;
+            aside.Clear();
+            aside.Add(n);
+            moving.Add(n);
+            foreach (var o in _around(n.Piece.Pos, n.SurfaceReach))
+                if (o.Piece.Y >= n.Piece.Y - Above && moving.Add(o)) aside.Add(o);
+            var (_, y) = _footing.Rest(n, n.Piece.Pos, n.Piece.RotDeg, moving, slide: false);
+            double stored = _footing.Stored(n, n.Piece.Pos, n.Piece.RotDeg, y, moving);
+            foreach (var o in aside) moving.Remove(o);
+            double drop = n.Piece.Y - _footing.AbsoluteY(n, n.Piece.Pos, n.Piece.RotDeg, stored);
+            if (drop <= Drops) continue;
+            Lower(n, stored, drop, moving, falls);
         }
         return falls;
+    }
+
+    bool LeftInTheAir(T n, Dictionary<T, Leaving> left)
+    {
+        foreach (var under in _around(n.Piece.Pos, n.SurfaceReach))
+        {
+            if (!left.TryGetValue(under, out var l) || !CanFall(n, under)) continue;
+            if (n.Piece.Y <= _footing.AbsoluteY(under, under.Piece.Pos, under.Piece.RotDeg, under.Piece.Y) + Above) continue;
+            if ((n.Piece.Pos - under.Piece.Pos).Length > under.SurfaceReach + n.SurfaceReach) continue;
+            if (l.To is { } to && under.ContainsAt(n.Piece.Pos, to, l.Rot)) continue;
+            return true;
+        }
+        return false;
     }
 
     void Lower(T n, double y, double drop, HashSet<T> moving, List<Command> falls)

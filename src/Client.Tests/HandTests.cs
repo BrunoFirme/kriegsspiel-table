@@ -352,4 +352,25 @@ public class HandTests
     [InlineData(725, 5)]
     [InlineData(-360, 0)]
     public void Angles_are_kept_in_one_turn(double deg, double expected) => Assert.Equal(expected, Angles.Norm360(deg));
+
+    const int Standing = 900, InARow = 30, Riding = 60;
+
+    [Fact]
+    public void Many_stacked_pieces_in_one_hand_each_find_what_carries_them_among_the_held_pieces_near_them()
+    {
+        var bases = Enumerable.Range(0, Standing).Select(i => new FakePiece("b" + i, i % InARow * 3.0, i / InARow * 3.0, 2, 2, thickness: 0.3f) { Placed = true }).ToList();
+        FakePiece On(FakePiece b) => new("r" + b.Piece.Id, b.Piece.Pos.X, b.Piece.Pos.Z, 1, 1, y: 0.3) { Placed = true };
+        var riders = Enumerable.Range(0, Riding).Select(i => On(bases[i * (Standing / Riding)])).ToList();
+        var all = bases.Concat(riders).ToList();
+        var footing = new Footing<FakePiece>((_, _) => all, _ => true);
+        var held = riders.Concat(bases).Select(p => new HeldPiece<FakePiece> { Node = p, Layer = p.Layer, Id = p.Piece.Id, Offset = p.Piece.Pos, Rot = 180 }).ToList();
+        int before = all.Sum(p => p.Measured);
+
+        Riders.Seat(held, footing);
+
+        foreach (var h in held.Take(Riding)) Assert.Equal("b" + h.Id[2..], h.Parent?.Id);
+        Assert.All(held.Skip(Riding), h => Assert.Null(h.Parent));
+        int measured = all.Sum(p => p.Measured) - before;
+        Assert.True(measured < all.Count * 3, $"{measured} reaches measured to seat {Riding} riders among {all.Count} held pieces");
+    }
 }

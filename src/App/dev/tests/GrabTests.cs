@@ -136,8 +136,14 @@ static class GrabTests
         await r.Frames(2);
         Check.Equal(placed + 1 + InHand, t.Table.Hand.PlacesWritten, "a move of the hand places each held piece once");
         Check.That(System.Math.Abs(n.Position.X - (hung.X + 1)) < 0.01f, $"and they went with it: {n.Position.X} from {hung.X}");
+        int animating = r.GetTree().GetProcessedTweens().Count;
+        float held = n.Position.Y;
         t.Table.Hand.Drop();
+        Check.Equal(animating, r.GetTree().GetProcessedTweens().Count, "let go together, the pieces fall on the hand's one clock, not on an animation each");
+        await r.Frames(2);
+        Check.That(n.Position.Y < held + 0.001f, $"they are on their way down: {n.Position.Y} from {held}");
         await r.Seconds(0.5);
+        Check.That(System.Math.Abs(n.Position.Y - n.BaseY(n.Piece)) < 0.01f && !n.Placed, $"and come to rest on the table: {n.Position.Y} against {n.BaseY(n.Piece)}");
         Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
     }
 
@@ -185,6 +191,50 @@ static class GrabTests
         double y = t.Table.Hand.SeatedY(nodes[0], nodes[0].Piece.Pos + new Vec2(0.25, 0), 180, alone);
         Check.That(alone.Count == 1 && alone.Contains(nodes[0]), "a piece with another riding on it is seated without the rider joining the move it was given");
         Check.Equal(0.0, y, "and it still rests on the ground, not on its own rider");
+        Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+    }
+
+    const int Marching = 1200, Piles = 40;
+    const double OnSlab = SlabThickness - 0.03, Far = 200, Apart = 3;
+    const long LettingGoAtMost = 200L * 1024 * 1024;
+
+    [NodeTest]
+    static async Task Many_pieces_carried_far_and_let_go_leave_stacked_pieces_that_stay_alone_and_bring_down_one_left_in_the_air(TestRunner r)
+    {
+        void Packs(PackageStore store)
+        {
+            Slabs(store);
+            LandingMarkTests.Shapes(store);
+        }
+        var t = OfflineTable.Make(r, pieces: 1, prepare: Packs, arrange: g =>
+        {
+            g.Layers[U].AddRange(Enumerable.Range(0, Marching).Select(i => new PieceInstance { Id = "m" + i, Def = "ell", Pos = new Vec2(10 + i % Across * Apart, 10 + i / Across * Apart) }));
+            for (int i = 0; i < Piles; i++)
+            {
+                g.Layers[U].Add(new PieceInstance { Id = "under" + i, Def = "slab", Pos = new Vec2(10 + i * 3, 0) });
+                g.Layers[U].Add(new PieceInstance { Id = "top" + i, Def = "x", Pos = new Vec2(10 + i * 3, 0), Y = OnSlab });
+            }
+            g.Layers[U].Add(new PieceInstance { Id = "carrier", Def = "slab", Pos = new Vec2(4, 10), NotSticky = true });
+            g.Layers[U].Add(new PieceInstance { Id = "left", Def = "x", Pos = new Vec2(4, 10), Y = OnSlab });
+        });
+        for (int i = 0; i < 240 && !(t.Node("m0").Model?.Mesh is { } mesh && MeshTops.Known(mesh) != null); i++) await r.Frame();
+        await r.Frames(3);
+        Check.That(t.Node($"m{Marching - 1}").Model?.Mesh != null, "the carried models are drawn");
+        var carried = Enumerable.Range(0, Marching).Select(i => "m" + i).Append("carrier").ToList();
+        t.Table.Selection.Set(carried);
+        t.Table.Hand.Start(new Vec2(10, 10));
+        t.Table.Hand.Move(new Vec2(10 + Far, 10));
+        await r.Frames(2);
+        Check.Equal(carried.Count, t.Table.Hand.Count, "the pieces picked are in the hand, and the one on the carrier is not");
+
+        long before = System.GC.GetAllocatedBytesForCurrentThread();
+        t.Table.Hand.Drop();
+        long spent = System.GC.GetAllocatedBytesForCurrentThread() - before;
+        await r.Seconds(0.8);
+        Check.That(spent < LettingGoAtMost, $"letting go of {carried.Count} pieces took {spent / (1024 * 1024)} MB: every stacked piece on the table was looked at for every piece set down");
+        Check.That(System.Math.Abs(t.S.View.Find(U, "m7")!.Pos.X - (10 + 7 * Apart + Far)) < 0.01, $"they were set down where they were carried: {t.S.View.Find(U, "m7")!.Pos}");
+        for (int i = 0; i < Piles; i++) Check.Equal(OnSlab, t.S.View.Find(U, "top" + i)!.Y, $"top{i} stays on the slab that stayed");
+        Check.Equal(0.0, t.S.View.Find(U, "left")!.Y, "the piece left in the air where the carrier stood comes down to the table");
         Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
     }
 }

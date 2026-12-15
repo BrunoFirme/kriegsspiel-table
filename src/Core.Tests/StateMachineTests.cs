@@ -540,6 +540,40 @@ public class StateMachineTests
         Assert.NotNull(StateMachine.Apply(g, new MoveBoard { Id = "b-nothing", Index = 0 }, out _));
         Assert.Equal(was, names());
     }
+
+    static MovePiece To(string id, double x) => new() { Layer = U, Id = id, Pos = new Vec2(x, 0) };
+
+    [Fact]
+    public void A_batch_is_taken_back_last_step_first_and_one_that_fails_leaves_the_table_as_it_was()
+    {
+        var g = new GameState();
+        g.Layers[U] = new() { new PieceInstance { Id = "a" } };
+        Assert.Null(StateMachine.Apply(g, new Batch { Items = { To("a", 1), new Batch { Items = { To("a", 2), To("a", 3) } }, To("a", 4) } }, out var back));
+        Assert.Equal(4, g.Find(U, "a")!.Pos.X);
+        Assert.Null(StateMachine.Apply(g, back!, out var again));
+        Assert.Equal(0, g.Find(U, "a")!.Pos.X);
+        Assert.Null(StateMachine.Apply(g, again!, out _));
+        Assert.Equal(4, g.Find(U, "a")!.Pos.X);
+
+        Assert.NotNull(StateMachine.Apply(g, new Batch { Items = { To("a", 7), new Batch { Items = { To("a", 8) } }, To("nobody", 9) } }, out _));
+        Assert.Equal(4, g.Find(U, "a")!.Pos.X);
+    }
+
+    const int ManyMoves = 100_000;
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void A_batch_of_a_hundred_thousand_moves_is_made_and_taken_back_in_a_moment()
+    {
+        var g = new GameState();
+        g.Layers[U] = Enumerable.Range(0, ManyMoves).Select(i => new PieceInstance { Id = "p" + i, Pos = new Vec2(i, 0) }).ToList();
+        var moves = new Batch { Items = Enumerable.Range(0, ManyMoves).Select(i => (Command)new MovePiece { Layer = U, Id = "p" + i, Pos = new Vec2(i, 5) }).ToList() };
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Null(StateMachine.Apply(g, moves, out var back));
+        Assert.Null(StateMachine.Apply(g, back!, out _));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{ManyMoves} moves made and taken back took {watch.Elapsed.TotalSeconds:0.0} s");
+        Assert.Equal(0, g.Find(U, "p" + (ManyMoves - 1))!.Pos.Z);
+    }
 }
 
 public class ScenarioRoundTripTests
