@@ -47,6 +47,7 @@ sealed partial class Carry : IHeldPieces
     float LiftSet => Math.Clamp(_c.Settings.LiftHeight, Settings.LiftLeast, Settings.LiftMost);
 
     public bool Holding => _held.Count > 0;
+    public int PlacesWritten { get; private set; }
     public int Count => _held.Count;
     public IEnumerable<string> HeldIds => _held.Select(h => h.Id);
     public bool Has(PieceNode n) => _heldNodes.Contains(n);
@@ -179,12 +180,12 @@ sealed partial class Carry : IHeldPieces
         foreach (var id in _measured) _c.Labels.Remove($"moved:{id}");
         _measured.Clear();
         if (Marching) return;
-        var mat = new StandardMaterial3D { AlbedoColor = MeasureColour, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true };
         foreach (var h in _held.Where(h => h.Parent == null && GodotObject.IsInstanceValid(h.Node) && h.Node.Piece.MeasuresMoves))
         {
             Vec2 from = h.Node.Piece.Pos, to = Hand + h.Offset;
             const float Above = 0.3f;
-            overlay.SegPx(overlay.Mesh, mat, from, to, Above);
+            _measureLine ??= new StandardMaterial3D { AlbedoColor = MeasureColour, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true };
+            overlay.SegPx(overlay.Mesh, _measureLine, from, to, Above);
             var mid = new Vec2((from.X + to.X) / 2, (from.Z + to.Z) / 2);
             _c.Labels.Set($"moved:{h.Id}", Coords.ToWorld(mid, Above + (float)_c.S.Ground.At(mid)), Fmt.Distance((to - from).Length, _c.S.View), MeasureText, 15,
                 new Vector2(0, -18), centered: true, plate: true);
@@ -193,14 +194,17 @@ sealed partial class Carry : IHeldPieces
     }
 
     static readonly Color MeasureColour = new(1f, 0.42f, 0.28f), MeasureText = new(1f, 0.95f, 0.85f);
+    StandardMaterial3D? _measureLine;
 
     void PlaceHeld()
     {
+        var hand = Hand;
+        float level = Math.Max(0, _floor) + Raised;
         foreach (var h in _held)
             if (GodotObject.IsInstanceValid(h.Node))
             {
-                var (pos, scale, y) = Pulled(Hand + h.Offset, h.Node.Piece.Scale, Math.Max(0, _floor) + Raised + Above(h));
-                h.Node.Preview(pos, h.Rot, scale, y);
+                var (pos, scale, y) = Pulled(hand + h.Offset, h.Node.Piece.Scale, level + Above(h));
+                if (h.Node.Preview(pos, h.Rot, scale, y)) PlacesWritten++;
             }
     }
 
@@ -354,11 +358,16 @@ sealed partial class Carry : IHeldPieces
 
     public double SeatedY(PieceNode n, Vec2 pos, double rot, HashSet<PieceNode> moving)
     {
-        var skip = new HashSet<PieceNode>(moving);
+        var skip = moving;
         var riders = new Queue<PieceNode>([n]);
         while (riders.TryDequeue(out var under))
             foreach (var r in RestingOn(under))
-                if (skip.Add(r)) riders.Enqueue(r);
+            {
+                if (skip.Contains(r)) continue;
+                if (skip == moving) skip = new HashSet<PieceNode>(moving);
+                skip.Add(r);
+                riders.Enqueue(r);
+            }
         return _footing.Stored(n, pos, rot, _footing.Rest(n, pos, rot, skip, slide: false).y, skip);
     }
 

@@ -47,6 +47,8 @@ sealed class PieceGrid
         Filings++;
     }
 
+    public void Forget(PieceNode n) => Deindex(n);
+
     void Deindex(PieceNode n)
     {
         if (n.Cell is not { } was) return;
@@ -60,7 +62,7 @@ sealed class PieceGrid
         for (int i = l.Count - 1; i >= 0; i--)
         {
             var n = l[i];
-            if (!GodotObject.IsInstanceValid(n) || n.IsQueuedForDeletion())
+            if (!GodotObject.IsInstanceValid(n))
             {
                 l.RemoveAt(i);
                 n.Cell = null;

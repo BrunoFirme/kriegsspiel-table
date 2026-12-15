@@ -13,9 +13,23 @@ public partial class PieceNode
 
     Basis PoseBasis(Vector3 pose) => PoseBasis(pose.Y, pose.Z);
 
+    (float Yaw, float Flip, double TiltX, double TiltZ, Basis Turned)? _turned;
+
+    Basis TurnOf(Vector3 pose)
+    {
+        if (_turned is { } was && was.Yaw == pose.Y && was.Flip == pose.Z && was.TiltX == Piece.TiltX && was.TiltZ == Piece.TiltZ) return was.Turned;
+        var turned = PoseBasis(pose).Orthonormalized();
+        _turned = (pose.Y, pose.Z, Piece.TiltX, Piece.TiltZ, turned);
+        return turned;
+    }
+
     public Quaternion PoseTurn(float yaw) => new(PoseBasis(PoseFromYaw(yaw)).Orthonormalized());
 
-    void Turn(Basis b) => Quaternion = new Quaternion(b.Orthonormalized());
+    void Turn(Basis b)
+    {
+        Quaternion = new Quaternion(b.Orthonormalized());
+        Mark.Follows();
+    }
 
     Vector3 SlabMiddle => new(0, _thickness / 2, 0);
 

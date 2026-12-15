@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using KTable.Core;
 using KTable.Core.Model;
+using KTable.Core.Protocol;
 
 namespace KTable.App;
 
@@ -113,4 +115,127 @@ static class LandingMarkTests
         await r.Frames(5);
         Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
     }
+
+    const int Alike = 24;
+    const float Near = 2e-3f, Turned = 1e-3f;
+
+    [NodeTest]
+    static async Task Pieces_alike_lifted_together_wear_one_shadow_painted_once(TestRunner r)
+    {
+        var ids = Enumerable.Range(0, Alike).Select(i => "like" + i).ToArray();
+        var t = OfflineTable.Make(r, pieces: 1, prepare: Shapes, arrange: g => g.Layers[U].AddRange(
+            ids.Select((id, i) => new PieceInstance { Id = id, Def = "ell", Pos = new Vec2(-30 + i * 3, 8) })));
+        for (int i = 0; i < 120 && ids.Any(id => t.Node(id).Model?.Mesh == null); i++) await r.Frame();
+        await r.Frames(2);
+        List<LandingMark> Lifted()
+        {
+            t.Table.Selection.Set(ids);
+            t.Table.Hand.Start(new Vec2(-30, 8));
+            t.Table.Hand.Move(new Vec2(-30, 10));
+            return ids.Select(id => t.Node(id).GetChildren().OfType<LandingMark>().SingleOrDefault() ?? throw new TestFailure($"{id} has no mark in the hand")).ToList();
+        }
+
+        int before = TopShadow.Gathered;
+        var marks = Lifted();
+        await r.Frames(3);
+        Check.That(TopShadow.Gathered - before <= 1, $"{Alike} pieces of one look had their shadow gathered {TopShadow.Gathered - before} times");
+        Check.That(marks[0].TextureAlbedo != null && marks.All(m => m.TextureAlbedo == marks[0].TextureAlbedo), "they all wear the same shadow");
+        t.Table.Hand.Drop();
+        await r.Seconds(0.6);
+
+        before = TopShadow.Gathered;
+        Lifted();
+        await r.Frames(3);
+        Check.Equal(0, TopShadow.Gathered - before, "lifted again, nothing is gathered anew");
+        t.Table.Hand.Drop();
+        await r.Frames(5);
+        Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+    }
+
+    static LandingMark MarkOf(PieceNode n) =>
+        n.GetChildren().OfType<LandingMark>().SingleOrDefault(m => !m.IsQueuedForDeletion()) ?? throw new TestFailure($"{n.Piece.Id} has no mark");
+
+    static void LiesLevelUnder(PieceNode n, string when)
+    {
+        var mark = MarkOf(n);
+        float k = n.Scale.X, reach = LandingMark.Reach + (float)n.Piece.Aloft;
+        var turn = new Basis(Vector3.Up, n.Heading);
+        var middle = mark.Area.GetCenter();
+        var under = n.GlobalPosition - Vector3.Up * n.LiftY + turn * new Vector3(middle.X * k, 0, middle.Y * k);
+        var at = mark.GlobalTransform;
+        float off = Enumerable.Range(0, 3).Max(i => (at.Basis[i] - turn[i]).Length());
+        Check.That(off < Turned, $"{when}: the mark of {n.Piece.Id} lies level and turned as the piece is, off by {off}");
+        float away = at.Origin.DistanceTo(under - Vector3.Up * (reach / 2 + LandingMark.Gap));
+        Check.That(away < Near, $"{when}: the mark of {n.Piece.Id} sits under it, off by {away}");
+        var size = new Vector3(mark.Area.Size.X * k, reach, mark.Area.Size.Y * k);
+        Check.That((mark.Size - size).Length() < Near, $"{when}: the mark of {n.Piece.Id} is the piece's size and reaches the ground: {mark.Size} against {size}");
+    }
+
+    [NodeTest]
+    static async Task A_mark_keeps_level_under_a_piece_moved_and_turned_in_the_hand_without_being_aimed_again(TestRunner r)
+    {
+        var t = await Table(r);
+        t.S.Do(new TiltPiece { Layer = U, Id = "disc", X = 25, Z = 10 });
+        await r.Frames(3);
+        var held = new[] { "ell", "down", "disc" };
+        t.Table.Selection.Set(held);
+        t.Table.Hand.Start(new Vec2(-4, 0));
+        t.Table.Hand.Move(new Vec2(-4, 2));
+        await r.Frames(3);
+        foreach (var id in held)
+        {
+            LiesLevelUnder(t.Node(id), "lifted");
+            Check.That(!MarkOf(t.Node(id)).IsProcessing(), $"the mark of {id} does no work of its own each frame");
+        }
+        Check.That(t.Node("disc").Piece.HasTilt && t.Node("down").Piece.FaceDown, "one of them is tilted and one lies face down");
+
+        int aimed = LandingMark.Fits;
+        for (int i = 1; i <= 5; i++)
+        {
+            t.Table.Hand.Move(new Vec2(-4 + i * 1.3, 2 + i * 0.7));
+            await r.Frame();
+            foreach (var id in held) LiesLevelUnder(t.Node(id), $"moved {i}");
+        }
+        Check.Equal(aimed, LandingMark.Fits, "moved by the hand, no mark is aimed again");
+
+        t.Table.Hand.Rotate(37);
+        await r.Frames(2);
+        foreach (var id in held) LiesLevelUnder(t.Node(id), "turned in the hand");
+        Check.Equal(aimed, LandingMark.Fits, "turned by the hand, no mark is aimed again");
+
+        t.Table.Hand.Drop();
+        await r.Seconds(0.6);
+        Check.That(held.All(id => !t.Node(id).GetChildren().OfType<LandingMark>().Any(m => !m.IsQueuedForDeletion())), "set down, the marks are gone");
+        Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+    }
+
+    [NodeTest]
+    static async Task A_flying_piece_s_mark_keeps_under_it_when_it_is_moved_turned_sized_and_sent_higher(TestRunner r)
+    {
+        var t = await Table(r);
+        t.S.Do(new SetPieceOption { Layer = U, Id = "ell", Name = PieceOptions.Flies, Value = true });
+        await r.Frames(3);
+        LiesLevelUnder(t.Node("ell"), "flying");
+
+        t.S.Do(new MovePiece { Layer = U, Id = "ell", Pos = new Vec2(-7, 3), RotDeg = 250 });
+        await r.Seconds(GlideSettles);
+        LiesLevelUnder(t.Node("ell"), "moved and turned on the table");
+
+        t.S.Do(new SetAltitude { Layer = U, Id = "ell", Value = 12 });
+        await r.Frames(3);
+        LiesLevelUnder(t.Node("ell"), "sent higher");
+        Check.That(MarkOf(t.Node("ell")).Size.Y > 12, "its mark reaches down the whole of its height");
+
+        t.Table.Selection.Set(new[] { "ell" });
+        t.Table.Poses.ScaleSmooth(1.5);
+        await r.Frame();
+        Check.That(Mathf.Abs(t.Node("ell").Scale.X - 1.5f) < Near, $"it shows half as large again before the size is sent: {t.Node("ell").Scale}");
+        LiesLevelUnder(t.Node("ell"), "shown larger");
+        await r.Seconds(SizeSettles);
+        LiesLevelUnder(t.Node("ell"), "made larger");
+        Check.Equal(1.5, t.S.View.Find(U, "ell")!.Scale, "the size was sent");
+        Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+    }
+
+    const double GlideSettles = 2, SizeSettles = 1.5;
 }

@@ -58,6 +58,7 @@ public partial class PieceNode : Node3D
         _note = new NoteFace(this);
         _aura = new PieceAura(this);
         Fit = new GroundFit(this);
+        Mark = new PieceMark(this);
     }
 
     internal Session Session => _s;
@@ -66,6 +67,7 @@ public partial class PieceNode : Node3D
     internal MeshInstance3D? SelectionMesh => _sel;
     internal MeshInstance3D? HoleCoverMesh => _aura.Cover;
     public GroundFit Fit { get; }
+    internal PieceMark Mark { get; }
     public bool FollowsGround => Def is { FollowsGround: true } && ShowsModel && !IsDie && !IsPart && !Ghost;
     public bool LiesDown => FollowsGround && !Piece.FaceDown && !Piece.HasTilt;
 
@@ -313,6 +315,7 @@ public partial class PieceNode : Node3D
         baseY += PartsBelow;
         Transform = Piece.HasTilt ? TiltedRest(_tilt, pos, baseY) : new Transform3D(_tilt * Basis.FromEuler(euler), Coords.ToWorld(pos, baseY) + Up * LiftY);
         Fit.Fit(onGround);
+        Mark.Follows();
     }
 
     public Quaternion RestingTurn(Vec2 pos, double rotDeg, double storedY)
@@ -504,6 +507,7 @@ public partial class PieceNode : Node3D
                 CentreOn(new Vector2((float)mx * w, (float)mz * h));
                 if ((FollowsGround || Piece.FaceDown) && IsInsideTree()) Resettle();
             }
+            Mark.Looks();
         });
     }
 
@@ -532,6 +536,7 @@ public partial class PieceNode : Node3D
         {
             if (!IsInstanceValid(this) || !IsInstanceValid(node)) return;
             if (ModelCache.Get(_s.Assets.Abs(pack.Id, ma.File)) is { } mesh) PieceArt.Wear(node, mesh, mat, worn, (float)Piece.Scale);
+            Mark.Looks();
         });
     }
 
@@ -559,6 +564,7 @@ public partial class PieceNode : Node3D
         ShowFarSide();
 
         SyncSide();
+        Mark.Looks();
     }
 
     public static string TextOf(PieceInstance p, TextLineDef t) => (p.Text.TryGetValue(t.Name, out var v) ? v : t.Default).Trim();
@@ -587,7 +593,7 @@ public partial class PieceNode : Node3D
 
     void Rebuild()
     {
-        bool selected = _selected, hovered = _hovered;
+        bool selected = _selected, hovered = _hovered, marked = Mark.Forget();
         _hovered = false;
         foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }
         _sel = _model = _body = _addOn = _lit = null;
@@ -620,14 +626,21 @@ public partial class PieceNode : Node3D
         SyncHighlight();
         if (selected) SetSelected(true);
         if (hovered) SetHovered(true);
+        if (marked) Mark.Lay();
     }
 
-    public void Preview(Vec2 pos, double rotDeg, double scale, float? y = null)
+    public bool Preview(Vec2 pos, double rotDeg, double scale, float? y = null)
     {
         _tilt = Basis.Identity;
-        Position = Coords.ToWorld(pos, (y ?? RestAt(pos, rotDeg, Piece.Y, Piece.Stack).Y + Clearance(HeldAbove)) + LiftY + PartsBelow);
-        Turn(PoseBasis(Pose(rotDeg)));
-        Scale = Stretch.Shown * (float)(scale / Math.Max(1e-6, Stretch.Built.Scale));
+        var at = Coords.ToWorld(pos, (y ?? RestAt(pos, rotDeg, Piece.Y, Piece.Stack).Y + Clearance(HeldAbove)) + LiftY + PartsBelow);
+        var turned = TurnOf(Pose(rotDeg));
+        var size = Stretch.Shown * (float)(scale / Math.Max(1e-6, Stretch.Built.Scale));
+        var to = new Transform3D(turned.Column0 * size.X, turned.Column1 * size.Y, turned.Column2 * size.Z, at);
+        var was = Transform;
+        if (was == to) return false;
+        Transform = to;
+        if (was.Basis != to.Basis) Mark.Follows(to);
+        return true;
     }
 
     bool _selected;
@@ -637,6 +650,7 @@ public partial class PieceNode : Node3D
         _selected = on;
         RefreshSelectionLook();
         SetMaskLayer(on);
+        Mark.Follows();
     }
 
     public void RefreshSelectionLook()

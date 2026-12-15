@@ -28,6 +28,35 @@ public class CrowdedLandingTests
     }
 
     [Fact]
+    public void Pieces_set_down_together_are_passed_over_before_their_reach_is_measured()
+    {
+        var table = Crowd();
+        var footing = new Footing<FakePiece>((_, _) => table, _ => false);
+        var moving = table.ToHashSet();
+
+        foreach (var p in table.Take(Side))
+        {
+            var (pos, y) = footing.Rest(p, p.Piece.Pos + new Vec2(0.2, 0.1), 180, moving);
+            footing.Stored(p, pos, 180, y, moving);
+        }
+
+        Assert.Equal(0, table.Sum(p => p.Measured));
+    }
+
+    [Fact]
+    public void Pieces_in_the_hand_are_passed_over_before_their_reach_is_measured()
+    {
+        var table = Crowd();
+        var held = table.Where((_, i) => i % 2 == 0).ToHashSet();
+        var footing = new Footing<FakePiece>((_, _) => table, held.Contains);
+
+        footing.HighestSurface(held.Select(p => p.Piece.Pos).ToList(), Layers.Umpire);
+
+        Assert.Equal(0, held.Sum(p => p.Measured));
+        Assert.True(table.Sum(p => p.Measured) > 0, "the pieces left on the table are still measured");
+    }
+
+    [Fact]
     public void Carried_pieces_find_their_floor_with_one_look_round_the_crowd()
     {
         var table = Crowd();

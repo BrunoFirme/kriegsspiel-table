@@ -47,7 +47,7 @@ sealed class PieceLayer
         var ids = new HashSet<string>(list.Select(p => p.Id));
         foreach (var key in _pieces.Keys.Where(k => k.layer == layer && !ids.Contains(k.id)).ToList())
         {
-            _pieces[key].QueueFree();
+            Free(_pieces[key]);
             _pieces.Remove(key);
         }
         foreach (var p in list) SyncPiece(layer, p);
@@ -68,7 +68,7 @@ sealed class PieceLayer
         foreach (var p in list)
             if (ids.Contains(p.Id) && found.Add(p.Id)) SyncPiece(layer, p);
         foreach (var id in ids)
-            if (!found.Contains(id) && _pieces.Remove((layer, id), out var gone)) gone.QueueFree();
+            if (!found.Contains(id) && _pieces.Remove((layer, id), out var gone)) Free(gone);
         Resynced?.Invoke();
     }
 
@@ -78,7 +78,7 @@ sealed class PieceLayer
         var s = _c.S;
         if (s.Def(p.Def) == null)
         {
-            if (_pieces.TryGetValue((layer, p.Id), out var unknown)) { unknown.QueueFree(); _pieces.Remove((layer, p.Id)); }
+            if (_pieces.TryGetValue((layer, p.Id), out var unknown)) { Free(unknown); _pieces.Remove((layer, p.Id)); }
             return;
         }
         float? grownFrom = null;
@@ -88,7 +88,7 @@ sealed class PieceLayer
             if (n.Ghost != ghost || Math.Abs(n.Stretch.Built.Scale - p.Scale) > 1e-6 || stretched)
             {
                 if (n.Ghost == ghost && !stretched && p.Scale > 0) grownFrom = (float)(n.Stretch.Built.Scale / p.Scale);
-                n.QueueFree();
+                Free(n);
                 _pieces.Remove((layer, p.Id));
             }
             else
@@ -108,7 +108,15 @@ sealed class PieceLayer
     static void Grow(PieceNode n, float from)
     {
         n.Scale = Vector3.One * from;
-        n.CreateTween().TweenProperty(n, Node3D.PropertyName.Scale.ToString(), Vector3.One, GrowSeconds).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+        var grow = n.CreateTween();
+        grow.TweenProperty(n, Node3D.PropertyName.Scale.ToString(), Vector3.One, GrowSeconds).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+        if (n.Mark.Drawn) grow.Parallel().TweenMethod(Callable.From<float>(_ => n.Mark.Follows()), 0f, 1f, GrowSeconds);
+    }
+
+    void Free(PieceNode n)
+    {
+        Grid.Forget(n);
+        n.QueueFree();
     }
 
     void Add(string layer, PieceInstance p, bool ghost, bool lettered)
@@ -127,7 +135,7 @@ sealed class PieceLayer
     public void SyncAllLayers()
     {
         foreach (var layer in _c.S.View.Layers.Keys.ToList()) SyncLayer(layer);
-        foreach (var key in _pieces.Keys.Where(k => !_c.S.View.Layers.ContainsKey(k.layer)).ToList()) { _pieces[key].QueueFree(); _pieces.Remove(key); }
+        foreach (var key in _pieces.Keys.Where(k => !_c.S.View.Layers.ContainsKey(k.layer)).ToList()) { Free(_pieces[key]); _pieces.Remove(key); }
     }
 
     public void RebuildPiecesOf(string defId)
@@ -136,7 +144,7 @@ sealed class PieceLayer
         {
             var old = _pieces[key];
             var p = _c.S.View.Find(key.layer, key.id);
-            old.QueueFree();
+            Free(old);
             _pieces.Remove(key);
             if (p != null) Add(key.layer, p, old.Ghost, old.Lettered);
         }

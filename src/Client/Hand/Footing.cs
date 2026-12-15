@@ -42,11 +42,11 @@ public sealed class Footing<T> where T : class, ITablePiece
         var back = new Vec2(-Math.Sin(rad), -Math.Cos(rad));
         var middle = n.MiddleAt(pos, rot);
         var under = Supports(middle, ProbeRadius(w, d), n.Layer, n, skip, landed);
-        var shaped = Shaped(n, pos, rot, middle, along, back);
+        int shaped = Shaped(n, pos, rot, middle, along, back);
         for (int i = -2; i <= 2; i++)
             for (int j = -2; j <= 2; j++)
             {
-                if (!shaped[i + 2, j + 2]) continue;
+                if ((shaped & Cell(i, j)) == 0) continue;
                 var q = middle + new Vec2(along.X * i * w * ProbeStep + back.X * j * d * ProbeStep, along.Z * i * w * ProbeStep + back.Z * j * d * ProbeStep);
                 if (PiecesTop(q, under) > GroundAt(q) + Settle) return false;
             }
@@ -65,8 +65,9 @@ public sealed class Footing<T> where T : class, ITablePiece
         foreach (var n in _around(at, radius))
         {
             if (n.Layer != layer || n == except || n.Piece.PassesThrough || BothFollowGround(except, n)) continue;
+            if ((skip != null && skip.Contains(n)) || _inHand(n) || n.IsDie || (landed != null && landed.ContainsKey(n))) continue;
             double reach = n.SurfaceReach + Margin, dx = n.Piece.Pos.X - at.X, dz = n.Piece.Pos.Z - at.Z, within = reach + radius;
-            if (dx * dx + dz * dz > within * within || _inHand(n) || n.IsDie || (skip != null && skip.Contains(n)) || (landed != null && landed.ContainsKey(n))) continue;
+            if (dx * dx + dz * dz > within * within) continue;
             found.Add(new Support(n, n.Piece.Pos.X, n.Piece.Pos.Z, reach));
         }
         if (landed != null) AddLanded(found, at, radius, layer, except, landed);
@@ -147,7 +148,7 @@ public sealed class Footing<T> where T : class, ITablePiece
         var back = new Vec2(-Math.Sin(rad), -Math.Cos(rad));
         float size = Mathf.Max(w, d);
         var under = Supports(n.MiddleAt(pos, rot), ProbeRadius(w, d) + (slide && !n.IsProp ? size * SlideReach : 0), n.Layer, n, moving, landed);
-        var shaped = Shaped(n, pos, rot, n.MiddleAt(pos, rot), along, back);
+        int shaped = Shaped(n, pos, rot, n.MiddleAt(pos, rot), along, back);
         bool hollow = Hollow(shaped);
         (float middle, float all, float middleTop) Probe(Vec2 at)
         {
@@ -156,7 +157,7 @@ public sealed class Footing<T> where T : class, ITablePiece
             for (int i = -2; i <= 2; i++)
                 for (int j = -2; j <= 2; j++)
                 {
-                    if (!shaped[i + 2, j + 2]) continue;
+                    if ((shaped & Cell(i, j)) == 0) continue;
                     var q = Probed(from, along, back, i, j, w, d);
                     float t = PiecesTop(q, under);
                     float rel = Mathf.Max(0, t - GroundAt(q));
@@ -180,30 +181,30 @@ public sealed class Footing<T> where T : class, ITablePiece
         return (pos, On(pos, mt0));
     }
 
-    static bool[,] Shaped(T n, Vec2 pos, double rot, Vec2 middle, Vec2 along, Vec2 back)
+    const int ProbesAcross = 5, EveryProbe = (1 << ProbesAcross * ProbesAcross) - 1;
+
+    static int Cell(int i, int j) => 1 << (i + 2) * ProbesAcross + j + 2;
+
+    static int Shaped(T n, Vec2 pos, double rot, Vec2 middle, Vec2 along, Vec2 back)
     {
         float w = n.Footprint.X, d = n.Footprint.Y;
-        var inside = new bool[5, 5];
-        bool any = false;
+        int inside = 0;
         for (int i = -2; i <= 2; i++)
             for (int j = -2; j <= 2; j++)
             {
                 var q = middle + new Vec2(along.X * i * w * ShapeStep + back.X * j * d * ShapeStep, along.Z * i * w * ShapeStep + back.Z * j * d * ShapeStep);
-                any |= inside[i + 2, j + 2] = n.IsProp || n.ContainsAt(q, pos, rot);
+                if (n.IsProp || n.ContainsAt(q, pos, rot)) inside |= Cell(i, j);
             }
-        if (!any)
-            for (int i = 0; i < 5; i++)
-                for (int j = 0; j < 5; j++) inside[i, j] = true;
-        return inside;
+        return inside == 0 ? EveryProbe : inside;
     }
 
     static bool Inner(int i, int j) => Math.Abs(i) <= 1 && Math.Abs(j) <= 1;
 
-    static bool Hollow(bool[,] shaped)
+    static bool Hollow(int shaped)
     {
         for (int i = -1; i <= 1; i++)
             for (int j = -1; j <= 1; j++)
-                if (shaped[i + 2, j + 2]) return false;
+                if ((shaped & Cell(i, j)) != 0) return false;
         return true;
     }
 
@@ -217,12 +218,12 @@ public sealed class Footing<T> where T : class, ITablePiece
         var along = new Vec2(-Math.Cos(rad), Math.Sin(rad));
         var back = new Vec2(-Math.Sin(rad), -Math.Cos(rad));
         var middle = n.MiddleAt(pos, rot);
-        var shaped = Shaped(n, pos, rot, middle, along, back);
+        int shaped = Shaped(n, pos, rot, middle, along, back);
         bool hollow = Hollow(shaped);
         var points = new List<Vec2>();
         for (int i = -2; i <= 2; i++)
             for (int j = -2; j <= 2; j++)
-                if (shaped[i + 2, j + 2] && (hollow || Inner(i, j))) points.Add(Probed(middle, along, back, i, j, w, d));
+                if ((shaped & Cell(i, j)) != 0 && (hollow || Inner(i, j))) points.Add(Probed(middle, along, back, i, j, w, d));
         return points;
     }
 

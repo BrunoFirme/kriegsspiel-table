@@ -106,4 +106,85 @@ static class GrabTests
         }
         Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
     }
+
+    const int InHand = 6;
+
+    [NodeTest]
+    static async Task Pieces_held_still_are_not_placed_again_and_one_knocked_aside_is_put_back(TestRunner r)
+    {
+        var t = OfflineTable.Make(r, pieces: InHand);
+        await r.Frames(3);
+        t.Table.Selection.Set(Enumerable.Range(1, InHand).Select(i => "p" + i));
+        t.Table.Hand.Start(new Vec2(1, 0));
+        t.Table.Hand.Move(new Vec2(1, 3));
+        await r.Frames(3);
+        Check.Equal(InHand, t.Table.Hand.Count, "all of them are in the hand");
+
+        int placed = t.Table.Hand.PlacesWritten;
+        await r.Frames(10);
+        Check.Equal(placed, t.Table.Hand.PlacesWritten, "held still, no piece is placed again");
+
+        var n = t.Node("p3");
+        var hung = n.Position;
+        n.Position += new Godot.Vector3(0.5f, 0.2f, 0);
+        n.Scale *= 1.3f;
+        await r.Frames(2);
+        Check.That(n.Position.IsEqualApprox(hung) && n.Scale.IsEqualApprox(Godot.Vector3.One), $"a piece knocked aside in the hand is put back where the hand has it: {n.Position} against {hung}, size {n.Scale}");
+        Check.Equal(placed + 1, t.Table.Hand.PlacesWritten, "and only that one is placed again");
+
+        t.Table.Hand.Move(new Vec2(2, 3));
+        await r.Frames(2);
+        Check.Equal(placed + 1 + InHand, t.Table.Hand.PlacesWritten, "a move of the hand places each held piece once");
+        Check.That(System.Math.Abs(n.Position.X - (hung.X + 1)) < 0.01f, $"and they went with it: {n.Position.X} from {hung.X}");
+        t.Table.Hand.Drop();
+        await r.Seconds(0.5);
+        Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+    }
+
+    [NodeTest]
+    static async Task A_piece_taken_off_the_table_or_made_anew_is_filed_by_place_at_once(TestRunner r)
+    {
+        var t = OfflineTable.Make(r, pieces: 3);
+        await r.Frames(3);
+        var gone = t.Node("p2");
+        var at = gone.Piece.Pos;
+        t.S.Do(new DeletePiece { Layer = U, Id = "p2" });
+        Check.That(Godot.GodotObject.IsInstanceValid(gone), "the deleted piece's node lives to the end of the frame");
+        Check.That(!t.Table.Near(at).Contains(gone), "yet it is no longer found near its place");
+
+        var small = t.Node("p3");
+        t.S.Do(new SetScale { Layer = U, Id = "p3", Scale = 2 });
+        var near = t.Table.Near(small.Piece.Pos).Where(o => o.Piece.Id == "p3").ToList();
+        Check.That(near.Count == 1 && near[0] != small && near[0] == t.Node("p3"), $"a piece made anew at another size is found once, as its new self: {near.Count}");
+        await r.Frames(3);
+        Check.That(!t.Table.Near(at).Any(o => o.Piece.Id == "p2") && t.Table.Near(small.Piece.Pos).Count(o => o.Piece.Id == "p3") == 1, "and so it stays once the old nodes are freed");
+        Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+    }
+
+    const int Crowd = 1500, Across = 40;
+    const long SeatingAtMost = 24 * 1024;
+
+    [NodeTest]
+    static async Task Many_pieces_moved_at_once_are_seated_without_copying_the_whole_move_for_each(TestRunner r)
+    {
+        var t = OfflineTable.Make(r, pieces: 1, arrange: g => g.Layers[U].AddRange(Enumerable.Range(0, Crowd)
+            .Select(i => new PieceInstance { Id = "c" + i, Def = "x", Pos = new Vec2(10 + i % Across * 2, 10 + i / Across * 2) })));
+        await r.Frames(3);
+        var nodes = Enumerable.Range(0, Crowd).Select(i => t.Node("c" + i)).ToList();
+        var moving = nodes.ToHashSet();
+        t.Table.Hand.SeatedY(nodes[0], nodes[0].Piece.Pos, 180, moving);
+        long before = System.GC.GetAllocatedBytesForCurrentThread();
+        foreach (var n in nodes) t.Table.Hand.SeatedY(n, n.Piece.Pos + new Vec2(0.25, 0), 180, moving);
+        long each = (System.GC.GetAllocatedBytesForCurrentThread() - before) / Crowd;
+        Check.That(each < SeatingAtMost, $"seating each of {Crowd} pieces moved together took {each / 1024} KB: the whole move was copied for every piece");
+        Check.Equal(Crowd, moving.Count, "the move is left as it was given");
+
+        t.S.Do(new MovePiece { Layer = U, Id = "p1", Pos = nodes[0].Piece.Pos, Stack = 1, Y = OnTop });
+        await r.Frames(5);
+        var alone = new System.Collections.Generic.HashSet<PieceNode> { nodes[0] };
+        double y = t.Table.Hand.SeatedY(nodes[0], nodes[0].Piece.Pos + new Vec2(0.25, 0), 180, alone);
+        Check.That(alone.Count == 1 && alone.Contains(nodes[0]), "a piece with another riding on it is seated without the rider joining the move it was given");
+        Check.Equal(0.0, y, "and it still rests on the ground, not on its own rider");
+        Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+    }
 }

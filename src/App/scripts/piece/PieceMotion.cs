@@ -23,6 +23,7 @@ public partial class PieceNode
         var at = new Vector3(p.At.X, p.At.Y, p.At.Z);
         if (IsDie) { ShowTumble(basis, at); return; }
         Transform = new Transform3D(basis.Scaled(Scale), at);
+        Mark.Follows();
     }
 
     static MotionPose ToPose(Transform3D t)

@@ -30,7 +30,16 @@ sealed class FakePiece : ITablePiece
 
     public bool Unbounded { get; init; }
     public int Asked { get; private set; }
-    public float SurfaceReach => Unbounded ? float.PositiveInfinity : GroundCentre.Length() + Footprint.Length() / 2;
+    public int Measured { get; private set; }
+
+    public float SurfaceReach
+    {
+        get
+        {
+            Measured++;
+            return Unbounded ? float.PositiveInfinity : GroundCentre.Length() + Footprint.Length() / 2;
+        }
+    }
 
     public float? SurfaceAt(Vec2 p)
     {

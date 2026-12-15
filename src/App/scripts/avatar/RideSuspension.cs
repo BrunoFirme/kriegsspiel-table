@@ -74,7 +74,9 @@ sealed class RideSuspension
             }
             spring.Shown = spring.Height;
             spring.ShownBasis = new Basis(spring.Turn).Scaled(spring.Scale);
-            node.Transform = new Transform3D(spring.ShownBasis, node.Position with { Y = spring.Height });
+            var shown = new Transform3D(spring.ShownBasis, node.Position with { Y = spring.Height });
+            node.Transform = shown;
+            node.Mark.Follows(shown);
             if (rests && !spring.Ridden) _springs.Remove(id);
         }
     }

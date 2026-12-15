@@ -124,6 +124,7 @@ sealed partial class Carry
                 if (!GodotObject.IsInstanceValid(n)) continue;
                 n.Position = f.pos.Lerp(mouth, e);
                 n.Scale = f.scale * (1 - SwallowShrink * e);
+                n.Mark.Follows();
                 _c.Moving(n);
             }
         }), 0f, 1f, StowSwallow);

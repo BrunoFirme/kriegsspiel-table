@@ -14,6 +14,7 @@ public sealed class PieceStretch
     {
         n.Scale = n.Scale / Shown * by;
         Shown = by;
+        n.Mark.Follows();
     }
 
     public float Upright(float across, float deep, double? kept, PieceInstance p)

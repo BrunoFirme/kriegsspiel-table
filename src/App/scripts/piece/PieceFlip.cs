@@ -12,7 +12,12 @@ public partial class PieceNode
     public bool Held
     {
         get => _held;
-        set { _held = Fit.Lifted(value); ShowFarSide(); }
+        set
+        {
+            _held = Fit.Lifted(value);
+            ShowFarSide();
+            Mark.Follows();
+        }
     }
     public void BeginSettle() { _settling++; ShowFarSide(); }
     public void EndSettle()
@@ -78,6 +83,7 @@ public partial class PieceNode
             var (baseY, up, _) = RestAt(p.Pos, p.RotDeg, p.Y, p.Stack);
             _tilt = TiltTo(up);
             Transform = p.HasTilt ? TiltedRest(_tilt, p.Pos, baseY) : new Transform3D(_tilt * Basis.FromEuler(new Vector3(0, _poseYaw, _flipA)), Coords.ToWorld(p.Pos, baseY) + Up * lift);
+            Mark.Follows();
         }
         _flipping = false;
         ShowFarSide();
