@@ -7,6 +7,7 @@ public static partial class StateMachine
     public static string? Apply(GameState g, Command c, out Command? inverse)
     {
         inverse = null;
+        if (c is not (SpawnPiece or RestorePiece or DeletePiece or Attach or Detach or Batch)) g.SettleMusters();
         switch (c)
         {
             case SpawnPiece s: return ApplySpawn(g, s, ref inverse);
@@ -119,21 +120,16 @@ public static partial class StateMachine
     static string? ApplySpawn(GameState g, SpawnPiece s, ref Command? inverse)
     {
         if (string.IsNullOrEmpty(s.Id)) s.Id = g.NewId();
-        var layer = g.Layer(s.Layer);
-        int stack = 0;
-        foreach (var p in layer)
-        {
-            if (p.Id == s.Id) return "duplicate id";
-            if ((p.Pos - s.Pos).Length < 0.01) stack++;
-        }
+        var muster = g.MusterOf(s.Layer);
+        if (muster.Has(s.Id)) return "duplicate id";
         var piece = new PieceInstance
         {
             Id = s.Id, Pos = s.Pos, RotDeg = s.RotDeg, Label = s.Label, Scale = s.Scale, Y = Math.Max(0, s.Y),
-            Stack = stack, Guid = s.Guid, ScriptState = s.ScriptState ?? "",
+            Stack = muster.Near(s.Pos), Guid = s.Guid, ScriptState = s.ScriptState ?? "",
             Tags = CleanTags(s.Tags), Memo = s.Memo ?? "", PhysicalRoll = s.PhysicalRoll, Look = s.Look?.Clone(), Crowd = s.Crowd,
         };
         piece.TakeDef(s.Def);
-        layer.Add(piece);
+        muster.Add(piece, null);
         BumpId(g, s.Id);
         inverse = new DeletePiece { Layer = s.Layer, Id = s.Id };
         return null;
@@ -141,10 +137,10 @@ public static partial class StateMachine
 
     static string? ApplyRestore(GameState g, RestorePiece r, ref Command? inverse)
     {
-        var layer = g.Layer(r.Layer);
+        var muster = g.MusterOf(r.Layer);
         if (string.IsNullOrEmpty(r.Piece.Id)) return "no piece id";
-        if (layer.Any(p => p.Id == r.Piece.Id)) return "duplicate id";
-        PutBack(layer, r.Piece.Clone(), r.Index);
+        if (muster.Has(r.Piece.Id)) return "duplicate id";
+        muster.Add(r.Piece.Clone(), r.Index);
         BumpId(g, r.Piece.Id);
         inverse = new DeletePiece { Layer = r.Layer, Id = r.Piece.Id };
         return null;
@@ -189,18 +185,11 @@ public static partial class StateMachine
 
     static string? ApplyDelete(GameState g, DeletePiece d, ref Command? inverse)
     {
-        var layer = g.Layer(d.Layer);
-        int at = layer.FindIndex(x => x.Id == d.Id);
-        if (at < 0) return "no such piece";
-        var p = layer[at];
+        var muster = g.MusterOf(d.Layer);
+        if (muster.Seek(d.Id) is not var (p, at)) return "no such piece";
         var restore = new RestorePiece { Layer = d.Layer, Piece = p.Clone(), Index = at };
-        PieceInstance? holder = null;
-        foreach (var x in layer)
-        {
-            bool holds = x == p ? x.Attached?.Contains(d.Id) == true : x.Attached?.Remove(d.Id) == true;
-            if (holds) holder ??= x;
-        }
-        layer.RemoveAt(at);
+        var holder = muster.Unhook(d.Id, p);
+        muster.Take(p, at);
         inverse = holder == null ? restore
             : new Batch { Items = new() { restore, new Attach { Layer = d.Layer, Parent = holder.Id, Child = d.Id } } };
         return null;
@@ -494,10 +483,10 @@ public static partial class StateMachine
         var child = g.Find(a.Layer, a.Child);
         if (parent == null || child == null || a.Parent == a.Child) return "no such piece";
         if (Carries(g, a.Layer, child, a.Parent)) return "a piece cannot ride on one it carries";
-        if (ReadyHolderOf(g, a.Layer, a.Child) is { } rides && rides.Id != a.Parent) return RidesItsHolder;
-        var previous = g.Layer(a.Layer).FirstOrDefault(p => p.Attached?.Contains(a.Child) == true);
-        foreach (var p in g.Layer(a.Layer)) p.Attached?.Remove(a.Child);
-        (parent.Attached ??= new()).Add(a.Child);
+        var muster = g.MusterOf(a.Layer);
+        if (muster.ReadyHolderOf(a.Child) is { } rides && rides.Id != a.Parent) return RidesItsHolder;
+        var previous = muster.Unhook(a.Child, null);
+        muster.Hold(parent, a.Child);
         inverse = previous == null ? new Detach { Layer = a.Layer, Child = a.Child }
             : new Attach { Layer = a.Layer, Parent = previous.Id, Child = a.Child };
         return null;
@@ -519,10 +508,11 @@ public static partial class StateMachine
 
     static string? ApplyDetach(GameState g, Detach dt, ref Command? inverse)
     {
-        var parent = g.Layer(dt.Layer).FirstOrDefault(p => p.Attached?.Contains(dt.Child) == true);
+        var muster = g.MusterOf(dt.Layer);
+        var parent = muster.HolderOf(dt.Child);
         if (parent == null) return "not attached";
-        if (ReadyHolderOf(g, dt.Layer, dt.Child)?.Id == parent.Id) return RidesItsHolder;
-        parent.Attached!.Remove(dt.Child);
+        if (muster.ReadyHolderOf(dt.Child)?.Id == parent.Id) return RidesItsHolder;
+        muster.Unhold(parent, dt.Child);
         inverse = new Attach { Layer = dt.Layer, Parent = parent.Id, Child = dt.Child };
         return null;
     }
@@ -1007,10 +997,18 @@ public static partial class StateMachine
     static string? ApplyBatch(GameState g, Batch b, ref Command? inverse)
     {
         var rollback = new List<Action>();
-        var err = ApplyItems(g, b, rollback, out inverse);
-        if (err != null)
-            for (int i = rollback.Count - 1; i >= 0; i--) rollback[i]();
-        return err;
+        bool opened = g.OpenMusters();
+        try
+        {
+            var err = ApplyItems(g, b, rollback, out inverse);
+            if (err != null)
+                for (int i = rollback.Count - 1; i >= 0; i--) rollback[i]();
+            return err;
+        }
+        finally
+        {
+            if (opened) g.CloseMusters();
+        }
     }
 
     static string? ApplyItems(GameState g, Batch b, List<Action> rollback, out Command? inverse)

@@ -89,9 +89,6 @@ public static partial class StateMachine
 
     const string RidesItsHolder = "a ready piece rides its holder";
 
-    static PieceInstance? ReadyHolderOf(GameState g, string layer, string id) =>
-        g.Layer(layer).FirstOrDefault(h => h.ReadyNow?.Id == id && h.Stowed?.Any(s => s.Id == id) != true);
-
     static void HookReady(GameState g, string layer, PieceInstance holder, PieceInstance piece)
     {
         if (holder.ReadyNow?.Id != piece.Id || Carries(g, layer, piece, holder.Id)) return;

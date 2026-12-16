@@ -859,13 +859,14 @@ public sealed partial class GameServer
         if (c is SetCrowdOrder { Order.Id.Length: 0 } order) order.Order.Id = State.NewId("o");
     }
 
-    void Prepare(Command c, PeerInfo peer, bool isUndo = false)
+    void Prepare(Command c, PeerInfo peer, bool isUndo = false, LayerNames? taken = null)
     {
         PrepareTalk(c, peer);
+        bool Taken(string layer, string id) => taken?.Has(layer, id) ?? State.Find(layer, id) != null;
         switch (c)
         {
             case SpawnPiece s:
-                if (string.IsNullOrEmpty(s.Id) || State.Find(s.Layer, s.Id) != null) s.Id = State.NewId();
+                if (string.IsNullOrEmpty(s.Id) || Taken(s.Layer, s.Id)) s.Id = State.NewId();
                 if (s.ScriptState == null && Store?.Def(s.Def)?.ScriptState is { } st0) s.ScriptState = st0;
                 s.PhysicalRoll = Store?.Def(s.Def) is { Kind: "model", Faces.Count: > 1 };
                 if (s.Scale == 1 && Store?.Def(s.Def) is { } lifeSize && lifeSize.Tags.Contains(PieceDef.LifeSizeTag) && State.Calibration.UnitsPerMeter is > 0 and var perMetre)
@@ -874,7 +875,7 @@ public sealed partial class GameServer
             case SetState ss when State.Find(ss.Layer, ss.Id) is { Looks: null } turning && ss.State != turning.State && Store?.Def(turning.Def) is { } kind:
                 ss.Looks = PieceLook.FromKind(turning, kind);
                 break;
-            case RestorePiece r when string.IsNullOrEmpty(r.Piece.Id) || State.Find(r.Layer, r.Piece.Id) != null:
+            case RestorePiece r when string.IsNullOrEmpty(r.Piece.Id) || Taken(r.Layer, r.Piece.Id):
                 r.Piece.Id = State.NewId();
                 break;
             case SetLighting sl when peer.Role != Role.HostUmpire:
@@ -941,21 +942,26 @@ public sealed partial class GameServer
                 sp.Place.Id = State.NewId(PlacePin.IdPrefix);
                 break;
             case Batch b:
-                var erased = new HashSet<(string, string)>();
-                var boards = new Dictionary<string, string>();
-                foreach (var i in b.Items)
-                {
-                    if (i is EraseStroke er && State.Drawings.TryGetValue(er.Layer, out var strokes) && strokes.Any(st => st.Id == er.StrokeId)) erased.Add((er.Layer, er.StrokeId));
-                    if (i is Draw redrawn && erased.Remove((redrawn.Layer, redrawn.Stroke.Id))) continue;
-                    string? asked = (i as AddBoard)?.Id;
-                    Prepare(i, peer, isUndo);
-                    if (i is AddBoard made && !string.IsNullOrEmpty(asked) && asked != made.Id) boards[asked] = made.Id;
-                    if (i is Draw onto && boards.TryGetValue(onto.Stroke.Board, out var given)) onto.Stroke.Board = given;
-                }
+                PrepareItems(b, peer, isUndo, taken ?? new LayerNames(State));
                 break;
             case AddPack ap when Store != null:
                 Store.Forget(ap.Id);
                 break;
+        }
+    }
+
+    void PrepareItems(Batch b, PeerInfo peer, bool isUndo, LayerNames taken)
+    {
+        var erased = new HashSet<(string, string)>();
+        var boards = new Dictionary<string, string>();
+        foreach (var i in b.Items)
+        {
+            if (i is EraseStroke er && State.Drawings.TryGetValue(er.Layer, out var strokes) && strokes.Any(st => st.Id == er.StrokeId)) erased.Add((er.Layer, er.StrokeId));
+            if (i is Draw redrawn && erased.Remove((redrawn.Layer, redrawn.Stroke.Id))) continue;
+            string? asked = (i as AddBoard)?.Id;
+            Prepare(i, peer, isUndo, taken);
+            if (i is AddBoard made && !string.IsNullOrEmpty(asked) && asked != made.Id) boards[asked] = made.Id;
+            if (i is Draw onto && boards.TryGetValue(onto.Stroke.Board, out var given)) onto.Stroke.Board = given;
         }
     }
 

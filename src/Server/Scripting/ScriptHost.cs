@@ -187,7 +187,7 @@ public sealed partial class ScriptHost
 
     bool ScriptOk(PieceScript ps) => ps.Enabled && !ps.Faulted && IsCurrent(ps);
 
-    void ReloadGlobal(bool askOwn = true)
+    internal void ReloadGlobal(bool askOwn = true)
     {
         var old = _global;
         var pieces = new List<PieceInstance>();
@@ -314,7 +314,7 @@ public sealed partial class ScriptHost
         if (_controls.Clear() && _reaction != null) { _reaction.HotkeysDirty = true; _reaction.GlobalMenuDirty = true; }
     }
 
-    void Unload(string id, bool pieceGone)
+    internal void Unload(string id, bool pieceGone)
     {
         UnloadScript(id);
         _drawing.Forget(id, pieceGone);
@@ -348,7 +348,7 @@ public sealed partial class ScriptHost
 
     internal string? CodeFor(PieceInstance p) => _s.Store?.Def(p.Def) is { } d ? d.ScriptFor(p) : p.Script;
 
-    void LoadPiece(PieceInstance p)
+    internal void LoadPiece(PieceInstance p)
     {
         bool redrawn = _redraw?.Saved.ContainsKey(p.Id) == true;
         _feed.Forget(p.Id);
@@ -784,7 +784,7 @@ public sealed partial class ScriptHost
 
     public List<Outgoing> AfterApplied(Command c, long actor, bool undo) => Run(actor, PlayerActions.IsAction(c), () =>
     {
-        if (undo) { ReloadTouched(c); return; }
+        if (undo) { new ScriptReloads(this).After(c); return; }
         React(c, actor);
     });
 
@@ -1016,18 +1016,6 @@ public sealed partial class ScriptHost
         if (fn.Contains('/')) return ResolveHandler(fn);
         if (_pieces.TryGetValue(id, out var ps) && ps.Env.Get(fn).Type == DataType.Function) return (ps, fn);
         return (_global != null && _global.Env.Get(fn).Type == DataType.Function ? _global : null, fn);
-    }
-
-    void ReloadTouched(Command c)
-    {
-        var ids = c.ScriptsToReload().Distinct().ToList();
-        if (ids.Remove(Command.GlobalScript)) ReloadGlobal(askOwn: false);
-        ids.RemoveAll(id => CrowdScript.Is(id) && new CrowdScripts(this).Touch(CrowdScript.OwnerOf(id), force: true));
-        foreach (var id in ids)
-        {
-            if (Find(id) is not { } p) { Unload(id, pieceGone: true); continue; }
-            if (_pieces.ContainsKey(id) || !string.IsNullOrWhiteSpace(CodeFor(p))) LoadPiece(p);
-        }
     }
 
     internal PieceInstance? Find(string id) => _s.State.Find(Layers.Umpire, id);

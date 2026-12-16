@@ -277,6 +277,7 @@ public sealed class GameState
 
     public PieceInstance? Find(string layer, string id)
     {
+        if (_musters != null && _musters.TryGetValue(layer, out var muster) && muster.Answers(id, out var filed)) return filed;
         if (!Layers.TryGetValue(layer, out var l)) return null;
         if (l.Count < ScanIsFasterBelow) return l.FirstOrDefault(p => p.Id == id);
         var ix = IndexOf(layer, l);
@@ -326,6 +327,37 @@ public sealed class GameState
                 if (List[i].Guid is { Length: > 0 } g) ByGuid.TryAdd(g, i);
             }
         }
+    }
+
+    Dictionary<string, Muster>? _musters;
+
+    internal bool OpenMusters()
+    {
+        if (_musters != null) return false;
+        _musters = new(StringComparer.Ordinal);
+        return true;
+    }
+
+    internal void SettleMusters()
+    {
+        if (_musters == null) return;
+        foreach (var muster in _musters.Values) muster.Settle();
+        _musters.Clear();
+    }
+
+    internal void CloseMusters()
+    {
+        SettleMusters();
+        _musters = null;
+    }
+
+    internal Muster MusterOf(string layer)
+    {
+        var pieces = Layer(layer);
+        if (_musters == null) return new Muster(pieces);
+        if (!_musters.TryGetValue(layer, out var muster)) _musters[layer] = muster = new Muster(pieces);
+        muster.Asked();
+        return muster;
     }
 
     public string NewId(string prefix = "p") => $"{prefix}-{NextId++:D6}";
