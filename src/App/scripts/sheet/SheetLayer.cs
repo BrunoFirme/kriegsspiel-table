@@ -131,11 +131,24 @@ sealed class SheetLayer
         _sheets.Clear();
         _toBuild.Clear();
         _queued.Clear();
+        _loadingSince.Clear();
         _c.Labels.RemoveWhere(k => k.StartsWith("sheet:"));
         GroundMoved();
     }
 
     public void Add(SheetDef sh)
+    {
+        Lay(sh);
+        GroundMoved();
+    }
+
+    public void AddAll(IEnumerable<SheetDef> sheets)
+    {
+        foreach (var sh in sheets) Lay(sh);
+        GroundMoved();
+    }
+
+    void Lay(SheetDef sh)
     {
         var n = SheetNode.Create(sh, _c.S.Assets, _c.S.Relief);
         string id = sh.Id;
@@ -148,7 +161,6 @@ sealed class SheetLayer
         Root.AddChild(n);
         _sheets[sh.Id] = n;
         n.SetSelected(sh.Id == SelectedId);
-        GroundMoved();
     }
 
     static string RefusedLine(SheetNode n)
@@ -191,7 +203,7 @@ sealed class SheetLayer
     public void Recut(string id)
     {
         if (_sheets.Remove(id, out var oldSheet)) oldSheet.QueueFree();
-        _c.Labels.Remove("sheet:" + id);
+        Unlabel(id);
         if (_c.S.View.Sheets.FirstOrDefault(s => s.Id == id) is { } ns) Add(ns);
         else GroundMoved();
     }
@@ -220,7 +232,7 @@ sealed class SheetLayer
     public void Remove(string id)
     {
         if (_sheets.Remove(id, out var rn)) rn.QueueFree();
-        _c.Labels.Remove("sheet:" + id);
+        Unlabel(id);
         if (SelectedId == id) SelectedId = null;
         GroundMoved();
     }
@@ -306,7 +318,7 @@ sealed class SheetLayer
     {
         var pics = _sheets.Values.Select(s => s.Picture).Where(p => p != null).Select(p => p!).ToList();
         var levels = string.Join(" ", pics.GroupBy(p => p.Level).OrderBy(g => g.Key).Select(g => $"L{g.Key}:{g.Count()}"));
-        return $"sheets={_sheets.Count} {levels} mb={pics.Sum(p => p.Bytes) >> 20} compose={SheetPicture.ComposeMs / Math.Max(1, SheetPicture.Composed):0}ms×{SheetPicture.Composed} queued={_toBuild.Count}";
+        return $"sheets={_sheets.Count} {levels} mb={pics.Sum(p => p.Bytes) >> 20} compose={SheetPicture.ComposeMs / Math.Max(1, SheetPicture.Composed):0}ms×{SheetPicture.Composed} reuse={SheetPicture.ReuseMs / Math.Max(1, SheetPicture.Reused):0}ms×{SheetPicture.Reused} queued={_toBuild.Count}";
     }
 
     public void PlanLevels()
@@ -320,13 +332,14 @@ sealed class SheetLayer
         foreach (var p in pics) p.Want(level);
     }
 
-    const double BuildMillisPerFrame = 6;
+    const double BuildMillisPerFrame = 6, LandMillisPerFrame = 4;
 
     bool _packed = true;
 
     public void Tick()
     {
         DrawPicked();
+        SheetPicture.Land(LandMillisPerFrame);
         if (_packed != SheetPicture.Packs) { _packed = SheetPicture.Packs; _planDue = true; }
         if (_planDue) { _planDue = false; PlanLevels(); }
         if (_toBuild.Count == 0) return;
@@ -340,11 +353,26 @@ sealed class SheetLayer
         } while (_toBuild.Count > 0 && clock.Elapsed.TotalMilliseconds < BuildMillisPerFrame);
     }
 
+    const ulong LabelAfterMsec = 700;
+    readonly Dictionary<string, ulong> _loadingSince = new();
+
+    void Unlabel(string id)
+    {
+        if (_loadingSince.Remove(id)) _c.Labels.Remove("sheet:" + id);
+    }
+
     public void TickLoadingLabels()
     {
+        ulong now = Time.GetTicksMsec();
         foreach (var (id, sn) in _sheets)
         {
-            if (sn.Loaded) { _c.Labels.Remove("sheet:" + id); continue; }
+            if (sn.Loaded)
+            {
+                Unlabel(id);
+                continue;
+            }
+            if (!_loadingSince.TryGetValue(id, out ulong since)) _loadingSince[id] = since = now;
+            if (now - since < LabelAfterMsec) continue;
             var txt = sn.TilesTotal > 0 ? $"Loading map… {sn.TilesLoaded} / {sn.TilesTotal}" : _c.S.Assets.PendingFiles > 0 ? "Loading map… fetching from the host" : "Loading map…";
             _c.Labels.Set("sheet:" + id, sn.Position + Vector3.Up * 0.2f, txt, new Color(0.25f, 0.2f, 0.12f), 15);
         }

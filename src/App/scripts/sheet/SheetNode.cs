@@ -69,10 +69,11 @@ public partial class SheetNode : Node3D
     void OnIndex(string tilesRel)
     {
         TileIndex index;
-        try { index = TileIndex.Load(_assets.Abs(Def.Package, Path.Combine(tilesRel, "index.json"))); }
+        string indexFile = _assets.Abs(Def.Package, Path.Combine(tilesRel, "index.json"));
+        try { index = TileIndex.Load(indexFile); }
         catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException) { GD.PushError($"sheet {Def.Id}: bad tile index: {e.Message}"); return; }
         if (index.Levels.Count == 0) return;
-        Picture = new SheetPicture(_assets, Def.Package, tilesRel, index);
+        Picture = new SheetPicture(_assets, Def.Package, tilesRel, index, SheetPacked.NameOf(Def.Image, indexFile));
         Picture.Changed += ShowPicture;
         Picture.Refused += () => PictureRefused?.Invoke();
         IndexKnown?.Invoke();

@@ -307,7 +307,7 @@ public partial class Table : Node3D
         Stage.ApplyWind(S.View.Wind);
         Sheets.Clear();
         Pieces.Clear();
-        foreach (var sh in S.View.Sheets) Sheets.Add(sh);
+        Sheets.AddAll(S.View.Sheets);
         Cam.FitRange();
         foreach (var layer in S.View.Layers.Keys.ToList()) Pieces.SyncLayer(layer);
         Hand.Rehome();

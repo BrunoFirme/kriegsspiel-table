@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Godot;
+using KTable.Client;
+using KTable.Core;
 using KTable.Core.Model;
 
 namespace KTable.App;
@@ -12,16 +16,34 @@ sealed class SheetPicture
 {
     const int LeastAssemblers = 2, MostAssemblers = 4, CoresPerAssembler = 3;
     const double MipmapsShare = 4.0 / 3;
+    const int LeastReaders = 2, MostReaders = 8;
+    const long MostWaitingToBeKept = 512L << 20;
     static readonly SemaphoreSlim Slots = new(Math.Clamp(System.Environment.ProcessorCount / CoresPerAssembler, LeastAssemblers, MostAssemblers));
-    public static double ComposeMs;
-    public static int Composed;
+    static readonly SemaphoreSlim Readers = new(Math.Clamp(System.Environment.ProcessorCount / 2, LeastReaders, MostReaders)), Writer = new(1);
+    static readonly ConcurrentQueue<Action> Arriving = new();
+    static long _waitingToBeKept;
+    public static double ComposeMs, ReuseMs;
+    public static int Composed, Reused;
     public static bool Packs { get; private set; } = true;
     const double PackedBytesPerPixel = 0.5, PackedAlphaBytesPerPixel = 1, LooseBytesPerPixel = 4;
     public const int MostPartSide = 8192, PartAlign = 64, PartGutter = PartAlign / 2;
     double _bytesPerPixel;
 
+    static void Hand(Action arrival) => Arriving.Enqueue(arrival);
+
+    public static void Land(double millis)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (Arriving.TryDequeue(out var arrival))
+        {
+            arrival();
+            if (clock.Elapsed.TotalMilliseconds >= millis) return;
+        }
+    }
+
     readonly Assets _assets;
     readonly string _package, _tilesRel;
+    readonly string? _kept;
     public TileIndex Index { get; }
     public int Level { get; private set; } = -1;
     public int Target { get; private set; }
@@ -45,11 +67,12 @@ sealed class SheetPicture
         public Vector2 Inset => new((float)Gutter / TextureW, (float)Gutter / TextureH);
     }
 
-    public SheetPicture(Assets assets, string package, string tilesRel, TileIndex index)
+    public SheetPicture(Assets assets, string package, string tilesRel, TileIndex index, string? kept = null)
     {
         _assets = assets;
         _package = package;
         _tilesRel = tilesRel;
+        _kept = kept;
         Index = index;
         Target = Coarsest;
     }
@@ -83,13 +106,19 @@ sealed class SheetPicture
         Next();
     }
 
-    public void Drop() => _dropped = true;
+    public void Drop()
+    {
+        _dropped = true;
+        Texture?.Dispose();
+        Texture = null;
+    }
+
+    bool Kept(int level) => _kept != null && File.Exists(SheetPacked.FileOf(_kept, level));
 
     void Next()
     {
-        if (_building >= 0 || _dropped || Unshown) return;
-        int next = Level < 0 ? Coarsest : Level != Target ? Target : -1;
-        if (next >= 0) Fetch(next);
+        if (_building >= 0 || _dropped || Unshown || Level == Target) return;
+        Fetch(Level >= 0 || Kept(Target) ? Target : Coarsest);
     }
 
     string TileRel(int level, int x, int y) => Path.Combine(_tilesRel, level.ToString(), $"{x}_{y}.{Index.Ext}");
@@ -98,9 +127,66 @@ sealed class SheetPicture
     {
         _building = level;
         var lv = Index.Levels[level];
-        int waiting = lv.Cols * lv.Rows, missing = 0;
-        TilesTotal = waiting;
+        string? kept = _kept == null ? null : SheetPacked.FileOf(_kept, level);
+        TilesTotal = lv.Cols * lv.Rows;
         TilesLoaded = 0;
+        Task.Run(async () =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            if (kept != null && await Reuse(kept, lv) is { } reused)
+            {
+                Deliver(level, reused, clock.Elapsed.TotalMilliseconds, false);
+                return;
+            }
+            var rels = new string[lv.Cols * lv.Rows];
+            for (int y = 0; y < lv.Rows; y++)
+                for (int x = 0; x < lv.Cols; x++)
+                    rels[y * lv.Cols + x] = TileRel(level, x, y);
+            var absent = Absent(rels);
+            if (Assets.Quitting) return;
+            if (absent.Count > 0)
+            {
+                Hand(() => Found(level, rels, absent));
+                return;
+            }
+            Hand(() => TilesLoaded = rels.Length);
+            await Compose(level, rels);
+        });
+    }
+
+    async Task<Stitched?> Reuse(string file, TileLevel lv)
+    {
+        await Readers.WaitAsync();
+        try { return Assets.Quitting || _dropped ? null : SheetPacked.Read(file, lv); }
+        finally { Readers.Release(); }
+    }
+
+    List<int> Absent(string[] rels)
+    {
+        string root = _assets.Store.Root;
+        bool under = PackagePaths.Under(root, _package, _tilesRel);
+        var absent = new List<int>();
+        for (int i = 0; i < rels.Length; i++)
+            if (!under || !Here(Path.Combine(root, _package, rels[i]))) absent.Add(i);
+        return absent;
+    }
+
+    static bool Here(string file)
+    {
+        if (!File.Exists(file)) return false;
+        Caches.Seen(file);
+        return true;
+    }
+
+    void Found(int level, string[] rels, List<int> absent)
+    {
+        if (_dropped)
+        {
+            _building = -1;
+            return;
+        }
+        TilesLoaded = rels.Length - absent.Count;
+        int waiting = absent.Count, missing = 0;
         void One(bool there)
         {
             if (there) TilesLoaded++;
@@ -112,33 +198,63 @@ sealed class SheetPicture
                 Target = Math.Max(Level, 0);
                 return;
             }
-            Compose(level);
+            Task.Run(() => Compose(level, rels));
         }
-        for (int y = 0; y < lv.Rows; y++)
-            for (int x = 0; x < lv.Cols; x++)
-                _assets.EnsureFile(_package, TileRel(level, x, y), () => One(true), () => One(false));
+        foreach (int i in absent) _assets.EnsureFile(_package, rels[i], () => One(true), () => One(false));
     }
 
-    void Compose(int level)
+    async Task Compose(int level, string[] rels)
     {
         var lv = Index.Levels[level];
         int ts = Index.TileSize;
-        var paths = new string[lv.Cols * lv.Rows];
-        for (int y = 0; y < lv.Rows; y++)
-            for (int x = 0; x < lv.Cols; x++)
-                paths[y * lv.Cols + x] = _assets.Abs(_package, TileRel(level, x, y));
+        var paths = Array.ConvertAll(rels, rel => _assets.Abs(_package, rel));
+        await Slots.WaitAsync();
+        Stitched? made;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try { made = Built(lv, ts, paths); }
+        finally { Slots.Release(); }
+        Deliver(level, made, clock.Elapsed.TotalMilliseconds, true);
+    }
+
+    void Deliver(int level, Stitched? made, double ms, bool built)
+    {
+        if (Assets.Quitting) made?.Dispose();
+        else Hand(() => Arrived(level, made, ms, built));
+    }
+
+    bool Keeps(int level, Stitched made)
+    {
+        if (_kept == null || !made.Packed) return false;
+        long bytes = made.Imgs.Sum(img => img.GetDataSize());
+        long waiting = Interlocked.Add(ref _waitingToBeKept, bytes);
+        if (waiting > bytes && waiting > MostWaitingToBeKept)
+        {
+            Interlocked.Add(ref _waitingToBeKept, -bytes);
+            return false;
+        }
+        string file = SheetPacked.FileOf(_kept, level);
+        var lv = Index.Levels[level];
         Task.Run(async () =>
         {
-            await Slots.WaitAsync();
-            Stitched? made = null;
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            try { made = Stitch(lv, ts, paths, () => Assets.Quitting || _dropped); }
-            catch (Exception e) when (Unreadable(e)) { made = null; }
-            finally { Slots.Release(); }
-            double ms = clock.Elapsed.TotalMilliseconds;
-            if (Assets.Quitting) made?.Dispose();
-            else Callable.From(() => Arrived(level, made, ms)).CallDeferred();
+            await Writer.WaitAsync();
+            try
+            {
+                if (!Assets.Quitting) SheetPacked.Write(file, made, lv);
+            }
+            finally
+            {
+                Writer.Release();
+                Interlocked.Add(ref _waitingToBeKept, -bytes);
+                made.Dispose();
+            }
         });
+        return true;
+    }
+
+    Stitched? Built(TileLevel lv, int ts, string[] paths)
+    {
+        try { return Stitch(lv, ts, paths, () => Assets.Quitting || _dropped); }
+        catch (Exception e) when (Unreadable(e)) { return null; }
     }
 
     static bool Unreadable(Exception e) =>
@@ -243,7 +359,7 @@ sealed class SheetPicture
     internal static bool Held(Texture2DArray texture) =>
         RenderingServer.GetRenderingDevice() == null || RenderingServer.TextureGetRdTexture(texture.GetRid()).IsValid;
 
-    void Arrived(int level, Stitched? made, double ms)
+    void Arrived(int level, Stitched? made, double ms, bool built)
     {
         _building = -1;
         if (_dropped || made == null)
@@ -254,8 +370,9 @@ sealed class SheetPicture
         }
         var texture = new Texture2DArray();
         var error = texture.CreateFromImages(new Godot.Collections.Array<Image>(made.Imgs));
-        made.Dispose();
-        if (error != Error.Ok || !OnCard(texture))
+        bool held = error == Error.Ok && OnCard(texture);
+        if (!held || !built || !Keeps(level, made)) made.Dispose();
+        if (!held)
         {
             var lv = Index.Levels[level];
             GD.PrintErr($"[sheet] the card refused a {made.Parts.Count}-part map picture of {lv.W} × {lv.H} at level {level}: {error}");
@@ -266,15 +383,17 @@ sealed class SheetPicture
             Next();
             return;
         }
-        ComposeMs += ms;
-        Composed++;
+        if (built) (ComposeMs, Composed) = (ComposeMs + ms, Composed + 1);
+        else (ReuseMs, Reused) = (ReuseMs + ms, Reused + 1);
         if (!made.Packed) Packs = false;
         HasAlpha = made.Alpha;
         _bytesPerPixel = !made.Packed ? LooseBytesPerPixel : made.Alpha ? PackedAlphaBytesPerPixel : PackedBytesPerPixel;
+        var shown = Texture;
         Texture = texture;
         Shape = made.Parts;
         Level = level;
         Changed?.Invoke();
+        shown?.Dispose();
         Next();
     }
 }
