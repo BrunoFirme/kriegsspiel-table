@@ -43,6 +43,9 @@ sealed class RegionFrames : IGifFrames
         _cam = new Camera3D { CullMask = Table.CaptureLayers, KeepAspect = Camera3D.KeepAspectEnum.Height };
         _vp.AddChild(_cam);
         _host.AddChild(_vp);
+        Follow();
+        _table.Sheets.Lend(_cam);
+        await GroundTiles.WhenSettled(_host);
         await Draw(true);
         await Draw(true);
         return size;
@@ -97,6 +100,7 @@ sealed class RegionFrames : IGifFrames
 
     public void Close()
     {
+        if (_cam != null && GodotObject.IsInstanceValid(_table)) _table.Sheets.Unlend(_cam);
         if (_vp != null && GodotObject.IsInstanceValid(_vp)) _vp.QueueFree();
     }
 }

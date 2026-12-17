@@ -252,6 +252,7 @@ public partial class Table : Node3D
         AddChild(Labels);
         SetStandIn(true);
         AddChild(Sheets.Root = new Node3D { Name = "Sheets" });
+        GroundTiles.PicturesSettled = _picturesSettled = () => Sheets.Settled;
         AddChild(Contours.Root);
         AddChild(Lamps.Root);
         AddChild(Raised.Root);
@@ -870,8 +871,11 @@ public partial class Table : Node3D
 
     List<CanvasLayer> _restingLayers = new();
 
+    Func<bool>? _picturesSettled;
+
     public override void _ExitTree()
     {
+        if (GroundTiles.PicturesSettled == _picturesSettled) GroundTiles.PicturesSettled = null;
         Eye.Leave();
         Hover.Release();
         WorldShift.Leave(this);

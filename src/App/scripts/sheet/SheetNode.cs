@@ -48,6 +48,36 @@ public partial class SheetNode : Node3D
     static readonly Color Unpictured = new(0.82f, 0.78f, 0.68f);
 
     public bool Loaded => Picture?.Done ?? !Def.HasPicture;
+    internal int? Sought { get; private set; }
+    internal float Far { get; private set; }
+    internal bool Sharp => Picture is not { } pic || Sought is not { } sought || pic.Unshown || pic.Stuck || pic.Level >= 0 && pic.Level <= Math.Max(sought, pic.Target);
+    internal bool Waiting => Picture == null ? Def.HasPicture : !Sharp;
+    const double Sharper = 1, Least = 1e-9;
+
+    internal int? Called(in SheetSight sight)
+    {
+        if (Picture is not { } pic || !Drawn) return null;
+        float rise = _relief.Ground.Any ? (float)_relief.Ground.Highest : 0;
+        if (sight.PerPixel(Transform, (float)Def.Size.W / 2, (float)Def.Size.H / 2, rise) is not { } perPixel) return null;
+        var crop = Def.Crop ?? SheetGeometry.Whole;
+        var full = pic.Index.Levels[0];
+        double texel = Math.Min(Def.Size.W / Math.Max(Least, crop.W * full.W), Def.Size.H / Math.Max(Least, crop.H * full.H));
+        double level = Math.Log2(Math.Max(perPixel, Least) / Math.Max(texel, Least)) + sight.Bias - Sharper;
+        return (int)Math.Clamp(Math.Floor(level), 0, pic.Coarsest);
+    }
+
+    internal SheetPlan.Sheet Asks(List<SheetSight> sights, Vector3 centre)
+    {
+        var pic = Picture!;
+        int? sought = null;
+        foreach (var sight in sights)
+            if (Called(sight) is { } called && !(sought <= called)) sought = called;
+        var from = Transform.AffineInverse() * centre;
+        float across = Math.Max(0, Math.Abs(from.X) - (float)Def.Size.W / 2), along = Math.Max(0, Math.Abs(from.Z) - (float)Def.Size.H / 2);
+        Sought = sought;
+        Far = Mathf.Sqrt(across * across + along * along);
+        return new SheetPlan.Sheet(pic.Index, pic.HasAlpha, sought, Far);
+    }
     public int TilesLoaded => Picture?.TilesLoaded ?? 0;
     public int TilesTotal => Picture?.TilesTotal ?? 0;
 
@@ -82,7 +112,8 @@ public partial class SheetNode : Node3D
     void ShowPicture()
     {
         if (_mat == null || Picture?.Texture is not { } tex) return;
-        _mat.SetShaderParameter(PartsParameter, tex);
+        using var parts = Variant.From(tex);
+        _mat.SetShaderParameter(PartsParameter, parts);
         _mat.SetShaderParameter(AcrossParameter, new Vector2I(Picture.Shape.Across, Picture.Shape.Down));
         _mat.SetShaderParameter(SpanParameter, Picture.Shape.Span(Picture.Shown));
         _mat.SetShaderParameter(ShareParameter, Picture.Shape.Share);
@@ -125,7 +156,11 @@ public partial class SheetNode : Node3D
         return Shaders[look] = new Shader { Code = code };
     }
 
-    public override void _ExitTree() => Picture?.Drop();
+    public override void _ExitTree()
+    {
+        Picture?.Drop();
+        _mat?.SetShaderParameter(PartsParameter, default(Variant));
+    }
 
     public void UpdateDef(SheetDef def)
     {

@@ -115,6 +115,7 @@ sealed class SheetLayer
         _c.Settings.Save();
         if (_sheets.TryGetValue(id, out var n)) n.Visible = shown;
         if (!shown && SelectedId == id) Select(null);
+        _planDue = true;
         RegroundAll();
     }
 
@@ -122,6 +123,7 @@ sealed class SheetLayer
     {
         Watch();
         Stack();
+        _planDue = true;
         _c.S.Relief.Invalidate();
     }
 
@@ -219,7 +221,9 @@ sealed class SheetLayer
 
     public void Fade(string id, double opacity)
     {
-        if (_sheets.TryGetValue(id, out var n)) n.Fade(opacity);
+        if (!_sheets.TryGetValue(id, out var n)) return;
+        n.Fade(opacity);
+        _planDue = true;
     }
 
     public void Faded(string id)
@@ -227,6 +231,7 @@ sealed class SheetLayer
         if (_c.S.View.Sheets.FirstOrDefault(s => s.Id == id) is not { } sh || !_sheets.TryGetValue(id, out var n)) return;
         n.UpdateDef(sh);
         n.Fade(sh.Seen);
+        _planDue = true;
     }
 
     public void Remove(string id)
@@ -318,18 +323,99 @@ sealed class SheetLayer
     {
         var pics = _sheets.Values.Select(s => s.Picture).Where(p => p != null).Select(p => p!).ToList();
         var levels = string.Join(" ", pics.GroupBy(p => p.Level).OrderBy(g => g.Key).Select(g => $"L{g.Key}:{g.Count()}"));
-        return $"sheets={_sheets.Count} {levels} mb={pics.Sum(p => p.Bytes) >> 20} compose={SheetPicture.ComposeMs / Math.Max(1, SheetPicture.Composed):0}ms×{SheetPicture.Composed} reuse={SheetPicture.ReuseMs / Math.Max(1, SheetPicture.Reused):0}ms×{SheetPicture.Reused} queued={_toBuild.Count}";
+        return $"sheets={_sheets.Count} {levels} seen={_sheets.Values.Count(s => s.Sought != null)} mb={pics.Sum(p => p.Bytes) >> 20} compose={SheetPicture.ComposeMs / Math.Max(1, SheetPicture.Composed):0}ms×{SheetPicture.Composed} reuse={SheetPicture.ReuseMs / Math.Max(1, SheetPicture.Reused):0}ms×{SheetPicture.Reused} queued={_toBuild.Count}";
+    }
+
+    const int MostFetching = 16, Blank = 0, GivesUp = 1, SeenSoft = 2, SeenSharp = 3, Unseen = 4;
+    const ulong PlanEveryMsec = 100;
+    readonly List<Camera3D> _lent = new();
+    readonly List<SheetSight> _sights = new();
+    readonly List<SheetSight.Stamp> _plannedFor = new(), _seenNow = new();
+    readonly List<SheetNode> _behind = new();
+    ulong _plannedAt;
+    long _budget = long.MaxValue;
+    bool _viewMoved;
+
+    public void Lend(Camera3D camera)
+    {
+        if (!_lent.Contains(camera)) _lent.Add(camera);
+        _planDue = true;
+    }
+
+    public void Unlend(Camera3D camera)
+    {
+        if (_lent.Remove(camera)) _planDue = true;
+    }
+
+    public bool Settled => !_planDue && !_viewMoved && _sheets.Values.All(n => n.Sharp);
+
+    IEnumerable<Camera3D> Cameras()
+    {
+        _lent.RemoveAll(camera => !GodotObject.IsInstanceValid(camera));
+        if (_c.Rig?.Cam is { } live && GodotObject.IsInstanceValid(live) && live.IsInsideTree()) yield return live;
+        foreach (var camera in _lent)
+            if (camera.IsInsideTree()) yield return camera;
+    }
+
+    bool Moved()
+    {
+        _seenNow.Clear();
+        foreach (var camera in Cameras()) _seenNow.Add(SheetSight.StampOf(camera));
+        return !_seenNow.SequenceEqual(_plannedFor);
     }
 
     public void PlanLevels()
     {
-        var pics = _sheets.Values.Select(s => s.Picture).Where(p => p != null).Select(p => p!).ToList();
-        if (pics.Count == 0) return;
-        long budget = (long)(_c.Settings is { MapPictureMemory: > 0 } cfg ? cfg.MapPictureMemory : VideoMemory.SuggestedPictureMegabytes()) << 20;
-        int deepest = pics.Max(p => p.Coarsest);
-        int level = 0;
-        while (level < deepest && pics.Sum(p => SheetPicture.BytesAt(p.Index, level, p.HasAlpha)) > budget) level++;
-        foreach (var p in pics) p.Want(level);
+        _planDue = _viewMoved = false;
+        _plannedAt = Time.GetTicksMsec();
+        _sights.Clear();
+        _plannedFor.Clear();
+        foreach (var camera in Cameras())
+        {
+            _sights.Add(new SheetSight(camera));
+            _plannedFor.Add(SheetSight.StampOf(camera));
+        }
+        _budget = (long)(_c.Settings is { MapPictureMemory: > 0 } cfg ? cfg.MapPictureMemory : VideoMemory.SuggestedPictureMegabytes()) << 20;
+        var nodes = _sheets.Values.Where(n => n.Picture != null).ToList();
+        if (nodes.Count == 0) return;
+        var centre = _c.Rig?.Target ?? Vector3.Zero;
+        var levels = SheetPlan.Levels(nodes.ConvertAll(n => n.Asks(_sights, centre)), _budget);
+        for (int i = 0; i < levels.Length; i++) nodes[i].Picture!.Want(levels[i]);
+    }
+
+    static int Turn(SheetNode n) => n.Picture!.Level < 0 ? Blank : n.Picture.Shrinks ? GivesUp : n.Sought == null ? Unseen : n.Sharp ? SeenSharp : SeenSoft;
+
+    static int ByTurn(SheetNode a, SheetNode b)
+    {
+        int first = Turn(a).CompareTo(Turn(b));
+        if (first != 0) return first;
+        int seen = (a.Sought == null).CompareTo(b.Sought == null);
+        return seen != 0 ? seen : a.Far.CompareTo(b.Far);
+    }
+
+    void Begin()
+    {
+        int fetching = 0;
+        long held = 0;
+        _behind.Clear();
+        foreach (var n in _sheets.Values)
+        {
+            if (n.Picture is not { } picture) continue;
+            held += picture.Holds;
+            if (picture.Busy) fetching++;
+            else if (picture.Behind) _behind.Add(n);
+        }
+        if (_behind.Count == 0 || fetching >= MostFetching) return;
+        _behind.Sort(ByTurn);
+        foreach (var n in _behind)
+        {
+            if (fetching >= MostFetching) break;
+            long more = n.Picture!.Growth;
+            if (more > 0 && held + more > _budget && Turn(n) != SeenSoft) break;
+            held += more;
+            fetching++;
+            n.Picture.Begin();
+        }
     }
 
     const double BuildMillisPerFrame = 6, LandMillisPerFrame = 4;
@@ -341,7 +427,9 @@ sealed class SheetLayer
         DrawPicked();
         SheetPicture.Land(LandMillisPerFrame);
         if (_packed != SheetPicture.Packs) { _packed = SheetPicture.Packs; _planDue = true; }
-        if (_planDue) { _planDue = false; PlanLevels(); }
+        _viewMoved = Moved();
+        if (_planDue || _viewMoved && Time.GetTicksMsec() - _plannedAt >= PlanEveryMsec) PlanLevels();
+        Begin();
         if (_toBuild.Count == 0) return;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         do
@@ -366,7 +454,7 @@ sealed class SheetLayer
         ulong now = Time.GetTicksMsec();
         foreach (var (id, sn) in _sheets)
         {
-            if (sn.Loaded)
+            if (!sn.Waiting)
             {
                 Unlabel(id);
                 continue;

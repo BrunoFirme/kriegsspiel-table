@@ -11,11 +11,11 @@ static class SheetPackedTests
 {
     const int LoadFrames = 900, Channels = 4, Wide = 700, Deep = 300;
     const ulong LabelWaitMsec = 1200;
-    const string Map = "pic", Package = "test";
+    internal const string Map = "pic", Package = "test";
 
     static string TilesOf(string root) => Path.Combine(root, Package, "tiles", Map);
 
-    static void Painted(PackageStore store, int w, int h, bool holes)
+    internal static void Painted(PackageStore store, int w, int h, bool holes)
     {
         var slicer = new TileSlicer(w, h, TilesOf(store.Root));
         var row = new byte[w * Channels];

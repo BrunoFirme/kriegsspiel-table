@@ -351,8 +351,14 @@ sealed class Captures : HudPart
         vp.AddChild(cam);
         HudNode.AddChild(vp);
         cam.GlobalTransform = main.GlobalTransform;
-        await HudNode.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        await HudNode.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        T.Sheets.Lend(cam);
+        try
+        {
+            await GroundTiles.WhenSettled(HudNode);
+            await HudNode.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            await HudNode.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        }
+        finally { T.Sheets.Unlend(cam); }
         var img = vp.GetTexture().GetImage();
         vp.QueueFree();
         var rr = new Rect2I((int)(r.Position.X * k), (int)(r.Position.Y * k), (int)(r.Size.X * k), (int)(r.Size.Y * k));

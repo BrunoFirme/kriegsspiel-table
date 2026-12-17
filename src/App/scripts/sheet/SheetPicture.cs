@@ -54,7 +54,9 @@ sealed class SheetPicture
     public int TilesTotal { get; private set; }
     public event Action? Changed, Refused;
     internal static Predicate<Texture2DArray> OnCard = Held;
-    int _building = -1, _finest;
+    const ulong RetryAfterMsec = 10000;
+    int _building = -1, _finest, _failed = -1;
+    ulong _failedAt;
     volatile bool _dropped;
 
     public readonly record struct Parts(int Across, int Down, int W, int H, int Gutter)
@@ -100,10 +102,27 @@ sealed class SheetPicture
         return (long)((double)parts.TextureW * parts.TextureH * parts.Count * bytesPerPixel * MipmapsShare);
     }
 
+    public bool Busy => _building >= 0;
+    internal bool Shrinks => Level >= 0 && Target > Level;
+    internal long Holds => Math.Max(Bytes, _building >= 0 ? BytesAt(Index, _building, HasAlpha) : 0);
+    internal long Growth => Level < 0 ? 0 : Math.Max(0, BytesAt(Index, Target, HasAlpha) - Bytes);
+    public bool Stuck => _failed >= 0 && Time.GetTicksMsec() - _failedAt < RetryAfterMsec;
+    public bool Behind => !_dropped && !Unshown && Level != Target && !(Stuck && Target <= _failed);
+
     public void Want(int level)
     {
-        Target = Math.Clamp(level, Math.Min(_finest, Coarsest), Coarsest);
-        Next();
+        level = Math.Clamp(level, Math.Min(_finest, Coarsest), Coarsest);
+        if (!Stuck || level > _failed) Target = level;
+    }
+
+    public void Begin() => Next();
+
+    void Failed(int level)
+    {
+        _building = -1;
+        _failed = level;
+        _failedAt = Time.GetTicksMsec();
+        Target = Math.Min(Level >= 0 ? Level : Coarsest, Math.Min(Coarsest, level + 1));
     }
 
     public void Drop()
@@ -192,13 +211,8 @@ sealed class SheetPicture
             if (there) TilesLoaded++;
             else missing++;
             if (--waiting > 0) return;
-            if (missing > 0)
-            {
-                _building = -1;
-                Target = Math.Max(Level, 0);
-                return;
-            }
-            Task.Run(() => Compose(level, rels));
+            if (missing > 0) Failed(level);
+            else Task.Run(() => Compose(level, rels));
         }
         foreach (int i in absent) _assets.EnsureFile(_package, rels[i], () => One(true), () => One(false));
     }
@@ -365,7 +379,7 @@ sealed class SheetPicture
         if (_dropped || made == null)
         {
             made?.Dispose();
-            if (!_dropped) Target = Math.Max(Level, 0);
+            if (!_dropped) Failed(level);
             return;
         }
         var texture = new Texture2DArray();
@@ -380,7 +394,6 @@ sealed class SheetPicture
             _finest = level + 1;
             Target = Math.Min(_finest, Coarsest);
             Refused?.Invoke();
-            Next();
             return;
         }
         if (built) (ComposeMs, Composed) = (ComposeMs + ms, Composed + 1);
@@ -392,8 +405,8 @@ sealed class SheetPicture
         Texture = texture;
         Shape = made.Parts;
         Level = level;
+        if (level <= _failed) _failed = -1;
         Changed?.Invoke();
         shown?.Dispose();
-        Next();
     }
 }

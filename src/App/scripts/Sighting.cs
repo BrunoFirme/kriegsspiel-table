@@ -1218,11 +1218,14 @@ sealed class Sighting
             SnapFocus(d);
             TickShade();
             Compose(d);
+            Aim(shot, d);
+            var sheets = (_c.Scene as Table)?.Sheets;
+            if (shot.GetChild(0) is Camera3D lent) sheets?.Lend(lent);
             for (int i = 0; i < PictureWaitFrames; i++)
             {
                 await _c.Scene.ToSignal(_pictureTree, SceneTree.SignalName.ProcessFrame);
                 bool settling = i < AssetWaitFrames && _c.S.Assets.Busy;
-                if (i >= 2 && !settling && !_c.S.Art.FacesPending) break;
+                if (i >= 2 && !settling && !_c.S.Art.FacesPending && sheets?.Settled != false) break;
             }
             return shot;
         }
@@ -1312,6 +1315,7 @@ sealed class Sighting
 
     public void ClosePicture(SubViewport shot)
     {
+        if (shot.GetChildCount() > 0 && shot.GetChild(0) is Camera3D lent) (_c.Scene as Table)?.Sheets.Unlend(lent);
         shot.QueueFree();
         _shotLens = _cutter = null;
         StopWatching();

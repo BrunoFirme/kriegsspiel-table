@@ -67,7 +67,9 @@ public partial class GroundTiles : Node
     public static ShaderMaterial? BakeOf(string key) => _shared is { } tiles && IsInstanceValid(tiles) ? tiles._sheets.FirstOrDefault(s => s.Key == key)?.Bake : null;
 
     const int QuietFrames = 6;
-    const double SettleSecondsMost = 8;
+    const double SettleSecondsMost = 8, PictureSecondsMost = 20;
+
+    public static Func<bool>? PicturesSettled { get; set; }
 
     public static bool Settled => _shared is not { } tiles || !IsInstanceValid(tiles) || tiles._settled;
 
@@ -81,10 +83,13 @@ public partial class GroundTiles : Node
     public static async System.Threading.Tasks.Task WhenSettled(Node host)
     {
         var since = Time.GetTicksMsec();
-        for (int quiet = 0; quiet < QuietFrames && Time.GetTicksMsec() - since < SettleSecondsMost * 1000;)
+        for (int quiet = 0; quiet < QuietFrames;)
         {
             await host.ToSignal(host.GetTree(), SceneTree.SignalName.ProcessFrame);
-            quiet = Settled ? quiet + 1 : 0;
+            double waited = (Time.GetTicksMsec() - since) / 1000.0;
+            bool ground = Settled || waited >= SettleSecondsMost, pictures = PicturesSettled?.Invoke() != false || waited >= PictureSecondsMost;
+            if (waited >= SettleSecondsMost && pictures) return;
+            quiet = ground && pictures ? quiet + 1 : 0;
         }
     }
 

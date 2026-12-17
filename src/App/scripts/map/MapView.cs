@@ -69,6 +69,7 @@ static class MapView
             cam.GlobalPosition = c + Vector3.Up * CameraHeight;
             cam.LookAt(c, Vector3.Forward);
             GroundTiles.Lend(cam);
+            (table as Table)?.Sheets.Lend(cam);
             await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             await GroundTiles.WhenSettled(host);
             if (!GodotObject.IsInstanceValid(vp)) return null;
@@ -82,6 +83,7 @@ static class MapView
         finally
         {
             GroundTiles.Lend(null);
+            (table as Table)?.Sheets.Unlend(cam);
             if (GodotObject.IsInstanceValid(vp)) vp.QueueFree();
         }
     }
