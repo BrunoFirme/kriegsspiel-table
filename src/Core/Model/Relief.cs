@@ -255,24 +255,38 @@ public sealed class ReliefGrid
     public ReliefGrid Finer(int times = 2, bool edgesAsDrawn = false)
     {
         var fine = new ReliefGrid((Cols - 1) * times + 1, (Rows - 1) * times + 1);
-        FinerInto(fine, times, new CellBox(0, 0, fine.Cols - 1, fine.Rows - 1), edgesAsDrawn);
+        var votes = edgesAsDrawn && times >= DrawnEdge.FromTimes ? DrawnEdge.Weights(times) : null;
+        FinerInto(fine, times, new CellBox(0, 0, fine.Cols - 1, fine.Rows - 1), votes);
+        if (votes != null) fine.KeepDrawn(this, times, votes);
         return fine;
     }
 
-    public void FinerInto(ReliefGrid fine, int times, CellBox box, bool edgesAsDrawn = false)
+    public void FinerInto(ReliefGrid fine, int times, CellBox box) => FinerInto(fine, times, box, null);
+
+    void KeepDrawn(ReliefGrid coarse, int times, double[] votes)
+    {
+        if (coarse.Layers == null)
+        {
+            DrawnEdge.Widen(coarse.Kind, coarse.Cols, coarse.Rows, new GroundCells(Kind, Salt, Detail), Cols, Rows, times, votes);
+            return;
+        }
+        foreach (var (id, cells) in coarse.Layers) DrawnEdge.Widen(cells.Kind, coarse.Cols, coarse.Rows, Cells(id), Cols, Rows, times, votes);
+        for (int i = 0; i < Kind.Length; i++) ComposeCell(i);
+    }
+
+    void FinerInto(ReliefGrid fine, int times, CellBox box, double[]? votes)
     {
         if (Layers != null)
         {
             fine.Layered();
             fine.Order = Order;
         }
-        var votes = edgesAsDrawn && times >= DrawnEdge.FromTimes ? DrawnEdge.Weights(times) : null;
         for (int y = box.Y0; y <= box.Y1; y++)
             for (int x = box.X0; x <= box.X1; x++)
             {
                 int i = y * fine.Cols + x, nearest = Math.Min(Rows - 1, (y + times / 2) / times) * Cols + Math.Min(Cols - 1, (x + times / 2) / times);
                 fine.H[i] = times == 1 ? H[nearest] : HeightAt(x / (double)(fine.Cols - 1), y / (double)(fine.Rows - 1));
-                int from = votes == null ? nearest : DrawnEdge.Source(Kind, Cols, Rows, x, y, times, votes, nearest);
+                int from = votes == null || Layers != null ? nearest : DrawnEdge.Source(Kind, Cols, Rows, x, y, times, votes, nearest);
                 fine.Kind[i] = Kind[from];
                 fine.Salt[i] = Salt[from];
                 fine.Detail[i] = Detail[from];

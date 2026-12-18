@@ -58,7 +58,8 @@ static class SheetReliefTests
         var id = h.S.View.Sheets[0].Id;
         var ground = ReliefGrid.Flat(20, 20);
         for (int i = 0; i < ground.H.Length; i++) ground.H[i] = (i % ground.Cols) * 0.0001f;
-        ground.Kind[ground.Cols * 100 + 100] = GroundKinds.Water;
+        for (int y = 99; y <= 101; y++)
+            for (int x = 99; x <= 101; x++) ground.Kind[ground.Cols * y + x] = GroundKinds.Water;
         var (sha, _) = ReliefImport.Save(ground, h.S.Store.Root);
         h.S.Relief.Remember(sha, ground);
         h.S.Do(new SetSheetRelief { Id = id, Relief = sha, Height = 1 });

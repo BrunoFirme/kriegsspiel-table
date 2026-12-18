@@ -998,6 +998,130 @@ public class ReliefTests : IDisposable
     }
 
     [Fact]
+    public void Ground_made_twice_finer_keeps_a_gently_slanting_painted_edge_smooth_instead_of_cutting_it_into_steps()
+    {
+        const int Side = 33, Times = 2, Run = 3;
+        const byte WoodSalt = 9, WoodDetail = 0x5A, GrassSalt = 3, GrassDetail = 0x11;
+        var g = new ReliefGrid(Side, Side);
+        for (int y = 0; y < Side; y++)
+            for (int x = 0; x < Side; x++)
+            {
+                bool wood = y * Run > x;
+                (g.Kind[y * Side + x], g.Salt[y * Side + x], g.Detail[y * Side + x]) = wood ? (GroundKinds.Wood, WoodSalt, WoodDetail) : (GroundKinds.Grass, GrassSalt, GrassDetail);
+            }
+        var fine = g.Finer(Times, edgesAsDrawn: true);
+        int n = fine.Cols;
+        int First(int x) => Enumerable.Range(0, n).First(y => fine.Kind[y * n + x] == GroundKinds.Wood);
+        int highest = 0;
+        double worst = 0;
+        for (int x = Times * 2; x < n - Times * 2; x++)
+        {
+            highest = Math.Max(highest, First(x + 1) - First(x));
+            worst = Math.Max(worst, Math.Abs(First(x) - (x / (double)Run + 1)));
+        }
+        Assert.True(highest == 1, $"no step of the edge is higher than one fine cell: {highest}");
+        Assert.True(worst <= 1, $"the edge stays within a fine cell of the slant it was drawn on: {worst}");
+        for (int i = 0; i < fine.Kind.Length; i++)
+            Assert.Equal(fine.Kind[i] == GroundKinds.Wood ? (WoodSalt, WoodDetail) : (GrassSalt, GrassDetail), (fine.Salt[i], fine.Detail[i]));
+    }
+
+    [Fact]
+    public void A_stream_one_cell_wide_is_still_a_whole_stream_after_the_ground_is_made_twice_finer()
+    {
+        const int Side = 17, Times = 2, Row = 8;
+        const byte Salt = 7, Detail = 0x21;
+        var g = new ReliefGrid(Side, Side);
+        Array.Fill(g.Kind, GroundKinds.Grass);
+        for (int x = 0; x < Side; x++) (g.Kind[Row * Side + x], g.Salt[Row * Side + x], g.Detail[Row * Side + x]) = (GroundKinds.Water, Salt, Detail);
+        var fine = g.Finer(Times, edgesAsDrawn: true);
+        int n = fine.Cols;
+        for (int x = Times * 2; x < n - Times * 2; x++)
+        {
+            Assert.Equal(Times, Enumerable.Range(0, n).Count(y => fine.Kind[y * n + x] == GroundKinds.Water));
+            Assert.Equal(GroundKinds.Water, fine.Kind[Row * Times * n + x]);
+        }
+        for (int i = 0; i < fine.Kind.Length; i++)
+            if (fine.Kind[i] == GroundKinds.Water) Assert.Equal((Salt, Detail), (fine.Salt[i], fine.Detail[i]));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void A_stream_the_map_draws_as_dashes_keeps_every_dash_after_the_ground_is_made_finer(int times)
+    {
+        const int Side = 33, From = 6, Dashes = 8, DashCells = 2, WideEnoughToShow = 4;
+        var g = new ReliefGrid(Side, Side);
+        Array.Fill(g.Kind, GroundKinds.Grass);
+        for (int d = 0; d < Dashes; d++)
+            for (int c = 0; c < DashCells; c++) g.Kind[(From + d) * Side + From + d * DashCells + c] = GroundKinds.Water;
+        var fine = g.Finer(times, edgesAsDrawn: true);
+        int n = fine.Cols;
+        for (int d = 0; d < Dashes; d++)
+        {
+            int y = (From + d) * times, x = (From + d * DashCells) * times + times / 2, wet = 0;
+            for (int j = -times; j <= times; j++)
+                for (int i = -times; i <= times; i++)
+                    if (fine.Kind[(y + j) * n + x + i] == GroundKinds.Water) wet++;
+            Assert.True(wet >= WideEnoughToShow, $"dash {d} keeps {wet} cells of water");
+        }
+    }
+
+    [Fact]
+    public void A_bump_one_cell_wide_on_a_painted_edge_widens_along_the_edge_and_not_outward()
+    {
+        const int Side = 9, Times = 2, Edge = 4, Bump = 8;
+        var g = new ReliefGrid(Side, Side);
+        for (int i = 0; i < g.Kind.Length; i++) g.Kind[i] = i / Side >= Edge ? GroundKinds.Wood : GroundKinds.Grass;
+        var fine = g.Finer(Times);
+        int n = fine.Cols, top = Enumerable.Range(0, n).First(y => fine.Kind[y * n + Bump] == GroundKinds.Wood);
+        fine.Kind[(top - 1) * n + Bump] = GroundKinds.Wood;
+        DrawnEdge.Widen(g.Kind, Side, Side, new GroundCells(fine.Kind, fine.Salt, fine.Detail), n, fine.Rows, Times, DrawnEdge.Weights(Times));
+        Assert.Equal(GroundKinds.Grass, fine.Kind[(top - 2) * n + Bump]);
+        Assert.Equal(2, Enumerable.Range(0, n).Count(x => fine.Kind[(top - 1) * n + x] == GroundKinds.Wood));
+    }
+
+    [Fact]
+    public void Ground_in_layers_made_finer_shows_what_its_layers_hold()
+    {
+        const int Side = 33, Times = 2, River = 16, Rise = 3;
+        const string Rivers = "g-rivers";
+        string[] order = [Rivers, GroundLayerDef.BaseId];
+        var g = new ReliefGrid(Side, Side);
+        for (int y = 0; y < Side; y++)
+            for (int x = 0; x < Side; x++) g.Kind[y * Side + x] = y * Rise > x ? GroundKinds.Wood : GroundKinds.Grass;
+        g.Aim(Rivers, order);
+        ReliefBrush.Stroke(g, [(River / (double)(Side - 1), 0), (River / (double)(Side - 1), 1)], 1.2, new Brush(BrushMode.Paint, 0, 1, GroundKinds.Water));
+        g.Settle(order, Rivers);
+        var fine = g.Finer(Times, edgesAsDrawn: true);
+        var composed = fine.Copy();
+        composed.Compose(order);
+        Assert.True(fine.Kind.AsSpan().SequenceEqual(composed.Kind), "the finer ground is what its layers show");
+        Assert.DoesNotContain(GroundKinds.Wood, fine.Cells(Rivers).Kind);
+        Assert.DoesNotContain(GroundKinds.Water, fine.Cells(GroundLayerDef.BaseId).Kind);
+        Assert.Contains(GroundKinds.Water, fine.Kind);
+        Assert.Contains(GroundKinds.Wood, fine.Kind);
+    }
+
+    [Fact]
+    public void A_painted_rectangle_keeps_its_size_and_straight_sides_after_the_ground_is_made_twice_finer()
+    {
+        const int Side = 21, Times = 2, From = 6, Across = 8, CornerCells = 3, MostRoundedOff = 16;
+        var g = new ReliefGrid(Side, Side);
+        Array.Fill(g.Kind, GroundKinds.Grass);
+        for (int y = From; y < From + Across; y++)
+            for (int x = From; x < From + Across; x++) g.Kind[y * Side + x] = GroundKinds.Field;
+        var fine = g.Finer(Times, edgesAsDrawn: true);
+        int n = fine.Cols;
+        var rows = Enumerable.Range(0, n).Select(y => Enumerable.Range(0, n).Count(x => fine.Kind[y * n + x] == GroundKinds.Field)).Where(c => c > 0).ToList();
+        var cols = Enumerable.Range(0, n).Select(x => Enumerable.Range(0, n).Count(y => fine.Kind[y * n + x] == GroundKinds.Field)).Where(c => c > 0).ToList();
+        Assert.Equal(Across * Times, rows.Count);
+        Assert.Equal(Across * Times, cols.Count);
+        Assert.All(rows.Skip(CornerCells).SkipLast(CornerCells), c => Assert.Equal(Across * Times, c));
+        Assert.All(cols.Skip(CornerCells).SkipLast(CornerCells), c => Assert.Equal(Across * Times, c));
+        Assert.InRange(rows.Sum(), Across * Times * Across * Times - MostRoundedOff, Across * Times * Across * Times);
+    }
+
+    [Fact]
     public void A_band_narrower_than_the_cells_asks_for_ground_as_many_times_finer_as_it_needs_in_one_step()
     {
         var coarse = ReliefGrid.Flat(40, 30);
