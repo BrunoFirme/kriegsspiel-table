@@ -10,7 +10,7 @@ namespace KTable.App;
 
 static class SheetStackTableTests
 {
-    static readonly Vec2 Middle = new(0, 0);
+    static readonly Vec2 Middle = new(0, 0), Beside = new(5, 0);
     const float Close = 0.03f;
 
     static SheetNode Node(HudTests.Rig h, string id) => h.Table.Sheets.TryGet(id, out var n) ? n : throw new TestFailure($"no sheet {id} on the table");
@@ -39,11 +39,12 @@ static class SheetStackTableTests
         return h;
     }
 
-    static async Task<Color> Seen(TestRunner r)
+    static async Task<Color> Seen(HudTests.Rig h, TestRunner r)
     {
         await r.Seconds(0.4);
         var shot = r.GetViewport().GetTexture().GetImage();
-        return shot.GetPixel(shot.GetWidth() / 2, shot.GetHeight() / 2);
+        var at = h.Table.Rig.Cam.UnprojectPosition(Coords.ToWorld(Beside));
+        return shot.GetPixel((int)at.X, (int)at.Y);
     }
 
     static bool Same(Color a, Color b) => Math.Abs(a.R - b.R) < Close && Math.Abs(a.G - b.G) < Close && Math.Abs(a.B - b.B) < Close;
@@ -102,14 +103,14 @@ static class SheetStackTableTests
         var h = await Overlapping(r);
         h.Table.Sheets.Restack("s1", 0);
         await r.Frames(3);
-        var solid = await Seen(r);
+        var solid = await Seen(h, r);
         Check.That(Node(h, "s1").Hides, "at 100% the upper sheet hides what is under it");
         h.S.Do(new SetSheetOpacity { Id = "s1", Opacity = 0.5 });
-        var faded = await Seen(r);
+        var faded = await Seen(h, r);
         Check.That(!Node(h, "s1").Hides && Same(solid, faded), $"faded to half over a sheet of its own colour, the lower one shows through and the table does not: {solid} then {faded}");
         h.S.Do(new SetSheetOpacity { Id = "s0", Opacity = 0.05 });
         h.S.Do(new SetSheetOpacity { Id = "s1", Opacity = 1 });
-        var over = await Seen(r);
+        var over = await Seen(h, r);
         Check.That(Same(solid, over), $"a solid sheet over one at 5% looks as it does alone: {solid} then {over}");
     }
 
