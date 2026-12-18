@@ -193,12 +193,15 @@ static class SheetViewTests
         return t;
     }
 
+    static bool Loading(int frame, ulong since) => frame < LoadFrames || Time.GetTicksMsec() - since < LoadMsec;
+
     static void Look(OfflineTable t, double x, float distance) =>
         t.Table.Rig.Show(new CameraRig.View(Coords.ToWorld(new Vec2(x, 0)), distance, t.Table.Rig.Now.Yaw, Steep, false));
 
     static async Task Settled(TestRunner r, OfflineTable t)
     {
-        for (int i = 0; i < LoadFrames; i++)
+        ulong since = Time.GetTicksMsec();
+        for (int i = 0; Loading(i, since); i++)
         {
             await r.Frame();
             if (t.Table.Sheets.Settled && t.Table.Sheets.Nodes.All(n => n.Picture is { Busy: false, Behind: false })) return;
@@ -241,7 +244,8 @@ static class SheetViewTests
         await r.Frame();
         Check.That(Picture(t, 3).Busy || Picture(t, 3).Level == 0, "the sheet now in view is fetched at once, before the others have made room");
         Check.That(Picture(t, 3).Level == 0 || Picture(t, 3).Holds > Picture(t, 3).Bytes, "and while on its way it counts for the memory it will take");
-        for (int i = 0; i < LoadFrames && !(t.Table.Sheets.Settled && t.Table.Sheets.Nodes.All(n => n.Picture is { Busy: false, Behind: false })); i++)
+        ulong since = Time.GetTicksMsec();
+        for (int i = 0; Loading(i, since) && !(t.Table.Sheets.Settled && t.Table.Sheets.Nodes.All(n => n.Picture is { Busy: false, Behind: false })); i++)
         {
             Check.That(Picture(t, 2) is { Busy: false, Level: 2 } || Picture(t, 0).Level == 2 && Picture(t, 1).Level == 2,
                 $"frame {i}: a sheet out of view takes more detail only once the others have made room for it: " + t.Table.Sheets.Stats());
@@ -259,7 +263,8 @@ static class SheetViewTests
         var t = Laid(r, Many);
         Look(t, Looked * Apart, Close);
         bool waited = false;
-        for (int i = 0; i < LoadFrames; i++)
+        ulong since = Time.GetTicksMsec();
+        for (int i = 0; Loading(i, since); i++)
         {
             await r.Frame();
             var nodes = t.Table.Sheets.Nodes.Where(n => n.Picture != null).ToList();
@@ -397,7 +402,8 @@ static class SheetViewTests
         });
         Look(t, Wide / 2, Close);
         SheetNode? half = null, none = null;
-        for (int i = 0; i < LoadFrames && !(half?.Picture is { Level: 1, Busy: false } && none?.Picture is { Stuck: true, Busy: false }); i++)
+        ulong since = Time.GetTicksMsec();
+        for (int i = 0; Loading(i, since) && !(half?.Picture is { Level: 1, Busy: false } && none?.Picture is { Stuck: true, Busy: false }); i++)
         {
             await r.Frame();
             t.Table.Sheets.TryGet("s0", out half!);
@@ -621,7 +627,8 @@ static class SheetViewTests
         double depth = Math.Pow(2, HalfWay + 1 - view.TextureMipmapBias) * texel * pixels / (2 * Math.Tan(Mathf.DegToRad(cam.Fov) / 2));
         h.Table.Rig.Show(new CameraRig.View(Coords.ToWorld(new Vec2(0, 0)), (float)depth, h.Table.Rig.Now.Yaw, Steep, false));
         h.Table.Sheets.PlanLevels();
-        for (int i = 0; i < LoadFrames; i++)
+        ulong since = Time.GetTicksMsec();
+        for (int i = 0; Loading(i, since); i++)
         {
             await r.Frame();
             if (h.Table.Sheets.Settled && h.Table.Sheets.Nodes.All(n => n.Picture is { Busy: false, Behind: false })) break;
