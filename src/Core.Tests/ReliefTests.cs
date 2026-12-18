@@ -1121,6 +1121,32 @@ public class ReliefTests : IDisposable
         Assert.InRange(rows.Sum(), Across * Times * Across * Times - MostRoundedOff, Across * Times * Across * Times);
     }
 
+    [Theory]
+    [InlineData(0.31)]
+    [InlineData(1)]
+    [InlineData(2.4)]
+    public void A_band_narrower_than_a_cell_is_laid_unbroken_however_it_slants(double rise)
+    {
+        const int Side = 41, From = 4, To = 36;
+        const double HalfBandCells = 0.2;
+        var g = new ReliefGrid(Side, Side);
+        Array.Fill(g.Kind, GroundKinds.Grass);
+        double Uv(double cell) => cell / (Side - 1);
+        double run = To - From, across = rise <= 1 ? run : run / rise, up = rise <= 1 ? run * rise : run;
+        ReliefBrush.Band(g, [(Uv(From), Uv(From)), (Uv(From + across), Uv(From + up))], HalfBandCells, new Brush(BrushMode.Paint, 0, 1, GroundKinds.Water));
+        var wet = Enumerable.Range(0, g.Kind.Length).Where(i => g.Kind[i] == GroundKinds.Water).ToHashSet();
+        Assert.True(wet.Count >= run, $"the band is laid along its whole course: {wet.Count} cells");
+        var reached = new HashSet<int> { wet.Min() };
+        var todo = new Queue<int>(reached);
+        while (todo.Count > 0)
+        {
+            int at = todo.Dequeue();
+            foreach (int next in new[] { at - 1, at + 1, at - Side, at + Side })
+                if (wet.Contains(next) && reached.Add(next)) todo.Enqueue(next);
+        }
+        Assert.Equal(wet.Count, reached.Count);
+    }
+
     [Fact]
     public void A_band_narrower_than_the_cells_asks_for_ground_as_many_times_finer_as_it_needs_in_one_step()
     {

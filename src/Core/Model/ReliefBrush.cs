@@ -257,6 +257,7 @@ public static class ReliefBrush
     const double FlowStepOfARadius = 0.5;
 
     public const double LeastBandCells = 1.5;
+    const double NarrowestHalfBandCells = 0.75;
 
     public static int TimesFiner(ReliefGrid g, double halfBandCells)
     {
@@ -270,7 +271,7 @@ public static class ReliefBrush
         if (points.Count == 0) return CellBox.None;
         var pts = points.Select(p => (x: p.u * (g.Cols - 1), y: p.v * (g.Rows - 1))).ToList();
         if (pts.Count == 1) pts.Add(pts[0]);
-        double half = Math.Max(0.5, halfCells), flowStep = Math.Max(1, half * 2 * FlowStepOfARadius);
+        double half = Math.Max(NarrowestHalfBandCells, halfCells), flowStep = Math.Max(1, half * 2 * FlowStepOfARadius);
         bool flows = b.Kind == GroundKinds.Water && !GroundKinds.IsSea(b.Detail);
         var box = CellBox.None;
         var laid = new HashSet<int>();
