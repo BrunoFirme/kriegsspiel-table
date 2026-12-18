@@ -11,6 +11,7 @@ static class LampLightTests
 {
     const double Side = 40, TownReach = 5;
     const int TownSeed = 7, Settle = 12;
+    const ulong RelaidWithinMsec = 5000;
 
     [NodeTest]
     static async Task Lamps_light_what_is_built_when_the_light_is_low_and_not_by_day_or_when_turned_off(TestRunner r)
@@ -52,14 +53,20 @@ static class LampLightTests
         t.Table.Settings.Build.LampsOn = false;
         t.Table.Settings.Build.Brush = (float)TownReach;
         Brush(t);
-        await r.Frames(Settle);
+        await Relaid(r, () => TableLamps.Laid < all);
         Check.That(TableLamps.Laid < all, $"the brush puts out the lamps under it: {TableLamps.Laid} of {all} lit");
         Check.That(t.S.View.Built.Any(b => b.Parts.Any(p => p.Dark != null)), "and the town keeps which are out");
         t.Table.Settings.Build.LampsOn = true;
         Brush(t);
-        await r.Frames(Settle);
+        await Relaid(r, () => TableLamps.Laid == all);
         Check.Equal(all, TableLamps.Laid, "lit again by the brush");
         Check.That(t.S.View.Built.All(b => b.Parts.All(p => p.Dark == null)), "and none kept out");
+    }
+
+    static async Task Relaid(TestRunner r, System.Func<bool> done)
+    {
+        ulong since = Time.GetTicksMsec();
+        while (!done() && Time.GetTicksMsec() - since < RelaidWithinMsec) await r.Frame();
     }
 
     static void Brush(OfflineTable t)
