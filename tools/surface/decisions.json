@@ -41,6 +41,8 @@
   "SaveState.EpochTime": ["dropped", "save metadata", "nothing is needed"],
   "SaveState.Date": ["dropped", "save metadata", "nothing is needed"],
   "SaveState.VersionNumber": ["dropped", "save metadata", "nothing is needed"],
+  "SaveState.WorkshopID": ["dropped", "save metadata", "nothing is needed"],
+  "SaveState.WorkshopUpdatedAt": ["dropped", "save metadata", "nothing is needed"],
   "SaveState.GameMode": ["dropped", "save metadata", "nothing is needed"],
   "SaveState.GameType": ["dropped", "save metadata", "nothing is needed"],
   "SaveState.GameComplexity": ["dropped", "save metadata", "nothing is needed"],
