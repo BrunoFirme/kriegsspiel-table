@@ -30,8 +30,9 @@ public static class SheetImporter
             return (Package, sha, idx.SourceW, idx.SourceH);
         }
         Image img;
-        Directory.CreateDirectory(Path.Combine(pkgDir, "assets"));
-        if (Xcf.IsXcf(path))
+        bool gimp = Xcf.IsXcf(path);
+        string ending = gimp ? ".png" : Path.GetExtension(path).ToLowerInvariant();
+        if (gimp)
         {
             using var xcf = XcfFile.Open(path);
             if (xcf.Width > GodotImageMax || xcf.Height > GodotImageMax)
@@ -43,36 +44,42 @@ public static class SheetImporter
             var flat = xcf.Flatten();
             foreach (var warning in flat.Warnings) note?.Invoke(warning);
             img = Image.CreateFromData(flat.Width, flat.Height, false, Image.Format.Rgba8, flat.Rgba);
-            img.SavePng(Path.Combine(pkgDir, "assets", sha + ".png"));
         }
         else
         {
             img = Image.LoadFromFile(path) ?? throw new Exception("cannot decode image (PNG, JPG and WebP up to 16384 px a side; TIFF of any size; GIMP .xcf)");
-            File.Copy(path, Path.Combine(pkgDir, "assets", sha + Path.GetExtension(path).ToLowerInvariant()), true);
         }
         int w0 = img.GetWidth(), h0 = img.GetHeight();
+        bool whole = KeptWhole(w0, h0);
+        string kept = whole ? Path.Combine(tilesDir, TileIndex.WholeName + ending) : Path.Combine(pkgDir, "assets", sha + ending);
+        Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+        if (gimp) img.SavePng(kept);
+        else File.Copy(path, kept, true);
 
         const int ts = 256;
-        bool small = (long)w0 * h0 <= 4_000_000;
-        var index = new TileIndex { TileSize = ts, SourceW = w0, SourceH = h0, Ext = small ? "png" : "webp" };
+        bool small = !whole && (long)w0 * h0 <= 4_000_000, lossy = whole && ending is ".jpg" or ".jpeg";
+        var index = new TileIndex { TileSize = ts, SourceW = w0, SourceH = h0, Ext = small ? "png" : "webp", Whole = whole ? TileIndex.WholeName + ending : null };
         int level = 0;
         while (true)
         {
             int w = img.GetWidth(), h = img.GetHeight();
             int cols = (w + ts - 1) / ts, rows = (h + ts - 1) / ts;
             index.Levels.Add(new TileLevel { Level = level, W = w, H = h, Cols = cols, Rows = rows });
+            bool tiled = !whole || cols * rows <= SheetPicture.MostLightTiles;
+            if (whole && tiled && index.Tiled == 0) index.Tiled = level;
             var dir = Path.Combine(tilesDir, level.ToString());
-            Directory.CreateDirectory(dir);
-            for (int y = 0; y < rows; y++)
+            if (tiled) Directory.CreateDirectory(dir);
+            for (int y = 0; tiled && y < rows; y++)
                 for (int x = 0; x < cols; x++)
                 {
                     var tile = img.GetRegion(new Rect2I(x * ts, y * ts, Math.Min(ts, w - x * ts), Math.Min(ts, h - y * ts)));
                     var file = Path.Combine(dir, $"{x}_{y}.{index.Ext}");
                     if (small) tile.SavePng(file);
-                    else tile.SaveWebp(file, lossy: false);
+                    else tile.SaveWebp(file, lossy, PreviewQuality);
                 }
             if (cols == 1 && rows == 1) break;
-            img.Resize(Math.Max(1, w / 2), Math.Max(1, h / 2), Image.Interpolation.Cubic);
+            if (whole) SheetPicture.Halve(img);
+            else img.Resize(Math.Max(1, w / 2), Math.Max(1, h / 2), Image.Interpolation.Cubic);
             level++;
         }
         Json.Save(Path.Combine(tilesDir, "index.json"), index);
@@ -80,6 +87,11 @@ public static class SheetImporter
     }
 
     internal const int GodotImageMax = 16384;
+    const int TileSide = 256;
+    const float PreviewQuality = 0.95f;
+
+    static bool KeptWhole(int w, int h) =>
+        w <= SheetPicture.MostPartSide && h <= SheetPicture.MostPartSide && (long)((w + TileSide - 1) / TileSide) * ((h + TileSide - 1) / TileSide) > SheetPicture.MostLightTiles;
 
     static TileIndex SliceXcf(XcfFile xcf, string tilesDir, Action<double>? progress)
     {

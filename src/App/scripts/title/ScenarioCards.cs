@@ -87,7 +87,7 @@ static class ScenarioCards
     }
 
     static Image? StitchThumb(PackageStore store, Scenario s, int maxW) =>
-        Stitched(store, s, idx => idx.Levels.FirstOrDefault(l => l.W <= maxW) ?? idx.Levels[^1], maxW);
+        Stitched(store, s, idx => idx.Levels.FirstOrDefault(l => l.W <= maxW && !idx.FromWhole(l.Level)) ?? idx.Levels[^1], maxW);
 
     public static Image? Covering(PackageStore store, Scenario s, Vector2I cover, string? folder = null)
     {
@@ -123,6 +123,7 @@ static class ScenarioCards
     {
         var idx = TileIndex.Load(Path.Combine(dir, "index.json"));
         var lv = level(idx);
+        if (idx.FromWhole(lv.Level)) return SheetPicture.Opened(Path.Combine(dir, idx.Whole!), lv.Level) ?? Image.CreateEmpty(lv.W, lv.H, false, Image.Format.Rgba8);
         var img = Image.CreateEmpty(lv.W, lv.H, false, Image.Format.Rgba8);
         for (int y = 0; y < lv.Rows; y++)
             for (int x = 0; x < lv.Cols; x++)

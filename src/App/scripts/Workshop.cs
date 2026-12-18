@@ -475,7 +475,7 @@ public static class WorkshopContent
             if (sh != null && File.Exists(Path.Combine(store.TilesDir(sh), "index.json")))
             {
                 var idx = TileIndex.Load(Path.Combine(store.TilesDir(sh), "index.json"));
-                var lv = idx.Levels.FirstOrDefault(l => l.W <= 1024) ?? idx.Levels[^1];
+                var lv = idx.Levels.FirstOrDefault(l => l.W <= 1024 && !idx.FromWhole(l.Level)) ?? idx.Levels[^1];
                 var map = Image.CreateEmpty(lv.W, lv.H, false, Image.Format.Rgba8);
                 for (int y = 0; y < lv.Rows; y++) for (int x = 0; x < lv.Cols; x++)
                 {

@@ -14,7 +14,8 @@ namespace KTable.App;
 
 sealed class SheetPicture
 {
-    const int LeastAssemblers = 2, MostAssemblers = 4, CoresPerAssembler = 3, BuildsBegunAhead = 2, MostLightTiles = 16;
+    internal const int MostLightTiles = 16;
+    const int LeastAssemblers = 2, MostAssemblers = 4, CoresPerAssembler = 3, BuildsBegunAhead = 2;
     const double MipmapsShare = 4.0 / 3;
     const int LeastReaders = 2, MostReaders = 8;
     const long MostWaitingToBeKept = 512L << 20;
@@ -202,6 +203,11 @@ sealed class SheetPicture
                 return;
             }
             _keptAt[level] = No;
+            if (Index.FromWhole(level))
+            {
+                await FromWhole(level);
+                return;
+            }
             var rels = new string[lv.Cols * lv.Rows];
             for (int y = 0; y < lv.Rows; y++)
                 for (int x = 0; x < lv.Cols; x++)
@@ -259,6 +265,86 @@ sealed class SheetPicture
             else Task.Run(() => Compose(level, rels));
         }
         foreach (int i in absent) _assets.EnsureFile(_package, rels[i], () => One(true), () => One(false));
+    }
+
+    async Task FromWhole(int level)
+    {
+        string rel = Path.Combine(_tilesRel, Index.Whole!);
+        bool here = PackagePaths.Under(_assets.Store.Root, _package, _tilesRel) && Here(_assets.Abs(_package, rel));
+        if (Assets.Quitting) return;
+        if (here) await Shrink(level, rel);
+        else Hand(() => Sent(level, rel));
+    }
+
+    void Sent(int level, string rel)
+    {
+        if (_dropped)
+        {
+            _building = -1;
+            return;
+        }
+        Awaited = true;
+        _assets.EnsureFile(_package, rel, () => Came(level, rel), () => Came(level, null));
+    }
+
+    void Came(int level, string? rel)
+    {
+        Awaited = false;
+        if (rel == null) Failed(level);
+        else Task.Run(() => Shrink(level, rel));
+    }
+
+    async Task Shrink(int level, string rel)
+    {
+        string path = _assets.Abs(_package, rel);
+        await Slots.WaitAsync();
+        Stitched? made;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try { made = Halved(level, path); }
+        finally { Slots.Release(); }
+        Deliver(level, made, clock.Elapsed.TotalMilliseconds, true);
+    }
+
+    Stitched? Halved(int level, string path)
+    {
+        try { return Shrunk(Index.Levels[level], path, level, () => Assets.Quitting || _dropped); }
+        catch (Exception e) when (Unreadable(e)) { return null; }
+    }
+
+    internal static Image? Opened(string path, int level)
+    {
+        if (!ContentLimits.PictureAllowed(path) || Image.LoadFromFile(path) is not { } img) return null;
+        if (img.IsEmpty())
+        {
+            img.Dispose();
+            return null;
+        }
+        if (img.IsCompressed()) img.Decompress();
+        for (int i = 0; i < level; i++) Halve(img);
+        if (img.GetFormat() != Image.Format.Rgba8) img.Convert(Image.Format.Rgba8);
+        return img;
+    }
+
+    internal static void Halve(Image img)
+    {
+        int w = img.GetWidth(), h = img.GetHeight();
+        if (w >= 2 && h >= 2) img.ShrinkX2();
+        else img.Resize(Math.Max(1, w / 2), Math.Max(1, h / 2), Image.Interpolation.Bilinear);
+    }
+
+    internal static Stitched? Shrunk(TileLevel lv, string path, int level, Func<bool> stopped)
+    {
+        if (stopped() || Opened(path, level) is not { } img) return null;
+        if (stopped() || img.GetWidth() != lv.W || img.GetHeight() != lv.H)
+        {
+            img.Dispose();
+            return null;
+        }
+        img.GenerateMipmaps();
+        bool alpha = img.DetectAlpha() != Image.AlphaMode.None;
+        if (BlockCompress.Compress(img, alpha) is not { } packed) return new Stitched([img], PartsOf(lv), alpha, false);
+        img.Dispose();
+        return new Stitched([packed], PartsOf(lv), alpha, true);
     }
 
     async Task Compose(int level, string[] rels)

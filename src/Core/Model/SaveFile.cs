@@ -198,17 +198,31 @@ public sealed class TileIndex
     public int SourceW { get; set; }
     public int SourceH { get; set; }
     public string Ext { get; set; } = "webp";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Whole { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Tiled { get; set; }
     public List<TileLevel> Levels { get; set; } = new();
 
-    public const int MostLevels = 32, MostTileSize = 8192, MostTilesInALevel = 1 << 20;
+    public const int MostLevels = 32, MostTileSize = 8192, MostTilesInALevel = 1 << 20, MostEnding = 5;
+    public const string WholeName = "whole";
+
+    public bool FromWhole(int level) => Whole != null && level < Tiled;
 
     public static TileIndex Load(string path)
     {
         var index = Json.Load<TileIndex>(path);
         if (index.Levels == null || index.Levels.Count > MostLevels || index.TileSize < 1 || index.TileSize > MostTileSize
-            || index.Ext is not { Length: > 0 and <= 5 } || !index.Ext.All(char.IsAsciiLetterOrDigit) || index.Levels.Any(l => l == null || !Fits(l, index.TileSize)))
+            || !Ending(index.Ext) || index.Levels.Any(l => l == null || !Fits(l, index.TileSize)) || !KeptWell(index))
             throw new InvalidDataException("the map's tile index does not describe a map");
         return index;
+    }
+
+    static bool Ending(string? ext) => ext is { Length: > 0 and <= MostEnding } && ext.All(char.IsAsciiLetterOrDigit);
+
+    static bool KeptWell(TileIndex index)
+    {
+        if (index.Whole == null) return index.Tiled == 0;
+        return index.Whole.StartsWith(WholeName + ".", StringComparison.Ordinal) && Ending(index.Whole[(WholeName.Length + 1)..])
+            && index.Tiled >= 1 && index.Tiled < index.Levels.Count;
     }
 
     static bool Fits(TileLevel l, int tile) =>

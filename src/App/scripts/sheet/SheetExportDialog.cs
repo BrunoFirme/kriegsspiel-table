@@ -94,7 +94,8 @@ sealed class SheetExportDialog : HudPart
     {
         if (_exporting is { IsCompleted: false }) { Log("A map is still being exported; wait for it to finish before exporting another."); return; }
         var pictured = sources.Where(s => s.Sheet.HasPicture).ToList();
-        int waiting = pictured.Sum(s => s.Full.Cols * s.Full.Rows), missing = 0;
+        var needed = pictured.SelectMany(s => SheetExportFile.Needed(s).Select(rel => (s.Sheet.Package, Rel: rel))).ToList();
+        int waiting = needed.Count, missing = 0;
         if (waiting == 0) { _exporting = Start(sources, frame, path); return; }
         void One(bool there)
         {
@@ -103,10 +104,7 @@ sealed class SheetExportDialog : HudPart
             if (missing == 0) _exporting = Start(sources, frame, path);
             else Log($"[color=#ff7060]Could not export {Fmt.Bb(Path.GetFileName(path))}: {missing} map tile{(missing == 1 ? " is" : "s are")} not on this PC[/color]");
         }
-        foreach (var s in pictured)
-            for (int y = 0; y < s.Full.Rows; y++)
-                for (int x = 0; x < s.Full.Cols; x++)
-                    S.Assets.EnsureFile(s.Sheet.Package, SheetExportFile.TileRel(s, x, y), () => One(true), () => One(false));
+        foreach (var (package, rel) in needed) S.Assets.EnsureFile(package, rel, () => One(true), () => One(false));
     }
 
     const double BuiltShare = 0.3;
