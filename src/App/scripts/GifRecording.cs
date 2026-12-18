@@ -10,7 +10,7 @@ namespace KTable.App;
 
 interface IGifFrames
 {
-    Task<Vector2I> Open();
+    Task<Vector2I> Open(Func<bool> hurried);
     Task Draw(bool grabbing);
     Image Grab();
     void Close();
@@ -28,6 +28,7 @@ sealed class GifRecording
     const int MostSampledSide = 4096;
     const int QueueDepth = 4, AbandonAfterMs = 30_000;
     const double MsPerSecond = 1000, FrameSeconds = 1.0 / FramesPerSecond;
+    internal const ulong MapWaitMs = 2000;
 
     public enum End { Stopped, LongestTime, LargestFile, Dropped, Failed }
 
@@ -64,16 +65,18 @@ sealed class GifRecording
 
     public async Task<End> Run()
     {
-        var size = await _source.Open();
+        ulong asked = Time.GetTicksMsec();
+        var size = await _source.Open(() => _stop || _drop || Time.GetTicksMsec() - asked >= MapWaitMs);
         var worker = Task.Run(() => Encode(size.X, size.Y));
         ulong started = Time.GetTicksMsec();
         double due = 0;
+        bool grabbed = false;
         End end;
         try
         {
             while (true)
             {
-                if (Reason() is { } why)
+                if (Reason(grabbed) is { } why)
                 {
                     end = why;
                     break;
@@ -82,6 +85,7 @@ sealed class GifRecording
                 await _source.Draw(grabbing);
                 Seconds = (Time.GetTicksMsec() - started) / MsPerSecond;
                 if (grabbing) due = Grab(due);
+                grabbed |= grabbing;
                 Ticked?.Invoke();
             }
         }
@@ -95,11 +99,11 @@ sealed class GifRecording
         return _failure != null ? End.Failed : end;
     }
 
-    End? Reason()
+    End? Reason(bool grabbed)
     {
         if (_failure != null) return End.Failed;
         if (_source.Gone || _drop) return End.Dropped;
-        if (_stop) return End.Stopped;
+        if (_stop && grabbed) return End.Stopped;
         if (_full) return End.LargestFile;
         return Seconds >= MostSeconds ? End.LongestTime : null;
     }

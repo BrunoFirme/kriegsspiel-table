@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Godot;
 using KTable.Client;
@@ -24,9 +25,9 @@ sealed class PovFrames : IGifFrames
 
     public bool Cutout => !_draft.FirstPerson;
 
-    public async Task<Vector2I> Open()
+    public async Task<Vector2I> Open(Func<bool> hurried)
     {
-        _shot = await _sighting.OpenPicture(_draft, _draft.FirstPerson ? Scaled(EyeHeight) : _sighting.PictureSide(_draft, Scaled(AboveSide)));
+        _shot = await _sighting.OpenPicture(_draft, _draft.FirstPerson ? Scaled(EyeHeight) : _sighting.PictureSide(_draft, Scaled(AboveSide)), hurried);
         GifRecording.Sharpen(_shot);
         _cut = _sighting.PictureCut(_shot, _draft);
         _sighting.Recording = true;

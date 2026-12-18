@@ -80,10 +80,10 @@ public partial class GroundTiles : Node
         tiles._settled = false;
     }
 
-    public static async System.Threading.Tasks.Task WhenSettled(Node host)
+    public static async System.Threading.Tasks.Task WhenSettled(Node host, Func<bool>? hurried = null)
     {
         var since = Time.GetTicksMsec();
-        for (int quiet = 0; quiet < QuietFrames;)
+        for (int quiet = 0; quiet < QuietFrames && hurried?.Invoke() != true;)
         {
             await host.ToSignal(host.GetTree(), SceneTree.SignalName.ProcessFrame);
             double waited = (Time.GetTicksMsec() - since) / 1000.0;

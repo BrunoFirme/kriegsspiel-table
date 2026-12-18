@@ -333,6 +333,12 @@ static class SheetViewTests
         t.Table.Settings.SightingFirstPerson = false;
         t.Table.Selection.Set(new[] { "p1" });
         Check.That(t.Table.Sighting.Begin(Wide / 2), "the tool begins on the picked piece");
+        var recorded = new PovFrames(t.Table.Sighting, t.Table.Draft!, true);
+        ulong before = Engine.GetProcessFrames();
+        await recorded.Open(() => true);
+        ulong took = Engine.GetProcessFrames() - before;
+        recorded.Close();
+        Check.That(took <= HurriedFrames && Picture(t, 1).Level >= 1, $"a recording from it that is told to hurry opens without the map: {took} frames");
         var shot = await t.Table.Sighting.OpenPicture(t.Table.Draft!, Pixels);
         try { Check.Equal(0, Picture(t, 1).Level, "the picture opens once the map under it is whole"); }
         finally { t.Table.Sighting.ClosePicture(shot); }
@@ -652,12 +658,27 @@ static class SheetViewTests
         var (h, under, finest) = await Hosted(r);
         var window = h.Table.GetViewport().GetVisibleRect().Size;
         var frames = new RegionFrames(h.Table, h.Hud, new Rect2(window / 2 - new Vector2(100, 75), new Vector2(200, 150)), true);
-        var size = await frames.Open();
+        var size = await frames.Open(() => false);
         try
         {
             Check.That(size.X > 200, $"a large recording is drawn bigger than its part of the screen: {size}");
             Check.Equal(0, finest(), "the sheet in it is whole before the first frame is drawn");
         }
+        finally { frames.Close(); }
+    }
+
+    const ulong HurriedFrames = 4;
+
+    [ScreenTest]
+    static async Task A_recording_of_part_of_the_screen_that_is_hurried_does_not_wait_for_the_map(TestRunner r)
+    {
+        var (h, _, _) = await Hosted(r);
+        var window = h.Table.GetViewport().GetVisibleRect().Size;
+        var frames = new RegionFrames(h.Table, h.Hud, new Rect2(window / 2 - new Vector2(100, 75), new Vector2(200, 150)), true);
+        ulong before = Engine.GetProcessFrames();
+        var size = await frames.Open(() => true);
+        ulong took = Engine.GetProcessFrames() - before;
+        try { Check.That(size.X > 200 && took <= HurriedFrames, $"told to hurry, it is ready to draw at once: {took} frames"); }
         finally { frames.Close(); }
     }
 }

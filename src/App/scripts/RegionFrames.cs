@@ -28,7 +28,7 @@ sealed class RegionFrames : IGifFrames
 
     public bool Gone => !GodotObject.IsInstanceValid(_table) || !_table.IsInsideTree() || !GodotObject.IsInstanceValid(_host);
 
-    public async Task<Vector2I> Open()
+    public async Task<Vector2I> Open(Func<bool> hurried)
     {
         var window = _table.GetViewport().GetVisibleRect().Size;
         _cut = _rect.Intersection(new Rect2(Vector2.Zero, window));
@@ -45,7 +45,7 @@ sealed class RegionFrames : IGifFrames
         _host.AddChild(_vp);
         Follow();
         _table.Sheets.Lend(_cam);
-        await GroundTiles.WhenSettled(_host);
+        await GroundTiles.WhenSettled(_host, hurried);
         await Draw(true);
         await Draw(true);
         return size;

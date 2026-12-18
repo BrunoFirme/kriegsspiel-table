@@ -1208,7 +1208,7 @@ sealed class Sighting
         return cut.Size is { X: >= 2, Y: >= 2 } ? cut : whole;
     }
 
-    public async System.Threading.Tasks.Task<SubViewport> OpenPicture(SightingDraft d, int px)
+    public async System.Threading.Tasks.Task<SubViewport> OpenPicture(SightingDraft d, int px, Func<bool>? hurried = null)
     {
         var shot = MakeShotViewport(d, px);
         try
@@ -1224,8 +1224,8 @@ sealed class Sighting
             for (int i = 0; i < PictureWaitFrames; i++)
             {
                 await _c.Scene.ToSignal(_pictureTree, SceneTree.SignalName.ProcessFrame);
-                bool settling = i < AssetWaitFrames && _c.S.Assets.Busy;
-                if (i >= 2 && !settling && !_c.S.Art.FacesPending && sheets?.Settled != false) break;
+                bool settling = i < AssetWaitFrames && _c.S.Assets.Busy, mapped = sheets?.Settled != false || hurried?.Invoke() == true;
+                if (i >= 2 && !settling && !_c.S.Art.FacesPending && mapped) break;
             }
             return shot;
         }
