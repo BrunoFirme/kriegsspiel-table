@@ -350,7 +350,7 @@ sealed class SettingsPages
         _box.AddChild(Toggle("Contact shading", Cfg.ContactShade, "A soft shade where pieces meet the table, so 3D models sit down on it", on => Cfg.ContactShade = on, PrefEffect.Graphics));
 
         _box.AddChild(Ui.Header("Map"));
-        var pictures = Choices("Graphics memory the map's pictures may take. When the whole map fits, every sheet is drawn at full sharpness from any distance; when it does not, all sheets step down a size together. Automatic is a quarter of the card's memory.",
+        var pictures = Choices("Graphics memory the map's pictures may take. When the whole map fits, every sheet is drawn at full sharpness from any distance; when it does not, the sheets in view get the sharpness the view calls for and the rest share what is left, nearest first. Automatic is a quarter of the card's memory.",
             Settings.MapPictureMemoryChoices.Select(mb => mb == 0 ? $"Automatic ({VideoMemory.SuggestedPictureMegabytes()} MB)" : mb >= 1024 ? $"{mb / 1024} GB" : $"{mb} MB").ToArray(),
             Math.Max(0, Array.IndexOf(Settings.MapPictureMemoryChoices, Cfg.MapPictureMemory)), i => Cfg.MapPictureMemory = Settings.MapPictureMemoryChoices[i], PrefEffect.Graphics);
         _box.AddChild(Row("Map pictures", pictures, null, fill: false));
