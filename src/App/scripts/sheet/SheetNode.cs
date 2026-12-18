@@ -51,7 +51,7 @@ public partial class SheetNode : Node3D
     internal int? Sought { get; private set; }
     internal float Far { get; private set; }
     internal bool Sharp => Picture is not { } pic || Sought is not { } sought || pic.Unshown || pic.Stuck || pic.Level >= 0 && pic.Level <= Math.Max(sought, pic.Target);
-    internal bool Waiting => Picture == null ? Def.HasPicture : !Sharp;
+    internal bool AwaitsFiles => Picture == null ? Def.HasPicture : Picture.Level < 0 && Picture.Awaited;
     const double Sharper = 1, Least = 1e-9;
 
     internal int? Called(in SheetSight sight)
@@ -78,8 +78,6 @@ public partial class SheetNode : Node3D
         Far = Mathf.Sqrt(across * across + along * along);
         return new SheetPlan.Sheet(pic.Index, pic.HasAlpha, sought, Far);
     }
-    public int TilesLoaded => Picture?.TilesLoaded ?? 0;
-    public int TilesTotal => Picture?.TilesTotal ?? 0;
 
     public static SheetNode Create(SheetDef def, Assets assets, ReliefCache relief)
     {

@@ -326,7 +326,8 @@ sealed class SheetLayer
         return $"sheets={_sheets.Count} {levels} seen={_sheets.Values.Count(s => s.Sought != null)} mb={pics.Sum(p => p.Bytes) >> 20} compose={SheetPicture.ComposeMs / Math.Max(1, SheetPicture.Composed):0}ms×{SheetPicture.Composed} reuse={SheetPicture.ReuseMs / Math.Max(1, SheetPicture.Reused):0}ms×{SheetPicture.Reused} queued={_toBuild.Count}";
     }
 
-    const int MostFetching = 16, Blank = 0, GivesUp = 1, SeenSoft = 2, SeenSharp = 3, Unseen = 4;
+    internal const int MostLight = 64;
+    const int MostFetching = 16, MostAsked = 64, Blank = 0, SeenSoft = 1, GivesUp = 2, SeenSharp = 3, Unseen = 4;
     const ulong PlanEveryMsec = 100;
     readonly List<Camera3D> _lent = new();
     readonly List<SheetSight> _sights = new();
@@ -380,7 +381,7 @@ sealed class SheetLayer
         if (nodes.Count == 0) return;
         var centre = _c.Rig?.Target ?? Vector3.Zero;
         var levels = SheetPlan.Levels(nodes.ConvertAll(n => n.Asks(_sights, centre)), _budget);
-        for (int i = 0; i < levels.Length; i++) nodes[i].Picture!.Want(levels[i]);
+        for (int i = 0; i < levels.Length; i++) nodes[i].Picture!.Want(levels[i], nodes[i].Sought);
     }
 
     static int Turn(SheetNode n) => n.Picture!.Level < 0 ? Blank : n.Picture.Shrinks ? GivesUp : n.Sought == null ? Unseen : n.Sharp ? SeenSharp : SeenSoft;
@@ -395,26 +396,37 @@ sealed class SheetLayer
 
     void Begin()
     {
-        int fetching = 0;
+        int light = 0, big = 0, building = 0;
         long held = 0;
+        bool lacking = false;
         _behind.Clear();
         foreach (var n in _sheets.Values)
         {
             if (n.Picture is not { } picture) continue;
             held += picture.Holds;
-            if (picture.Busy) fetching++;
+            lacking |= n.Sought != null && !n.Sharp;
+            if (picture.Building) building++;
+            if (picture.Light) light++;
+            else if (picture.Busy) big++;
             else if (picture.Behind) _behind.Add(n);
         }
-        if (_behind.Count == 0 || fetching >= MostFetching) return;
+        if (_behind.Count == 0 || light >= MostLight && big >= MostFetching) return;
         _behind.Sort(ByTurn);
+        int asked = SheetPicture.Asked;
         foreach (var n in _behind)
         {
-            if (fetching >= MostFetching) break;
-            long more = n.Picture!.Growth;
+            if (light >= MostLight && big >= MostFetching || SheetPicture.Asked - asked > MostAsked) break;
+            var picture = n.Picture!;
+            bool small = picture.NextLight, built = !small && picture.NextBuilt;
+            if (lacking && built && Turn(n) > SeenSoft) continue;
+            if (small ? light >= MostLight : big >= MostFetching || built && building >= SheetPicture.MostBuilding) continue;
+            long more = picture.Growth;
             if (more > 0 && held + more > _budget && Turn(n) != SeenSoft) break;
             held += more;
-            fetching++;
-            n.Picture.Begin();
+            if (small) light++;
+            else big++;
+            if (built) building++;
+            picture.Begin();
         }
     }
 
@@ -441,7 +453,7 @@ sealed class SheetLayer
         } while (_toBuild.Count > 0 && clock.Elapsed.TotalMilliseconds < BuildMillisPerFrame);
     }
 
-    const ulong LabelAfterMsec = 700;
+    const ulong LabelAfterMsec = 1500;
     readonly Dictionary<string, ulong> _loadingSince = new();
 
     void Unlabel(string id)
@@ -454,14 +466,14 @@ sealed class SheetLayer
         ulong now = Time.GetTicksMsec();
         foreach (var (id, sn) in _sheets)
         {
-            if (!sn.Waiting)
+            if (!sn.AwaitsFiles)
             {
                 Unlabel(id);
                 continue;
             }
             if (!_loadingSince.TryGetValue(id, out ulong since)) _loadingSince[id] = since = now;
             if (now - since < LabelAfterMsec) continue;
-            var txt = sn.TilesTotal > 0 ? $"Loading map… {sn.TilesLoaded} / {sn.TilesTotal}" : _c.S.Assets.PendingFiles > 0 ? "Loading map… fetching from the host" : "Loading map…";
+            var txt = _c.S.Assets.PendingFiles > 0 ? "Loading map… fetching from the host" : "Loading map…";
             _c.Labels.Set("sheet:" + id, sn.Position + Vector3.Up * 0.2f, txt, new Color(0.25f, 0.2f, 0.12f), 15);
         }
     }

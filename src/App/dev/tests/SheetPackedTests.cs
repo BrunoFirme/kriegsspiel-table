@@ -9,8 +9,9 @@ namespace KTable.App;
 
 static class SheetPackedTests
 {
-    const int LoadFrames = 900, Channels = 4, Wide = 700, Deep = 300;
-    const ulong LabelWaitMsec = 1200;
+    const int LoadFrames = 900, Channels = 4, Wide = 700, Deep = 300, SettleFrames = 20;
+    const ulong LabelWaitMsec = 2200;
+    const float Near = 1, Steep = -1.4f;
     internal const string Map = "pic", Package = "test";
 
     static string TilesOf(string root) => Path.Combine(root, Package, "tiles", Map);
@@ -79,7 +80,8 @@ static class SheetPackedTests
         var again = await LaidAgain(r, h, node);
         Check.Equal(0, again.Picture!.Level, "at full detail again");
         Check.Equal(built, SheetPicture.Composed, "nothing is built from its tiles the second time");
-        Check.Equal(reused + 1, SheetPicture.Reused, "its kept picture is read once, at the detail wanted");
+        int read = SheetPicture.Reused - reused;
+        Check.That(read is 1 or 2, $"only kept pictures are read, the size the view calls for and the whole: {read} read");
         Check.That(again.Picture.Shape == node.Picture.Shape && again.Picture.HasAlpha == node.Picture.HasAlpha, "and it is the picture it was");
     }
 
@@ -144,7 +146,7 @@ static class SheetPackedTests
     }
 
     [NodeTest]
-    static async Task A_sheet_is_marked_as_loading_only_once_it_has_waited(TestRunner r)
+    static async Task A_sheet_that_shows_a_picture_is_never_written_over_while_more_detail_comes(TestRunner r)
     {
         var h = await HudTests.Host(r, sheets: 1, pictured: true, prepare: s => Painted(s, Wide, Deep, false));
         string key = "sheet:" + h.S.View.Sheets[0].Id;
@@ -155,17 +157,51 @@ static class SheetPackedTests
         Directory.Move(finest, aside);
         h.S.Assets.RequestRemote = (_, _) => { };
         h.Table.Sheets.Recut(h.S.View.Sheets[0].Id);
+        h.Table.Rig.Show(new CameraRig.View(Coords.ToWorld(h.S.View.Sheets[0].Pos), Near, h.Table.Rig.Now.Yaw, Steep, false));
         await r.Frames(4);
         Check.That(h.Table.Sheets.TryGet(h.S.View.Sheets[0].Id, out var waiting) && waiting != node && !waiting.Loaded, "a sheet whose full picture has yet to come is still loading");
+        for (ulong since = Time.GetTicksMsec(); Time.GetTicksMsec() - since < LabelWaitMsec;)
+        {
+            await r.Frame();
+            Check.That(h.Table.Labels.TextOf(key) == null, "nothing is written over a sheet while its detail comes: " + h.Table.Labels.TextOf(key));
+        }
+        Check.That(waiting.Picture is { Level: > 0 } && !waiting.Loaded && !waiting.Sharp, "though all the while it shows a smaller picture than the view calls for");
+        Directory.Move(aside, finest);
+        foreach (var file in Directory.GetFiles(finest)) h.S.Assets.FileArrived(Package, Path.Combine("tiles", Map, "0", Path.GetFileName(file)));
+        for (int i = 0; i < LoadFrames && !waiting.Loaded; i++) await r.Frame();
+        Check.That(waiting.Loaded && waiting.Picture!.Level == 0, "the picture comes in once its tiles arrive");
+    }
+
+    [NodeTest]
+    static async Task A_sheet_that_shows_nothing_is_marked_as_loading_once_it_has_waited(TestRunner r)
+    {
+        var h = await HudTests.Host(r, sheets: 1, pictured: true, prepare: s => Painted(s, Wide, Deep, false));
+        string id = h.S.View.Sheets[0].Id, key = "sheet:" + id, tiles = TilesOf(h.S.Store.Root);
+        var node = await Shown(r, h);
+        int coarsest = node.Picture!.Coarsest;
+        await Kept(r, h, 0);
+        await Kept(r, h, coarsest);
+        await r.Frames(SettleFrames);
+        string name = SheetPacked.NameOf(Map, Path.Combine(tiles, "index.json"))!;
+        for (int level = 0; level <= coarsest; level++)
+        {
+            File.Delete(SheetPacked.FileOf(name, level));
+            Directory.Move(Path.Combine(tiles, level.ToString()), Path.Combine(tiles, level + "-aside"));
+        }
+        h.S.Assets.RequestRemote = (_, _) => { };
+        h.Table.Sheets.Recut(id);
+        await r.Frames(4);
+        Check.That(h.Table.Sheets.TryGet(id, out var empty) && empty != node && empty.Picture is { Level: < 0 }, "a sheet none of whose tiles are here shows nothing");
         Check.That(h.Table.Labels.TextOf(key) == null, "and is not marked in its first moments");
         ulong since = Time.GetTicksMsec();
         while (Time.GetTicksMsec() - since < LabelWaitMsec) await r.Frame();
         Check.That(h.Table.Labels.TextOf(key)?.StartsWith("Loading map") == true, "it is marked once it has waited: " + h.Table.Labels.TextOf(key));
-        Directory.Move(aside, finest);
-        foreach (var file in Directory.GetFiles(finest)) h.S.Assets.FileArrived(Package, Path.Combine("tiles", Map, "0", Path.GetFileName(file)));
-        for (int i = 0; i < LoadFrames && !waiting.Loaded; i++) await r.Frame();
+        string smallest = Path.Combine(tiles, coarsest.ToString());
+        Directory.Move(Path.Combine(tiles, coarsest + "-aside"), smallest);
+        foreach (var file in Directory.GetFiles(smallest)) h.S.Assets.FileArrived(Package, Path.Combine("tiles", Map, coarsest.ToString(), Path.GetFileName(file)));
+        for (int i = 0; i < LoadFrames && empty.Picture!.Level < 0; i++) await r.Frame();
         await r.Frame();
-        Check.That(waiting.Loaded && waiting.Picture!.Level == 0, "the picture comes in once its tiles arrive");
-        Check.That(h.Table.Labels.TextOf(key) == null, "and the mark goes");
+        Check.That(empty.Picture!.Level >= 0 && !empty.Loaded, "its smallest picture comes in once that tile arrives, the whole still to come");
+        Check.That(h.Table.Labels.TextOf(key) == null, "and the mark goes with the first picture");
     }
 }

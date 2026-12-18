@@ -14,11 +14,15 @@ namespace KTable.App;
 
 sealed class SheetPicture
 {
-    const int LeastAssemblers = 2, MostAssemblers = 4, CoresPerAssembler = 3;
+    const int LeastAssemblers = 2, MostAssemblers = 4, CoresPerAssembler = 3, BuildsBegunAhead = 2, MostLightTiles = 16;
     const double MipmapsShare = 4.0 / 3;
     const int LeastReaders = 2, MostReaders = 8;
     const long MostWaitingToBeKept = 512L << 20;
-    static readonly SemaphoreSlim Slots = new(Math.Clamp(System.Environment.ProcessorCount / CoresPerAssembler, LeastAssemblers, MostAssemblers));
+    const sbyte Unasked = 0, Yes = 1, No = -1;
+    static readonly int Assemblers = Math.Clamp(System.Environment.ProcessorCount / CoresPerAssembler, LeastAssemblers, MostAssemblers);
+    static readonly SemaphoreSlim Slots = new(Assemblers);
+    internal static int MostBuilding => Assemblers + BuildsBegunAhead;
+    internal static int Asked { get; private set; }
     static readonly SemaphoreSlim Readers = new(Math.Clamp(System.Environment.ProcessorCount / 2, LeastReaders, MostReaders)), Writer = new(1);
     static readonly ConcurrentQueue<Action> Arriving = new();
     static long _waitingToBeKept;
@@ -50,13 +54,15 @@ sealed class SheetPicture
     public Texture2DArray? Texture { get; private set; }
     public Parts Shape { get; private set; }
     public bool HasAlpha { get; private set; }
-    public int TilesLoaded { get; private set; }
-    public int TilesTotal { get; private set; }
     public event Action? Changed, Refused;
     internal static Predicate<Texture2DArray> OnCard = Held;
     const ulong RetryAfterMsec = 10000;
     int _building = -1, _finest, _failed = -1;
     ulong _failedAt;
+    int? _sought;
+    bool _light, _built, _direct;
+    readonly sbyte[] _keptAt;
+    readonly int _finestLight;
     volatile bool _dropped;
 
     public readonly record struct Parts(int Across, int Down, int W, int H, int Gutter)
@@ -77,6 +83,8 @@ sealed class SheetPicture
         _kept = kept;
         Index = index;
         Target = Coarsest;
+        _keptAt = new sbyte[index.Levels.Count];
+        while (_finestLight < Coarsest && Tiles(_finestLight) > MostLightTiles) _finestLight++;
     }
 
     public int Coarsest => Index.Levels.Count - 1;
@@ -103,16 +111,20 @@ sealed class SheetPicture
     }
 
     public bool Busy => _building >= 0;
+    internal bool Light => _building >= 0 && _light;
+    internal bool Building => _building >= 0 && _built && !_light;
+    internal bool Awaited { get; private set; }
     internal bool Shrinks => Level >= 0 && Target > Level;
     internal long Holds => Math.Max(Bytes, _building >= 0 ? BytesAt(Index, _building, HasAlpha) : 0);
     internal long Growth => Level < 0 ? 0 : Math.Max(0, BytesAt(Index, Target, HasAlpha) - Bytes);
     public bool Stuck => _failed >= 0 && Time.GetTicksMsec() - _failedAt < RetryAfterMsec;
     public bool Behind => !_dropped && !Unshown && Level != Target && !(Stuck && Target <= _failed);
 
-    public void Want(int level)
+    public void Want(int level, int? sought = null)
     {
         level = Math.Clamp(level, Math.Min(_finest, Coarsest), Coarsest);
         if (!Stuck || level > _failed) Target = level;
+        _sought = sought;
     }
 
     public void Begin() => Next();
@@ -120,6 +132,9 @@ sealed class SheetPicture
     void Failed(int level)
     {
         _building = -1;
+        bool onTheWay = Level >= 0 && level != Target && !_direct;
+        _direct = true;
+        if (onTheWay) return;
         _failed = level;
         _failedAt = Time.GetTicksMsec();
         Target = Math.Min(Level >= 0 ? Level : Coarsest, Math.Min(Coarsest, level + 1));
@@ -132,12 +147,41 @@ sealed class SheetPicture
         Texture = null;
     }
 
-    bool Kept(int level) => _kept != null && File.Exists(SheetPacked.FileOf(_kept, level));
+    bool Kept(int level)
+    {
+        if (_kept == null) return false;
+        if (_keptAt[level] == Unasked)
+        {
+            Asked++;
+            _keptAt[level] = File.Exists(SheetPacked.FileOf(_kept, level)) ? Yes : No;
+        }
+        return _keptAt[level] == Yes;
+    }
+
+    int Tiles(int level) => Index.Levels[level].Cols * Index.Levels[level].Rows;
+
+    internal int Upcoming
+    {
+        get
+        {
+            if (_direct) return Level >= 0 || Kept(Target) ? Target : Coarsest;
+            int goal = _sought is { } sought ? Math.Max(sought, Target) : Target;
+            if (Level < 0) return _sought != null && Kept(goal) ? goal : Coarsest;
+            if (_sought == null || Level <= goal) return Target;
+            if (Kept(goal)) return goal;
+            if (Kept(Target)) return Target;
+            int interim = Math.Max(goal + 1, _finestLight);
+            return Level > interim ? interim : goal;
+        }
+    }
+
+    internal bool NextLight => Tiles(Upcoming) <= MostLightTiles;
+    internal bool NextBuilt => !Kept(Upcoming);
 
     void Next()
     {
         if (_building >= 0 || _dropped || Unshown || Level == Target) return;
-        Fetch(Level >= 0 || Kept(Target) ? Target : Coarsest);
+        Fetch(Upcoming);
     }
 
     string TileRel(int level, int x, int y) => Path.Combine(_tilesRel, level.ToString(), $"{x}_{y}.{Index.Ext}");
@@ -147,8 +191,8 @@ sealed class SheetPicture
         _building = level;
         var lv = Index.Levels[level];
         string? kept = _kept == null ? null : SheetPacked.FileOf(_kept, level);
-        TilesTotal = lv.Cols * lv.Rows;
-        TilesLoaded = 0;
+        _light = Tiles(level) <= MostLightTiles;
+        _built = !_light && !Kept(level);
         Task.Run(async () =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -157,6 +201,7 @@ sealed class SheetPicture
                 Deliver(level, reused, clock.Elapsed.TotalMilliseconds, false);
                 return;
             }
+            _keptAt[level] = No;
             var rels = new string[lv.Cols * lv.Rows];
             for (int y = 0; y < lv.Rows; y++)
                 for (int x = 0; x < lv.Cols; x++)
@@ -168,7 +213,6 @@ sealed class SheetPicture
                 Hand(() => Found(level, rels, absent));
                 return;
             }
-            Hand(() => TilesLoaded = rels.Length);
             await Compose(level, rels);
         });
     }
@@ -204,13 +248,13 @@ sealed class SheetPicture
             _building = -1;
             return;
         }
-        TilesLoaded = rels.Length - absent.Count;
         int waiting = absent.Count, missing = 0;
+        Awaited = true;
         void One(bool there)
         {
-            if (there) TilesLoaded++;
-            else missing++;
+            if (!there) missing++;
             if (--waiting > 0) return;
+            Awaited = false;
             if (missing > 0) Failed(level);
             else Task.Run(() => Compose(level, rels));
         }
@@ -222,11 +266,12 @@ sealed class SheetPicture
         var lv = Index.Levels[level];
         int ts = Index.TileSize;
         var paths = Array.ConvertAll(rels, rel => _assets.Abs(_package, rel));
-        await Slots.WaitAsync();
+        bool light = rels.Length <= MostLightTiles;
+        if (!light) await Slots.WaitAsync();
         Stitched? made;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try { made = Built(lv, ts, paths); }
-        finally { Slots.Release(); }
+        finally { if (!light) Slots.Release(); }
         Deliver(level, made, clock.Elapsed.TotalMilliseconds, true);
     }
 
@@ -248,6 +293,7 @@ sealed class SheetPicture
         }
         string file = SheetPacked.FileOf(_kept, level);
         var lv = Index.Levels[level];
+        _keptAt[level] = Yes;
         Task.Run(async () =>
         {
             await Writer.WaitAsync();

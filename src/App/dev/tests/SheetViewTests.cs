@@ -255,7 +255,7 @@ static class SheetViewTests
     [NodeTest]
     static async Task Every_sheet_shows_something_before_any_is_fetched_again_for_more_detail(TestRunner r)
     {
-        const int Many = 40, Looked = 17;
+        const int Many = 160, Looked = 77;
         var t = Laid(r, Many);
         Look(t, Looked * Apart, Close);
         bool waited = false;
@@ -267,6 +267,7 @@ static class SheetViewTests
             bool waiting = nodes.Any(n => n.Picture!.Level < 0 && !n.Picture.Busy);
             waited |= waiting;
             if (waiting) Check.That(nodes.All(n => n.Picture!.Level < 0 || !n.Picture.Busy), $"frame {i}: no sheet is fetched again while another shows nothing and waits its turn");
+            Check.That(nodes.All(n => !n.AwaitsFiles), $"frame {i}: a sheet whose files are on this PC is never one to mark as loading");
             if (nodes.All(n => n.Picture!.Level >= 0)) break;
         }
         Check.That(waited, "some sheets did wait their turn, so the order was put to the test");
@@ -276,7 +277,7 @@ static class SheetViewTests
     [NodeTest]
     static async Task What_a_camera_shows_is_fetched_before_the_rest_and_the_nearest_of_the_rest_next(TestRunner r)
     {
-        const int Many = 40, Looked = 17;
+        const int Many = 160, Looked = 77;
         var t = Laid(r, Many);
         Look(t, Looked * Apart, Close);
         await r.Frames(2);
@@ -430,6 +431,174 @@ static class SheetViewTests
         t.Table.Sheets.Clear();
         await r.Frames(3);
         Check.That(!GodotObject.IsInstanceIdValid(held[2]), "and a table cleared frees them all");
+    }
+
+    const int Tall = 4096, Big = 2048, SettleFrames = 20;
+    const ulong LoadMsec = 90000;
+
+    static bool Calm(OfflineTable t) => t.Table.Sheets.Settled && t.Table.Sheets.Nodes.All(n => n.Picture is { Busy: false, Behind: false });
+
+    static async Task Until(TestRunner r, Func<bool> done, Func<string> otherwise)
+    {
+        for (ulong since = Time.GetTicksMsec(); !done(); await r.Frame())
+            if (Time.GetTicksMsec() - since > LoadMsec) throw new TestFailure(otherwise());
+    }
+
+    static async Task Written(TestRunner r)
+    {
+        string kept = System.IO.Path.Combine(KTable.Client.Caches.Display, "sheets");
+        for (int last = -1, calm = 0; calm < SettleFrames; await r.Frame())
+        {
+            int files = System.IO.Directory.Exists(kept) ? System.IO.Directory.GetFiles(kept).Length : 0;
+            calm = files == last ? calm + 1 : 0;
+            last = files;
+        }
+    }
+
+    static async Task Forgotten(TestRunner r)
+    {
+        await Written(r);
+        string kept = System.IO.Path.Combine(KTable.Client.Caches.Display, "sheets");
+        if (System.IO.Directory.Exists(kept)) System.IO.Directory.Delete(kept, true);
+    }
+
+    static float Showing(OfflineTable t, int size)
+    {
+        Check.That(t.Table.Sheets.TryGet("s0", out var node) && node.Picture != null, "the sheet has its picture");
+        for (float away = Close; away < Afar * 40; away *= 1.1f)
+        {
+            Look(t, 0, away);
+            if (node.Called(new SheetSight(t.Table.Rig.Cam)) == size) return away;
+        }
+        throw new TestFailure($"no distance makes the view call for size {size}");
+    }
+
+    static async Task<string> Sizes(TestRunner r, OfflineTable t, double x, float away)
+    {
+        t.Table.Sheets.Recut("s0");
+        Look(t, x, away);
+        var shown = new List<int>();
+        await Until(r, () =>
+        {
+            if (t.Table.Sheets.TryGet("s0", out var node) && node.Picture is { Level: >= 0 } pic && (shown.Count == 0 || shown[^1] != pic.Level)) shown.Add(pic.Level);
+            return shown.Count > 0 && Calm(t);
+        }, () => "the sheet never settled: " + Told(t));
+        return string.Join(",", shown);
+    }
+
+    [NodeTest]
+    static async Task A_sheet_in_view_comes_first_at_the_size_the_view_calls_for_and_then_at_the_size_planned(TestRunner r)
+    {
+        var t = OfflineTable.Make(r, pieces: 1, prepare: s => SheetPackedTests.Painted(s, Tall, Tall, false),
+            arrange: g => g.Sheets.Add(new SheetDef { Id = "s0", Image = SheetPackedTests.Map, Package = SheetPackedTests.Package, Size = new Size2(Wide, Wide) }));
+        Look(t, FarApart, Close);
+        await Until(r, () => Calm(t) && t.Table.Sheets.Nodes.Any(n => n.Picture is { Level: 0 }), () => "the sheet never came whole: " + Told(t));
+        Check.That(t.Table.Sheets.TryGet("s0", out var first) && first.Picture is { Coarsest: 4 }, "a 4,096 pixel picture has five sizes");
+        float near = Showing(t, 0), nearish = Showing(t, 1), further = Showing(t, 2), middling = Showing(t, 3);
+        await Forgotten(r);
+        int built = SheetPicture.Composed;
+        Check.Equal("4,2,0", await Sizes(r, t, 0, near), "seen close with nothing kept: the smallest, then the largest of few tiles, then the whole");
+        Check.Equal(built + 3, SheetPicture.Composed, "each of the three is built once");
+        await Forgotten(r);
+        Check.Equal("4,2,1,0", await Sizes(r, t, 0, nearish), "a little further: the same quick one, the size the view calls for, the size planned");
+        await Forgotten(r);
+        Check.Equal("4,3,2,0", await Sizes(r, t, 0, further), "further still: a picture pixel to the screen's pixel first, then one step finer, then the size planned");
+        await Forgotten(r);
+        Check.Equal("4,3,0", await Sizes(r, t, 0, middling), "seen from further off: the size that view calls for, then the size planned");
+        await Written(r);
+        built = SheetPicture.Composed;
+        Check.Equal("3,0", await Sizes(r, t, 0, middling), "laid again with its pictures kept: the view's size at once, then the whole");
+        Check.Equal(built, SheetPicture.Composed, "and nothing is built for it");
+        await Forgotten(r);
+        Check.Equal("4,0", await Sizes(r, t, FarApart, Close), "out of view: the smallest, then straight to the size planned");
+    }
+
+    [NodeTest]
+    static async Task A_sheet_in_view_that_lacks_detail_is_fetched_before_the_sheets_that_give_detail_up(TestRunner r)
+    {
+        const int Many = 200, Megabytes = 20;
+        var t = Laid(r, Many);
+        t.Table.Settings.MapPictureMemory = Megabytes;
+        Look(t, 0, Close);
+        t.Table.Sheets.PlanLevels();
+        await Until(r, () => Calm(t), () => "the map never settled: " + t.Table.Sheets.Stats());
+        int halved = Enumerable.Range(1, Many - 1).Count(i => Picture(t, i).Level == 1);
+        Check.That(Picture(t, 0).Level == 0 && Picture(t, Many - 1).Level == 2, "the sheet in view is whole and the far end at its smallest: " + t.Table.Sheets.Stats());
+        Check.That(halved > SheetLayer.MostLight, $"{halved} sheets near the view hold half size, more than begin in one frame");
+        Look(t, (Many - 1) * Apart, Close);
+        t.Table.Sheets.PlanLevels();
+        await r.Frame();
+        int givingUp = Enumerable.Range(0, Many).Count(i => Picture(t, i).Shrinks);
+        Check.That(givingUp > SheetLayer.MostLight, $"{givingUp} sheets are to give detail up now the view has gone");
+        Check.That(Picture(t, Many - 1).Busy || Picture(t, Many - 1).Level < 2, "the sheet now in view is fetched in the first frame, ahead of all that give detail up");
+        await Until(r, () => Calm(t), () => "the map never settled again: " + t.Table.Sheets.Stats());
+        Check.That(Picture(t, Many - 1).Level == 0 && Loaded(t) <= Megabytes * (long)Megabyte, "it comes whole and the map keeps within its memory: " + t.Table.Sheets.Stats());
+    }
+
+    [NodeTest]
+    static async Task Pictures_built_from_many_tiles_are_begun_only_a_few_at_a_time(TestRunner r)
+    {
+        const int Many = 30;
+        var t = OfflineTable.Make(r, pieces: 1, prepare: s => SheetPackedTests.Painted(s, Big, Big, false), arrange: g =>
+        {
+            for (int i = 0; i < Many; i++)
+                g.Sheets.Add(new SheetDef { Id = "s" + i, Image = SheetPackedTests.Map, Package = SheetPackedTests.Package, Pos = new Vec2(i * Apart, 0), Size = new Size2(Wide, Wide), Z = i });
+        });
+        Look(t, -FarApart, Close);
+        int most = 0;
+        await Until(r, () =>
+        {
+            var pictures = t.Table.Sheets.Nodes.Where(n => n.Picture != null).Select(n => n.Picture!).ToList();
+            int building = pictures.Count(p => p.Building);
+            most = Math.Max(most, building);
+            Check.That(building <= SheetPicture.MostBuilding, $"{building} pictures of many tiles are on their way at once, more than the {SheetPicture.MostBuilding} allowed");
+            return pictures.Count == Many && pictures.All(p => p.Level == 0);
+        }, () => "the sheets never came whole: " + t.Table.Sheets.Stats());
+        Check.That(most > 1, $"several were on their way together, so the limit was put to the test: {most}");
+    }
+
+    [NodeTest]
+    static async Task A_sheet_with_a_middle_size_missing_still_comes_whole_at_once(TestRunner r)
+    {
+        const ulong SoonMsec = 8000;
+        var t = OfflineTable.Make(r, pieces: 0, prepare: s =>
+        {
+            SheetPackedTests.Painted(s, Side, Side, false);
+            System.IO.Directory.Delete(System.IO.Path.Combine(s.Root, SheetPackedTests.Package, "tiles", SheetPackedTests.Map, "1"), true);
+        }, arrange: g => g.Sheets.Add(new SheetDef { Id = "s0", Image = SheetPackedTests.Map, Package = SheetPackedTests.Package, Size = new Size2(Wide, Wide) }));
+        Look(t, 0, Close);
+        SheetNode? node = null;
+        for (ulong since = Time.GetTicksMsec(); Time.GetTicksMsec() - since < SoonMsec && node?.Picture is not { Level: 0 }; await r.Frame()) t.Table.Sheets.TryGet("s0", out node!);
+        Check.That(node?.Picture is { Level: 0, Stuck: false }, "the half size it would have passed through is missing, so it goes straight to the whole: " + t.Table.Sheets.Stats());
+    }
+
+    [NodeTest]
+    static async Task While_a_sheet_in_view_lacks_detail_no_picture_of_many_tiles_is_begun_for_the_rest(TestRunner r)
+    {
+        const int Many = 12;
+        var t = OfflineTable.Make(r, pieces: 1, prepare: s => SheetPackedTests.Painted(s, Big, Big, false), arrange: g =>
+        {
+            for (int i = 0; i < Many; i++)
+                g.Sheets.Add(new SheetDef { Id = "s" + i, Image = SheetPackedTests.Map, Package = SheetPackedTests.Package, Pos = new Vec2(i * FarApart, 0), Size = new Size2(Wide, Wide), Z = i });
+        });
+        Look(t, FarApart / 2, Close);
+        await Until(r, () => Calm(t), () => "the map never settled: " + t.Table.Sheets.Stats());
+        float away = Showing(t, 1);
+        await Forgotten(r);
+        foreach (var sheet in t.Table.Sheets.Nodes.Select(n => n.Def.Id).ToList()) t.Table.Sheets.Recut(sheet);
+        Look(t, 0, away);
+        int lacked = 0, waited = 0;
+        await Until(r, () =>
+        {
+            var nodes = t.Table.Sheets.Nodes.Where(n => n.Picture != null).ToList();
+            bool lacking = nodes.Any(n => n.Sought != null && !n.Sharp);
+            int building = nodes.Count(n => n.Sought == null && n.Picture!.Building);
+            if (lacking) lacked++;
+            if (lacking && nodes.Any(n => n.Sought == null && n.Picture is { Level: > 0, Busy: false })) waited++;
+            if (lacking) Check.That(building == 0, $"{building} whole pictures out of view are being built while the sheet in view still lacks detail");
+            return nodes.Count == Many && nodes.All(n => n.Picture!.Level == 0);
+        }, () => "the sheets never came whole: " + t.Table.Sheets.Stats());
+        Check.That(lacked > 0 && waited > 0, $"the sheet in view lacked detail for {lacked} frames, {waited} of them with others ready to be built: enough to tell");
     }
 
     const double FarApart = 400, HalfWay = 1.5;
