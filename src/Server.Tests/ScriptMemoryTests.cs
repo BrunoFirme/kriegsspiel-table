@@ -15,6 +15,13 @@ public class ScriptMemoryTests
     static void Load(Table t, string script) =>
         t.Server.Handle(Table.Host, new SetScript { Layer = Layers.Umpire, Id = P, Text = script });
 
+    static void Settle()
+    {
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+    }
+
     static string? Stopped(Table t) => t.Server.Scripts.Console.FirstOrDefault(l => l.StartsWith("Script error") && l.Contains(P) && l.Contains("stopped"));
 
     [Fact]
@@ -54,7 +61,7 @@ public class ScriptMemoryTests
     public void Big_strings_copied_in_a_loop_are_stopped_near_the_cap_not_a_hundred_thousand_instructions_on()
     {
         using var t = new Table();
-        GC.Collect();
+        Settle();
         Load(t, "function on_load() local s, t = string.rep('x', 50000), {} while true do for i = 1, 250 do t[#t + 1] = s .. i end print(#t) end end");
         Assert.Contains(Overrun, Stopped(t));
         var reached = t.Server.Scripts.Console.Select(l => int.TryParse(l, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0).Max();
