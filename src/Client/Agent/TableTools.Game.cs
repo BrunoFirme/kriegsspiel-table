@@ -48,6 +48,7 @@ public sealed partial class TableTools
                 new Arg("flies", "boolean", "in the air: drawn at its altitude with a line and its shadow to the ground, passing over pieces; false lands it"),
                 new Arg("altitude", "number", FormattableString.Invariant($"how high it flies in table units, {PieceInstance.LeastAltitude} to {PieceInstance.MostAltitude}, kept while landed")),
                 new Arg("carries", "boolean", "what rests on it moves with it (true for most)"), new Arg("box_selected", "boolean", "a selection box takes it (true for most)"),
+                new Arg("turns", "boolean", "a hand can turn it (true for most); false keeps its facing while it is still moved"),
                 new Arg("shows_move", "boolean", "shows how far it is moved while it is dragged"), new Arg("shadow", "boolean", "casts a shadow and marks the ground under it in flight (true for most)"),
                 new Arg("snaps", "boolean", "lands on the grid's cells when set down, whatever the scenario's grid says; only while a grid is on"), new Arg("running", "boolean", "an effect piece plays (smoke rises, fire burns)"), new Arg("smoke", "number", "how thick an effect's smoke or dust is, " + SmokeDensity.Range),
                 new Arg("intensity", "number", "how hard an effect fires, falls or fights beside its kind, " + EffectIntensity.Range),
@@ -219,7 +220,7 @@ public sealed partial class TableTools
         ("holds", PieceOptions.Holds, false, "holds pieces", "holds no more pieces"), ("carries", PieceOptions.NotSticky, true, "carries what rests on it", "leaves what rests on it"),
         ("box_selected", PieceOptions.NotBoxSelected, true, "taken by a selection box", "left out of selection boxes"),
         ("shows_move", PieceOptions.MeasuresMoves, false, "shows how far it is moved", "does not show how far it is moved"),
-        ("shadow", PieceOptions.NoShadow, true, "casts a shadow", "casts no shadow"), ("snaps", PieceOptions.Snaps, false, "snaps to the grid", "does not snap to the grid"),
+        ("shadow", PieceOptions.NoShadow, true, "casts a shadow", "casts no shadow"), ("turns", PieceOptions.NoTurn, true, "turns by hand", "keeps its facing"), ("snaps", PieceOptions.Snaps, false, "snaps to the grid", "does not snap to the grid"),
     };
 
     async Task<ToolResult> SetOptions(JsonElement a)

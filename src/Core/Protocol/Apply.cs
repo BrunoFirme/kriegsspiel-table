@@ -444,6 +444,8 @@ public static partial class StateMachine
                 break;
             case PieceOptions.NoShadow: (was, p.NoShadow) = (p.NoShadow, po.Value);
                 break;
+            case PieceOptions.NoTurn: (was, p.NoTurn) = (p.NoTurn, po.Value);
+                break;
             case PieceOptions.Holds:
                 inverse = new SetPieceOption { Layer = po.Layer, Id = po.Id, Name = po.Name, Value = p.Holds ?? false, Inherit = p.Holds == null };
                 p.Holds = po.Inherit ? null : po.Value;

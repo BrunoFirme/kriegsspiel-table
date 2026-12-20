@@ -54,6 +54,47 @@ static class ToolTests
         Check.Equal(new Vec2(1, 3), p.Pos, "where it was let go");
     }
 
+    [NodeTest]
+    static async Task A_piece_with_its_rotation_locked_keeps_its_facing_against_hand_turns_and_still_moves(TestRunner r)
+    {
+        var t = OfflineTable.Make(r, pieces: 3);
+        await r.Frame();
+        t.S.Do(new KTable.Core.Protocol.SetPieceOption { Layer = U, Id = "p1", Name = KTable.Core.Protocol.PieceOptions.NoTurn, Value = true });
+        await r.Frame();
+        double faced = t.S.View.Find(U, "p1")!.RotDeg, free = t.S.View.Find(U, "p2")!.RotDeg;
+        t.Table.Selection.Set(new[] { "p2", "p1" });
+        t.Table.Poses.RotateSmooth(30);
+        t.Table.Poses.Flush();
+        await r.Frame();
+        Check.Equal(faced, t.S.View.Find(U, "p1")!.RotDeg, "the wheel leaves the locked piece as it faced");
+        Check.Equal(Table.Norm360(free + 30), t.S.View.Find(U, "p2")!.RotDeg, "and turns the free piece beside it");
+        var locked = t.Table.Pieces.NodeOf(U, "p1") ?? throw new TestFailure("p1 is on the table");
+        var here = At(t, "p1");
+        t.Table.Poses.Set(locked, here + new Vec2(0, 2), faced + 45, 1);
+        t.Table.Poses.Flush();
+        await r.Frame();
+        Check.Equal(faced, t.S.View.Find(U, "p1")!.RotDeg, "a pose staged by the ring or a formation leaves its facing");
+        Check.Equal(here + new Vec2(0, 2), At(t, "p1"), "and still moves it");
+        t.Table.Selection.Set(new[] { "p1" });
+        t.Table.Poses.RotateSmooth(30);
+        t.Table.Poses.Flush();
+        await r.Frame();
+        Check.Equal(faced, t.S.View.Find(U, "p1")!.RotDeg, "alone, it does not turn either");
+        var from = At(t, "p1");
+        await Carry(r, t, from, from + new Vec2(0, 3), () => t.Table.Hand.Rotate(90));
+        Check.Equal(faced, t.S.View.Find(U, "p1")!.RotDeg, "turned in the hand alone, it is set down as it faced");
+        Check.Equal(from + new Vec2(0, 3), At(t, "p1"), "and it is carried all the same");
+        t.Table.Selection.Set(new[] { "p1", "p2" });
+        double before = t.S.View.Find(U, "p2")!.RotDeg;
+        await Carry(r, t, At(t, "p1"), At(t, "p1") + new Vec2(0, 3), () => t.Table.Hand.Rotate(90));
+        var p = t.S.View.Find(U, "p1")!;
+        Check.Equal(faced, p.RotDeg, "carried with a free piece and turned, it keeps its facing");
+        Check.That(System.Math.Abs(Mathf.Wrap((float)(t.S.View.Find(U, "p2")!.RotDeg - before), -180, 180)) > 89, $"while the free piece turns a quarter: {before} then {t.S.View.Find(U, "p2")!.RotDeg}");
+        t.S.Do(new KTable.Core.Protocol.MovePiece { Layer = U, Id = "p1", Pos = p.Pos, RotDeg = Table.Norm360(faced + 90) });
+        await r.Frame();
+        Check.Equal(Table.Norm360(faced + 90), t.S.View.Find(U, "p1")!.RotDeg, "a command still turns it, as a script's does");
+    }
+
     static void ShakeFor(OfflineTable t, double seconds, double hz = 4)
     {
         for (double s = 0; s <= seconds; s += 1 / 60.0)

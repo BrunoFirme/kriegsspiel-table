@@ -1,4 +1,4 @@
-format 69
+format 70
 type AccessChanged object
   access: GameAccess
 type AddBoard object
@@ -1222,6 +1222,7 @@ type PieceInstance object
   menuItems: List<MenuItemDef>
   noCollision: bool
   noShadow: bool
+  noTurn: bool
   notBoxSelected: bool
   notInteractable: bool
   notSticky: bool

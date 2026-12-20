@@ -204,6 +204,7 @@ sealed partial class Carry : IHeldPieces
             if (GodotObject.IsInstanceValid(h.Node))
             {
                 var (pos, scale, y) = Pulled(hand + h.Offset, h.Node.Piece.Scale, level + Above(h));
+                if (h.Node.Piece.NoTurn) h.Rot = h.Node.Piece.RotDeg;
                 if (h.Node.Preview(pos, h.Rot, scale, y)) PlacesWritten++;
             }
     }
@@ -317,6 +318,11 @@ sealed partial class Carry : IHeldPieces
 
     public void Rotate(double deg)
     {
+        if (_held.Count > 0 && _held.All(h => h.Node.Piece.NoTurn))
+        {
+            _c.Say(PendingPoses.TurnLocked);
+            return;
+        }
         Go();
         FinishClump();
         Formation.Turn(_held, deg);
@@ -684,6 +690,7 @@ sealed partial class Carry : IHeldPieces
             var pos = Coords.FromWorld(b.GlobalPosition);
             double rot = Table.Norm360(180 - Mathf.RadToDeg(b.GlobalRotation.Y));
             var s0 = start[n];
+            if (n.Piece.NoTurn) rot = s0.rot;
             if (neighbour && (pos - s0.pos).Length < 0.01 && Math.Abs(Mathf.Wrap((float)(rot - s0.rot), -180, 180)) < 0.3 && Math.Abs(b.GlobalPosition.Y - s0.bodyY) < Footing<PieceNode>.Settle)
             {
                 n.Refresh(n.Piece);

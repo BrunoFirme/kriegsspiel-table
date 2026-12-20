@@ -112,6 +112,12 @@ public partial class TableToolsTests
         Assert.False(r.IsError, r.Text);
         var p = _s.View.Find(Layers.Umpire, smoke.Id)!;
         Assert.Equal((true, true, true, true), (p.EffectOff, p.NotSticky, p.NotBoxSelected, p.MeasuresMoves));
+        var kept = await Call("set_piece_options", new { id = smoke.Id, turns = false });
+        Assert.False(kept.IsError, kept.Text);
+        Assert.Contains("keeps its facing", kept.Text);
+        Assert.True(_s.View.Find(Layers.Umpire, smoke.Id)!.NoTurn);
+        Assert.Contains("turns by hand", (await Call("set_piece_options", new { id = smoke.Id, turns = true })).Text);
+        Assert.False(_s.View.Find(Layers.Umpire, smoke.Id)!.NoTurn);
         Assert.True((await Call("set_piece_options", new { id = "p-1", running = true })).IsError);
         Assert.True((await Call("set_piece_options", new { id = "p-1", favourite = true })).IsError);
     }

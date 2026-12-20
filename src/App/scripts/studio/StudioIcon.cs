@@ -158,6 +158,12 @@ public partial class StudioIcon : ToolIcon
                 if (Kind == "lock") { L(6.4f, 8.5f, 6.4f, 10, 1.6f); L(13.6f, 8.5f, 13.6f, 10, 1.6f); }
                 DrawRect(new Rect2(P(5, 10), new Vector2(10, 7.5f) * k), Kind == "lock" ? c : new Color(c, 0.5f));
                 break;
+            case "pin":
+                L(11.5f, 2.5f, 17.5f, 8.5f, 2.6f);
+                L(13.5f, 6.5f, 8.5f, 11.5f, 5);
+                L(4, 9, 11, 16, 2.4f);
+                L(7.2f, 12.8f, 2.5f, 17.5f, 1.8f);
+                break;
             case "part":
                 DrawEllipseArc(P(10, 5), 6 * k, 2.2f * k, 0, Mathf.Tau, 24, c, 1.4f * k, true);
                 L(4, 5, 4, 15, 1.4f);

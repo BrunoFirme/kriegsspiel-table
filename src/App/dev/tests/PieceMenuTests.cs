@@ -64,6 +64,81 @@ static class PieceMenuTests
         Check.That(!h.S.View.Find(U, "p1")!.Locked, "Unlock frees it");
     }
 
+    static Button PinOf(PopupPanel card, string key) =>
+        WindowTests.Descendants(card).OfType<Button>().FirstOrDefault(b => b.HasMeta(MenuCard.PinMeta) && b.GetMeta(MenuCard.PinMeta).AsString() == key && b.IsVisibleInTree())
+        ?? throw new TestFailure($"no pin for {key} is in view");
+
+    static bool InView(PopupPanel card, string text) =>
+        WindowTests.Descendants(card).OfType<Button>().Any(b => b.IsVisibleInTree() && WindowTests.Descendants(b).OfType<Label>().Any(l => l.Text == text));
+
+    static Button Seen(PopupPanel card, string text) =>
+        WindowTests.Descendants(card).OfType<Button>().FirstOrDefault(b => b.IsVisibleInTree() && WindowTests.Descendants(b).OfType<Label>().Any(l => l.Text == text))
+        ?? throw new TestFailure($"no row in view reads {text}");
+
+    [NodeTest]
+    static async Task A_pinned_option_shows_on_the_first_page_beside_its_own_kind_and_unpinning_takes_it_back(TestRunner r)
+    {
+        var h = await HudTests.Host(r);
+        var pins = h.Hud.Ctx.Cfg.PinnedOptions;
+        const string Turn = MenuCards.OptionKey + PieceOptions.NoTurn;
+        try
+        {
+            pins.Clear();
+            h.Table.Selection.Set(new[] { "p1" });
+            var node = h.Table.Pieces.NodeOf(U, "p1") ?? throw new TestFailure("the piece is on the table");
+            h.Hud.Menus.Show(At, node);
+            await r.Frames(2);
+            Check.That(!InView(Card(h), MenuCards.LockRotation), "nothing is pinned to begin with");
+            Row(Card(h), MenuCards.OptionsPage).EmitSignal(BaseButton.SignalName.Pressed);
+            await r.Frames(3);
+            Check.Equal(MenuCard.PinTip, PinOf(Card(h), Turn).TooltipText, "an option not pinned offers the pin");
+            const string Shadow = MenuCards.OptionKey + PieceOptions.NoShadow;
+            static bool Lit(Button pin) => Mathf.IsEqualApprox(pin.Modulate.A, MenuCard.PinPinned);
+            static bool Faint(Button pin) => Mathf.IsEqualApprox(pin.Modulate.A, MenuCard.PinAtRest);
+            static bool Clear(Button pin) => Mathf.IsEqualApprox(pin.Modulate.A, MenuCard.PinPointedAt);
+            float rest = MenuCard.PinAtRest, pointed = MenuCard.PinPointedAt, full = MenuCard.PinPinned;
+            Check.That(rest > 0 && rest < 0.25f && pointed > 2 * rest && pointed < full, $"a pin is very faint at rest, clearer when pointed at, full when pinned: {rest}, {pointed}, {full}");
+            Check.That(Faint(PinOf(Card(h), Turn)) && Faint(PinOf(Card(h), Shadow)) && Faint(PinOf(Card(h), MenuCards.SizesKey)), "at rest every pin is drawn very faintly");
+            h.Hud.Menus.Shown!.PointAt(Seen(Card(h), MenuCards.LockRotation).GetGlobalRect().GetCenter());
+            Check.That(Clear(PinOf(Card(h), Turn)) && Faint(PinOf(Card(h), Shadow)), "pointing at an option draws its pin clearly and leaves the others faint");
+            h.Hud.Menus.Shown!.PointAt(Seen(Card(h), MenuCards.Sizes).GetGlobalRect().GetCenter());
+            Check.That(Clear(PinOf(Card(h), MenuCards.SizesKey)) && Faint(PinOf(Card(h), Turn)), "Sizes takes a pin too, and the pin left behind goes faint again");
+            PinOf(Card(h), Turn).EmitSignal(BaseButton.SignalName.Pressed);
+            await r.Frames(3);
+            var card = Card(h);
+            Check.That(pins.Contains(Turn), "the pin is kept in the settings");
+            Check.That(InView(card, MenuCards.LockRotation) && !InView(card, "Rotate 180°"), "the card stays on its Options page");
+            Check.Equal(MenuCard.UnpinTip, PinOf(card, Turn).TooltipText, "and the option's pin now takes it off");
+            Check.That(Lit(PinOf(card, Turn)) && Faint(PinOf(card, Shadow)), "a pinned option's pin is drawn in full");
+            Check.That(!h.S.View.Find(U, "p1")!.NoTurn, "pinning does not set the option");
+            PinOf(card, MenuCards.TintKey).EmitSignal(BaseButton.SignalName.Pressed);
+            await r.Frames(3);
+            Card(h).Hide();
+            await r.Frames(2);
+            h.Hud.Menus.Show(At, node);
+            await r.Frames(3);
+            card = Card(h);
+            float locked = Seen(card, "Lock").GlobalPosition.Y, kept = Seen(card, MenuCards.LockRotation).GlobalPosition.Y, options = Seen(card, MenuCards.OptionsPage).GlobalPosition.Y;
+            Check.That(locked < kept && kept < options, $"Lock rotation stands under Lock and above Options: {locked}, {kept}, {options}");
+            float tint = PinOf(card, MenuCards.TintKey).GlobalPosition.Y, centre = Seen(card, "Centre on it").GlobalPosition.Y;
+            Check.That(tint < centre, $"Tint stands under the description, above the actions: {tint}, {centre}");
+            Check.That(Lit(PinOf(card, Turn)) && Lit(PinOf(card, MenuCards.TintKey)), "on the first page what is pinned shows its pin in full");
+            Seen(card, MenuCards.LockRotation).EmitSignal(BaseButton.SignalName.Pressed);
+            await r.Frames(3);
+            Check.That(h.S.View.Find(U, "p1")!.NoTurn, "the pinned tick sets the option from the first page");
+            h.Hud.Menus.Show(At, h.Table.Pieces.NodeOf(U, "p1"));
+            await r.Frames(3);
+            PinOf(Card(h), Turn).EmitSignal(BaseButton.SignalName.Pressed);
+            await r.Frames(3);
+            Check.That(!pins.Contains(Turn) && !InView(Card(h), MenuCards.LockRotation), "unpinned on the first page, it is on the Options page alone again");
+        }
+        finally
+        {
+            pins.Clear();
+            h.Hud.Ctx.Cfg.Save();
+        }
+    }
+
     [NodeTest]
     static async Task The_piece_card_keeps_the_everyday_rows_and_turns_to_an_options_page_for_the_rest(TestRunner r)
     {

@@ -131,6 +131,10 @@ Kept views are yours, for each scenario. Forget one with Menu → Views → Forg
   with them; pieces whose pack is not on the PC are left out and the hint says which.
 - **Right-click** a piece for everything else: states, counters, markers, lock, POV, Properties. Beside its name
   the card says how big the piece is. **Options** opens its ticks, tint, sizes and sliders; point at a tick for what it does.
+  Point at an option and a pin shows beside it: it keeps the option on the card's first page, beside the rows of its kind; the pin
+  there takes it off again.
+  Pins are your own and hold at every table. **Options** → **Lock rotation** keeps a piece's facing against every turn by hand
+  (the wheel, Q and E, the ring, Rotate 180°, a turn while carried), while it can still be moved.
 - **Settings → Table** has **Lift**, how high a held piece rises (a flying piece rises that much over its altitude), and a tick that lights the piece an attached piece
   rides on when you point at the attached one.
 

@@ -142,6 +142,7 @@ public sealed class Settings
     public float StripSize { get; set; } = 30;
     public const float StripSizeMin = 24, StripSizeMax = 56, StripSizeLeast = 12, StripSizeMost = 160;
     public List<string> StripHidden { get; set; } = new();
+    public List<string> PinnedOptions { get; set; } = new();
     public bool TopLine { get; set; } = true;
     public float TopLineWidth { get; set; } = 1f;
     public const float TopLineWidthMin = 0.25f;

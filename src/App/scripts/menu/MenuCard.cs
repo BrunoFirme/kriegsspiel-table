@@ -4,7 +4,7 @@ using Godot;
 
 namespace KTable.App;
 
-readonly record struct MenuTick(string Text, bool On, Action Action, string Tip);
+readonly record struct MenuTick(string Text, bool On, Action Action, string Tip, string Key = "");
 
 sealed class MenuCard
 {
@@ -18,6 +18,14 @@ sealed class MenuCard
     const string Folded = "▸", Unfolded = "▾", Forward = "›", Back = "‹";
     readonly ScrollContainer _scroll = new() { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
     const float ScreenEdge = 8;
+    const int PinWide = 16, PinTall = 20, PinEdge = 2;
+    public const string PinTip = "Pin to the first page", UnpinTip = "Unpin";
+    readonly Dictionary<string, VBoxContainer> _named = new();
+
+    public Func<string, bool>? Pinned;
+    public Action<string>? PinToggled;
+
+    public string? Opened { get; private set; }
 
     public MenuCard(float width = 244)
     {
@@ -47,6 +55,7 @@ sealed class MenuCard
         page.Visible = false;
         _box.AddChild(page);
         _pages.Add(page);
+        _named[text] = page;
         var outer = _into;
         _into = page;
         var back = Row($"{Back}  {text}", "", null);
@@ -58,8 +67,15 @@ sealed class MenuCard
         back.Pressed += () => Turn(null);
     }
 
+    public void Open(string page)
+    {
+        if (_named.TryGetValue(page, out var to)) Turn(to);
+    }
+
     void Turn(VBoxContainer? to)
     {
+        Opened = null;
+        foreach (var (name, page) in _named) if (page == to) Opened = name;
         _main.Visible = to == null;
         foreach (var p in _pages) p.Visible = p == to;
         _scroll.ScrollVertical = 0;
@@ -115,15 +131,84 @@ sealed class MenuCard
         var grid = new GridContainer { Columns = TickColumns, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         grid.AddThemeConstantOverride("h_separation", Ui.Gap.None);
         grid.AddThemeConstantOverride("v_separation", Ui.Gap.None);
-        foreach (var t in ticks)
-        {
-            var b = MakeRow(t.Text, "", t.On);
-            b.TooltipText = t.Tip;
-            var action = t.Action;
-            b.Pressed += () => { Pop.Hide(); action(); };
-            grid.AddChild(b);
-        }
+        foreach (var t in ticks) grid.AddChild(TickRow(t));
         _into.AddChild(grid);
+    }
+
+    public void Tick(MenuTick tick) => _into.AddChild(TickRow(tick));
+
+    Button TickRow(MenuTick t)
+    {
+        var b = MakeRow(t.Text, "", t.On);
+        b.TooltipText = t.Tip;
+        var action = t.Action;
+        b.Pressed += () => { Pop.Hide(); action(); };
+        if (t.Key.Length > 0 && Pinned != null) PinOnRow(b, t.Key);
+        return b;
+    }
+
+    void PinOnRow(Button row, string key)
+    {
+        var pin = PinButton(key, row);
+        pin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.RightWide);
+        pin.OffsetLeft = -Ui.Px(PinWide + PinEdge);
+        pin.OffsetRight = -Ui.Px(PinEdge);
+        row.GetChild<Control>(0).OffsetRight = -Ui.Px(PinWide + PinEdge);
+        row.AddChild(pin);
+    }
+
+    Button PinButton(string key, Control pointedAt)
+    {
+        bool on = Pinned!(key);
+        var pin = Ui.Bare(new Button { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = Ui.Px(PinWide, PinTall), TooltipText = on ? UnpinTip : PinTip });
+        pin.AddChild(new StudioIcon { Kind = "pin", Color = Ui.Ink });
+        pin.SetMeta(PinMeta, key);
+        pin.Pressed += () => PinToggled?.Invoke(key);
+        pin.Modulate = new Color(Colors.White, PinInk(on, false));
+        _pins.Add((pointedAt, pin, on));
+        return pin;
+    }
+
+    public const string PinMeta = "pin";
+    public const float PinAtRest = 0.04f, PinPointedAt = 0.62f, PinPinned = 1;
+
+    readonly List<(Control Area, Button Pin, bool Pinned)> _pins = new();
+    static readonly Vector2 Nowhere = new(-1, -1);
+
+    public static float PinInk(bool pinned, bool pointedAt) => pinned ? PinPinned : pointedAt ? PinPointedAt : PinAtRest;
+
+    public void PointAt(Vector2 at)
+    {
+        foreach (var (area, pin, pinned) in _pins)
+        {
+            if (!GodotObject.IsInstanceValid(pin) || !GodotObject.IsInstanceValid(area)) continue;
+            bool pointed = area.IsVisibleInTree() && area.GetGlobalRect().HasPoint(at);
+            pin.Modulate = new Color(Colors.White, PinInk(pinned, pointed));
+        }
+    }
+
+    public void Add(Control c, string pinKey)
+    {
+        if (Pinned == null)
+        {
+            Add(c);
+            return;
+        }
+        var pin = PinButton(pinKey, c);
+        pin.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        var head = c as HBoxContainer ?? (c.GetChildCount() > 0 ? c.GetChild(0) as HBoxContainer : null);
+        if (head != null)
+        {
+            head.AddChild(pin);
+            Add(c);
+            return;
+        }
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Hair));
+        c.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(c);
+        row.AddChild(pin);
+        Add(row);
     }
 
     public void Stepper(string text, int value, int least, int most, Action<int> set)
@@ -193,10 +278,11 @@ sealed class MenuCard
         };
     }
 
-    public void Fold(string text, string tip, bool open, Action<bool> toggled, Action rows)
+    public void Fold(string text, string tip, bool open, Action<bool> toggled, Action rows, string pinKey = "")
     {
         var head = Row(text, open ? Unfolded : Folded, false);
         head.TooltipText = tip;
+        if (pinKey.Length > 0 && Pinned != null) PinOnRow(head, pinKey);
         var mark = head.GetChild(0).GetChild<Label>(-1);
         var body = new VBoxContainer { Visible = open };
         body.AddThemeConstantOverride("separation", Ui.Gap.None);
@@ -317,6 +403,8 @@ sealed class MenuCard
     {
         Pop.PopupHide += () => Pop.QueueFree();
         Pop.WindowInput += e => { if (PressedOutside(e)) Pop.Hide(); };
+        Pop.WindowInput += e => { if (e is InputEventMouseMotion) PointAt(_box.GetGlobalMousePosition()); };
+        Pop.MouseExited += () => PointAt(Nowhere);
         parent.AddChild(Pop);
         _host = parent;
         _at = at;

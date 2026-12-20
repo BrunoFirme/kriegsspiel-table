@@ -481,7 +481,7 @@ sealed class Gizmo : IKnobDrag
                 var rot = new Vec2(off.X * Math.Cos(rad) + off.Z * Math.Sin(rad), -off.X * Math.Sin(rad) + off.Z * Math.Cos(rad));
                 _poses.Set(n, center + rot, o.rot + delta, o.scale, 1e9);
             }
-            _c.Say($"Rotate {delta:+0.#;-0.#;0}° — Shift snaps to 15°, Ctrl to 1°");
+            _c.Say(_selection.Nodes.All(n => n.Piece.NoTurn) ? PendingPoses.TurnLocked : $"Rotate {delta:+0.#;-0.#;0}° — Shift snaps to 15°, Ctrl to 1°");
         }
         else
         {

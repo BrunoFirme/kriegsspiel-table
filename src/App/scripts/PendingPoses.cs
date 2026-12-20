@@ -50,8 +50,11 @@ sealed class PendingPoses
     public (Vec2 pos, double rot, double scale) Current(PieceNode n) =>
         _pending.TryGetValue((n.Layer, n.Piece.Id), out var p) ? p : (n.Piece.Pos, n.Piece.RotDeg, n.Piece.Scale);
 
+    public const string TurnLocked = "Rotation is locked · right-click it, Options, Lock rotation";
+
     public void Set(PieceNode n, Vec2 pos, double rot, double scale, double delay = 0.35)
     {
+        if (n.Piece.NoTurn) rot = n.Piece.RotDeg;
         _pending[(n.Layer, n.Piece.Id)] = (pos, rot, scale);
         n.Preview(pos, rot, scale);
         _timer = delay;
@@ -73,8 +76,14 @@ sealed class PendingPoses
 
     public void Turn(IReadOnlyCollection<PieceNode> nodes, double deg)
     {
-        foreach (var n in nodes) { var c = Current(n); Set(n, c.pos, c.rot + deg, c.scale); }
-        _c.Sound.Turn(nodes);
+        var free = nodes.Where(n => !n.Piece.NoTurn).ToList();
+        if (free.Count == 0)
+        {
+            if (nodes.Count > 0) _c.Say(TurnLocked);
+            return;
+        }
+        foreach (var n in free) { var c = Current(n); Set(n, c.pos, c.rot + deg, c.scale); }
+        _c.Sound.Turn(free);
         _c.Say("The wheel turns 10° a notch · Ctrl 2° · Shift ½° · Alt+wheel zooms · drag the ring knobs");
     }
 

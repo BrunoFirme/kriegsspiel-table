@@ -512,6 +512,7 @@ public static class PieceOptions
     public const string NotInteractable = "not-interactable";
     public const string Flies = "flies";
     public const string NoShadow = "no-shadow";
+    public const string NoTurn = "no-turn";
     public const string Snaps = "snaps";
 }
 

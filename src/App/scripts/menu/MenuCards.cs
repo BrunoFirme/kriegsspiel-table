@@ -21,17 +21,62 @@ sealed class MenuCards : HudPart
         return t.Length > 22 ? t[..21] + "…" : t;
     }
 
-    public void Show(Vector2 at, PieceNode? hit)
+    public const string OptionsPage = "Options", LockRotation = "Lock rotation", Sizes = "Sizes", OptionKey = "option:", TintKey = "tint", WritingKey = "writing", AltitudeKey = "altitude", SizesKey = "sizes", SmokeKey = "smoke", IntensityKey = "intensity",
+        FavouriteKey = "favourite";
+
+    const float PieceCardWide = 264;
+
+    enum PinPlace { Look, Roll, Flip, Play, Lock }
+
+    static readonly Dictionary<string, PinPlace> Places = new()
     {
-        var menu = new MenuCard();
+        [TintKey] = PinPlace.Look, [WritingKey] = PinPlace.Look, [SizesKey] = PinPlace.Look, [OptionKey + PieceOptions.NoShadow] = PinPlace.Look, [FavouriteKey] = PinPlace.Look,
+        [OptionKey + PieceOptions.PhysicalRoll] = PinPlace.Roll,
+        [OptionKey + PieceOptions.Flies] = PinPlace.Flip, [AltitudeKey] = PinPlace.Flip,
+        [OptionKey + PieceOptions.EffectOff] = PinPlace.Play, [SmokeKey] = PinPlace.Play, [IntensityKey] = PinPlace.Play,
+    };
+
+    static PinPlace PlaceOf(string key) => Places.GetValueOrDefault(key, PinPlace.Lock);
+
+    public MenuCard? Shown { get; private set; }
+
+    public void Show(Vector2 at, PieceNode? hit) => Show(at, hit, null);
+
+    void Show(Vector2 at, PieceNode? hit, string? page)
+    {
         var nodes = T.SelectedNodes.ToList();
-        if (hit != null && nodes.Count > 0) PieceMenu(menu, hit, nodes);
+        var menu = hit != null && nodes.Count > 0 ? new MenuCard(PieceCardWide) : new MenuCard();
+        if (hit != null && nodes.Count > 0)
+        {
+            menu.Pinned = Cfg.PinnedOptions.Contains;
+            menu.PinToggled = key =>
+            {
+                if (!Cfg.PinnedOptions.Remove(key)) Cfg.PinnedOptions.Add(key);
+                Cfg.Save();
+                string? open = menu.Opened;
+                menu.Pop.Hide();
+                Show(at, hit, open);
+            };
+            PieceMenu(menu, hit, nodes);
+        }
         else TableMenu(menu, at);
+        if (page != null) menu.Open(page);
+        Shown = menu;
         menu.Show(Ctx.Root, at);
+    }
+
+    void PinnedRows(MenuCard menu, PinPlace place, List<MenuTick> ticks, List<(string Key, Action Lay)> blocks)
+    {
+        foreach (var t in ticks.Where(t => PlaceOf(t.Key) == place && Cfg.PinnedOptions.Contains(t.Key))) menu.Tick(t);
+        foreach (var b in blocks.Where(b => PlaceOf(b.Key) == place && Cfg.PinnedOptions.Contains(b.Key))) b.Lay();
     }
 
     void PieceMenu(MenuCard menu, PieceNode hit, List<PieceNode> nodes)
     {
+        var ticks = OptionTicks(nodes);
+        var blocks = OptionBlocks(menu, hit, nodes);
+        void Pins(PinPlace place) => PinnedRows(menu, place, ticks, blocks);
+        void Look() => Pins(PinPlace.Look);
         var one = nodes.Count == 1 ? nodes[0] : null;
         var head = one != null ? (one.Piece.Label is { Length: > 0 } lb ? lb : one.Def?.Name ?? one.Piece.Def) : $"{nodes.Count} pieces";
         if (one != null && NoteCard.Is(one.Def)) head = NoteFace.Told(head);
@@ -39,19 +84,20 @@ sealed class MenuCards : HudPart
         const string SizeTip = "How big the piece is on the table: table units, then the scenario's measure";
         var sum = Tally(hit, nodes);
         if (one is { IsDie: false } && S.CanTouch(one.Layer, one.Piece))
-            TextRows(menu, one, menu.EditHead(one.Piece.Label ?? "", one.Def?.Name ?? one.Piece.Def, sum.Length > 0 ? $"{sum} · {size}" : size, SizeTip));
+            TextRows(menu, one, menu.EditHead(one.Piece.Label ?? "", one.Def?.Name ?? one.Piece.Def, sum.Length > 0 ? $"{sum} · {size}" : size, SizeTip), Look);
         else if (one == null && nodes.Where(n => !n.IsDie && S.CanTouch(n.Layer, n.Piece)).ToList() is { Count: > 1 } written)
         {
             string shared = Shared(written.Select(n => n.Piece.Label));
             string beside = shared.Length == 0 ? sum : sum.Length > 0 ? $"{head} · {sum}" : head;
-            TextRowsOfSeveral(menu, written, menu.EditHead(shared, head, beside));
+            TextRowsOfSeveral(menu, written, menu.EditHead(shared, head, beside), Look);
         }
         else
         {
             menu.Head(sum.Length > 0 ? $"{head} · {sum}" : head, size, SizeTip);
+            Look();
             menu.Separator();
         }
-        ActionRows(menu, hit, nodes);
+        ActionRows(menu, hit, nodes, Pins);
         if (one?.Def is { } def) StateAndCounterRows(menu, one, def);
         if (S.IsUmpire && nodes.All(n => Rigged.Wants(n.Def))) ActRows(menu, nodes);
         if (one is { IsDie: false, IsEffect: false }) ScriptRows(menu, one);
@@ -61,7 +107,8 @@ sealed class MenuCards : HudPart
         menu.Item(allLocked ? "Unlock" : "Lock", () => S.Do(nodes.Count == 1
             ? new SetLocked { Layer = nodes[0].Layer, Id = nodes[0].Piece.Id, Value = !allLocked }
             : new Batch { Items = nodes.Select(n => (Command)new SetLocked { Layer = n.Layer, Id = n.Piece.Id, Value = !allLocked }).ToList() }));
-        menu.Page("Options", () => OptionRows(menu, hit, nodes, one));
+        Pins(PinPlace.Lock);
+        menu.Page(OptionsPage, () => OptionRows(menu, nodes, one, ticks, blocks));
         menu.Separator();
         menu.Item("Cut", T.CutSelection, "Ctrl+X");
         menu.Item("Copy", T.CopySelection, "Ctrl+C");
@@ -101,7 +148,7 @@ sealed class MenuCards : HudPart
 
     static string Told(string text) => text.Length > MostToldLetters ? text[..(MostToldLetters - 1)] + "…" : text;
 
-    static TextEdit DescriptionBox(MenuCard menu, string text)
+    static TextEdit DescriptionBox(MenuCard menu, string text, Action under)
     {
         var stack = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         stack.AddThemeConstantOverride("separation", Ui.Px(DescriptionGap));
@@ -116,14 +163,15 @@ sealed class MenuCards : HudPart
         };
         stack.AddChild(note);
         menu.Add(stack);
+        under();
         menu.Separator();
         return note;
     }
 
-    void TextRowsOfSeveral(MenuCard menu, List<PieceNode> written, LineEdit label)
+    void TextRowsOfSeveral(MenuCard menu, List<PieceNode> written, LineEdit label, Action under)
     {
         label.TooltipText = "Label";
-        var note = DescriptionBox(menu, Shared(written.Select(n => n.Piece.Note)));
+        var note = DescriptionBox(menu, Shared(written.Select(n => n.Piece.Note)), under);
         string hadLabel = label.Text, hadNote = note.Text;
         bool asked = false;
         void Ask()
@@ -161,12 +209,12 @@ sealed class MenuCards : HudPart
         menu.Pop.VisibilityChanged += () => { if (!menu.Pop.Visible) Ask(); };
     }
 
-    void TextRows(MenuCard menu, PieceNode one, LineEdit label)
+    void TextRows(MenuCard menu, PieceNode one, LineEdit label, Action under)
     {
         var p = one.Piece;
         var layer = one.Layer;
         label.TooltipText = "Label";
-        var note = DescriptionBox(menu, p.Note ?? "");
+        var note = DescriptionBox(menu, p.Note ?? "", under);
         string sentLabel = p.Label ?? "", sentNote = p.Note ?? "";
         bool StillThere() => S.View.Find(layer, p.Id) != null;
         void CommitLabel(string text)
@@ -205,15 +253,18 @@ sealed class MenuCards : HudPart
         StudioRow(menu, one);
     }
 
-    void ActionRows(MenuCard menu, PieceNode hit, List<PieceNode> nodes)
+    void ActionRows(MenuCard menu, PieceNode hit, List<PieceNode> nodes, Action<PinPlace> pins)
     {
         menu.Item("Centre on it", () => T.CentreOn(hit));
         if (nodes.Any(Table.IsDie)) menu.Item("Roll", () => T.RollDiceAtHand(), "R");
+        pins(PinPlace.Roll);
         menu.Item("Rotate 180°", () => T.RotateSmooth(180));
         if (PieceOrders.CanOrder(S, nodes)) menu.Item("Orders", () => T.Orders.Arm(nodes));
         if (nodes.Any(n => !n.IsDie && !n.IsEffect)) menu.Item("Flip", T.FlipSelection, Cfg.Keys.Label("flip"));
+        pins(PinPlace.Flip);
         var effects = nodes.Where(n => n.IsEffect).ToList();
         if (effects.Count > 0) menu.Item("Play", () => effects.ForEach(n => S.Do(new PlayEffect { Layer = n.Layer, Id = n.Piece.Id })));
+        pins(PinPlace.Play);
         if (S.IsUmpire && nodes[0].Layer == Layers.Umpire) menu.Item("POV capture", () => T.SetTool(Tool.Sighting), "V");
     }
 
@@ -327,14 +378,14 @@ sealed class MenuCards : HudPart
         double usual = one.LifeSize ? AvatarPose.UnitsPerMetre(S.View) : 1;
         static bool Same(double a, double b) => Math.Abs(a - b) <= b * 1e-4;
         string Name(double s) => Same(s, usual) ? (one.LifeSize ? "Life size" : "Default size") : $"{s / usual:0.##}× {(one.LifeSize ? "life size" : "default")}";
-        menu.Fold("Scales", "Sizes saved for this piece", false, _ => { }, () =>
+        menu.Fold(Sizes, "Sizes saved for this piece", false, _ => { }, () =>
         {
             foreach (var s in (p.Scales ?? []).Prepend(usual).Distinct())
                 menu.Check(Name(s), Same(p.Scale, s), () => S.Do(new SetScale { Layer = one.Layer, Id = p.Id, Scale = s }));
             if (!Same(p.Scale, usual) && p.Scales?.Any(s => Same(s, p.Scale)) != true)
                 menu.Check($"Save {Name(p.Scale)}", false, () => S.Do(new SetScales { Layer = one.Layer, Id = p.Id, Scales = (p.Scales ?? []).Append(p.Scale).ToList() }));
             if (p.Scales is { Count: > 0 }) menu.Check("Clear saved sizes", false, () => S.Do(new SetScales { Layer = one.Layer, Id = p.Id, Scales = new() }));
-        });
+        }, SizesKey);
     }
 
     void TakeControl(PieceNode one)
@@ -481,30 +532,48 @@ sealed class MenuCards : HudPart
         ReadyRows(menu, hit, Lead);
     }
 
-    void OptionRows(MenuCard menu, PieceNode hit, List<PieceNode> nodes, PieceNode? one)
+    void OptionRows(MenuCard menu, List<PieceNode> nodes, PieceNode? one, List<MenuTick> ticks, List<(string Key, Action Lay)> blocks)
     {
-        menu.Ticks(OptionTicks(nodes));
-        var flyers = nodes.Where(n => !n.IsDie && !n.IsEffect).ToList();
-        if (flyers.Count > 0 && flyers.All(n => n.Piece.Flies)) menu.Add(AltitudeRows(flyers, flyers.Contains(hit) ? hit : flyers[0]));
-        var alone = nodes.Count == 1 ? nodes[0] : null;
-        if (alone is { IsDie: false, IsEffect: false } && S.IsUmpire && S.CanTouch(alone.Layer, alone.Piece)) ScaleRows(menu, alone);
-        var smoky = nodes.Where(n => (n.IsEffect || n.Def?.Effect != null) && EffectKinds.HasSmokeSetting(n.EffectSpec)).ToList();
-        if (smoky.Count > 0) menu.Add(SmokeRows(smoky, smoky.Contains(hit) ? hit : smoky[0]));
-        if (nodes.All(n => (n.IsEffect || n.Def?.Effect != null) && EffectKinds.HasIntensity(n.EffectSpec))) menu.Add(IntensityRows(nodes, nodes.Contains(hit) ? hit : nodes[0]));
-        var notes = nodes.Where(n => NoteCard.Is(n.Def)).ToList();
-        if (notes.Count > 0) menu.Add(WritingRow(notes, notes.Contains(hit) ? hit : notes[0], menu.Pop));
-        var tintable = nodes.Where(n => n.TakesTint() && S.CanTouch(n.Layer, n.Piece)).ToList();
-        if (tintable.Count > 0) menu.Add(TintRows(tintable, tintable.Contains(hit) ? hit : tintable[0], menu.Pop));
+        menu.Ticks(ticks);
+        void Block(string key)
+        {
+            foreach (var b in blocks.Where(b => b.Key == key)) b.Lay();
+        }
+        Block(AltitudeKey);
+        Block(SizesKey);
+        Block(SmokeKey);
+        Block(IntensityKey);
+        Block(WritingKey);
+        Block(TintKey);
         if (one is { IsDie: false, IsEffect: false }) PeopleRows(menu, one);
+    }
+
+    List<(string Key, Action Lay)> OptionBlocks(MenuCard menu, PieceNode hit, List<PieceNode> nodes)
+    {
+        var blocks = new List<(string Key, Action Lay)>();
+        void Block(string key, Func<Control> build) => blocks.Add((key, () => menu.Add(build(), key)));
+        var flyers = nodes.Where(n => !n.IsDie && !n.IsEffect).ToList();
+        if (flyers.Count > 0 && flyers.All(n => n.Piece.Flies)) Block(AltitudeKey, () => AltitudeRows(flyers, flyers.Contains(hit) ? hit : flyers[0]));
+        var alone = nodes.Count == 1 ? nodes[0] : null;
+        if (alone is { IsDie: false, IsEffect: false } && S.IsUmpire && S.CanTouch(alone.Layer, alone.Piece)) blocks.Add((SizesKey, () => ScaleRows(menu, alone)));
+        var smoky = nodes.Where(n => (n.IsEffect || n.Def?.Effect != null) && EffectKinds.HasSmokeSetting(n.EffectSpec)).ToList();
+        if (smoky.Count > 0) Block(SmokeKey, () => SmokeRows(smoky, smoky.Contains(hit) ? hit : smoky[0]));
+        if (nodes.All(n => (n.IsEffect || n.Def?.Effect != null) && EffectKinds.HasIntensity(n.EffectSpec)))
+            Block(IntensityKey, () => IntensityRows(nodes, nodes.Contains(hit) ? hit : nodes[0]));
+        var notes = nodes.Where(n => NoteCard.Is(n.Def)).ToList();
+        if (notes.Count > 0) Block(WritingKey, () => WritingRow(notes, notes.Contains(hit) ? hit : notes[0], menu.Pop));
+        var tintable = nodes.Where(n => n.TakesTint() && S.CanTouch(n.Layer, n.Piece)).ToList();
+        if (tintable.Count > 0) Block(TintKey, () => TintRows(tintable, tintable.Contains(hit) ? hit : tintable[0], menu.Pop));
+        return blocks;
     }
 
     List<MenuTick> OptionTicks(List<PieceNode> nodes)
     {
         var ticks = new List<MenuTick>();
-        void Tick(string text, bool on, Action action, string tip) => ticks.Add(new MenuTick(text, on, action, tip));
+        void Tick(string text, bool on, Action action, string tip, string key) => ticks.Add(new MenuTick(text, on, action, tip, key));
         void Option(List<PieceNode> some, string text, string option, bool on, bool setTo, string tip)
         {
-            if (some.Count > 0) Tick(text, on, () => SetOption(some, option, setTo), tip);
+            if (some.Count > 0) Tick(text, on, () => SetOption(some, option, setTo), tip, OptionKey + option);
         }
         var flyers = nodes.Where(n => !n.IsDie && !n.IsEffect).ToList();
         bool allFly = flyers.All(n => n.Piece.Flies);
@@ -526,6 +595,9 @@ sealed class MenuCards : HudPart
         Option(boxable, "Box-select", PieceOptions.NotBoxSelected, allBoxed, allBoxed, "Taken by a selection box dragged over it");
         bool allMeasured = nodes.All(n => n.Piece.MeasuresMoves);
         Option(nodes, "Move distance", PieceOptions.MeasuresMoves, allMeasured, !allMeasured, "Shows how far it is carried while held");
+        var turners = nodes.Where(n => !n.IsDie).ToList();
+        bool allKeep = turners.All(n => n.Piece.NoTurn);
+        Option(turners, LockRotation, PieceOptions.NoTurn, allKeep, !allKeep, "Keeps its facing when turned by hand; it can still be moved");
         var casters = nodes.Where(n => !n.IsEffect).ToList();
         bool allShadowed = casters.All(n => !n.Piece.NoShadow);
         Option(casters, "Shadow", PieceOptions.NoShadow, allShadowed, allShadowed, "Its shadow on the table, and the mark under it in flight");
@@ -542,7 +614,7 @@ sealed class MenuCards : HudPart
         {
             foreach (var k in kinds) if (pieces.IsFavourite(k) == allHearted) pieces.ToggleFavourite(k, rebuild: false);
             pieces.RebuildList();
-        }, "Favourites come first in the Pieces panel");
+        }, "Favourites come first in the Pieces panel", FavouriteKey);
         return ticks;
     }
 
