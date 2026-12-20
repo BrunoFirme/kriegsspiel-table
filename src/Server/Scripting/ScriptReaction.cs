@@ -15,4 +15,5 @@ sealed class ScriptReaction
     public bool HotkeysDirty, GlobalMenuDirty;
     public readonly HashSet<PieceScript> Ran = new();
     public bool GlobalRan;
+    public readonly Dictionary<string, (Say Line, int Pieces)> Faults = new();
 }

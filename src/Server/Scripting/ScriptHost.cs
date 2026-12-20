@@ -548,12 +548,24 @@ public sealed partial class ScriptHost
 
     internal void Error(string pieceId, string message, bool console = false)
     {
-        var name = pieceId.Length == 0 ? "the global script" : (_s.State.Find(Layers.Umpire, pieceId) is { } p ? (p.Label ?? _s.Store?.Def(p.Def)?.Name ?? pieceId) + $" ({pieceId})" : pieceId);
+        var piece = pieceId.Length == 0 ? null : _s.State.Find(Layers.Umpire, pieceId);
+        var name = pieceId.Length == 0 ? "the global script" : (piece is { } p ? (p.Label ?? _s.Store?.Def(p.Def)?.Name ?? pieceId) + $" ({pieceId})" : pieceId);
         if (console) { Print(message, "error", pieceId); return; }
         var line = $"Script error in {name}: {message}";
         Print(line, "error", pieceId, _feed.ErrorRaised(pieceId, message));
-        if (_reaction != null)
-            BestEffort.Try(() => Emit(new Say { Text = line, To = "u:", Color = "#f87" }));
+        if (_reaction is not { } r) return;
+        if (piece != null && r.Faults.TryGetValue(message, out var told))
+        {
+            r.Faults[message] = (told.Line, told.Pieces + 1);
+            told.Line.Text = $"Script error in {told.Pieces + 1} pieces: {message}";
+            return;
+        }
+        var say = new Say { Text = line, To = "u:", Color = "#f87" };
+        BestEffort.Try(() =>
+        {
+            Emit(say);
+            if (piece != null) r.Faults[message] = (say, 1);
+        });
     }
 
     internal void Report(string pieceId, string message) => Print(message, "error", pieceId);

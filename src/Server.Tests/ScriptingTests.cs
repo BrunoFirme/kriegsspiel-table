@@ -190,6 +190,29 @@ public class ScriptingTests
     }
 
     [Fact]
+    public void Pieces_failing_alike_in_one_command_are_told_in_one_line_that_counts_them()
+    {
+        using var t = new Table();
+        const string copied = "--[[Object base code]]\nfunction onObjectSpawn(o) end\n--[[Spawning object]]";
+        const int Alike = 40;
+        var like = t.Server.State.Find(U, P)!;
+        Command Laid(int i, string script)
+        {
+            var piece = like.Clone();
+            (piece.Id, piece.Script, piece.Pos) = ($"x-{i}", script, new Vec2(i, 3));
+            return new RestorePiece { Layer = U, Piece = piece };
+        }
+        var pasted = Enumerable.Range(0, Alike).Select(i => Laid(i, copied)).Append(Laid(Alike, "function on_load(s) error('boom') end")).ToList();
+        var res = t.Server.Handle(Table.Host, new Batch { Items = pasted });
+        Assert.DoesNotContain(res, o => o.Message is ErrorMessage);
+        var said = Errors(t).ToList();
+        Assert.Equal(2, said.Count);
+        Assert.Contains(said, s => s == $"Script error in {Alike} pieces: script refused: {ScriptSafety.KnownBlock}");
+        Assert.Contains(said, s => s.Contains($"x-{Alike}") && s.Contains("boom"));
+        Assert.Equal(2, t.Server.Record.Count(e => e.Text.StartsWith("Script error")));
+    }
+
+    [Fact]
     public void The_sandbox_has_no_load_io_require_or_system_os()
     {
         using var t = new Table();
