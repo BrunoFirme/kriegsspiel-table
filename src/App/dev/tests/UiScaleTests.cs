@@ -11,7 +11,7 @@ static class UiScaleTests
 
     static int At(float design, float size) => (int)MathF.Round(design * size, MidpointRounding.AwayFromZero);
 
-    static async Task Sized(TestRunner r, float scale, Func<Task> check)
+    internal static async Task Sized(TestRunner r, float scale, Func<Task> check)
     {
         Ui.InstallTheme();
         Ui.Watch(r.GetTree());
@@ -92,6 +92,33 @@ static class UiScaleTests
             Ui.SetScale(1.25f, r.GetTree().Root);
             r.AddChild(row);
             Shows(row, name, box, 1.25f);
+        });
+    }
+
+    const int ToldAtMost = 3;
+
+    [NodeTest]
+    static async Task Changing_the_size_tells_each_open_control_of_its_new_look_a_few_times_at_most(TestRunner r)
+    {
+        await Sized(r, 1f, async () =>
+        {
+            var plain = new Label { Text = "Plain" };
+            var bare = Ui.Bare(new Button { Text = "Bare" });
+            var twin = new Button { Text = "Twin" };
+            twin.AddThemeStyleboxOverride("normal", bare.GetThemeStylebox("normal"));
+            foreach (var shown in new Control[] { plain, bare, twin, new MenuButton { Text = "Menu" } }) r.AddChild(shown);
+            await r.Frame();
+            float padding = ThemeDB.GetDefaultTheme().GetStylebox("panel", "PopupMenu").ContentMarginLeft;
+            int plainTold = 0, bareTold = 0, twinTold = 0;
+            plain.ThemeChanged += () => plainTold++;
+            bare.ThemeChanged += () => bareTold++;
+            twin.ThemeChanged += () => twinTold++;
+            Ui.SetScale(1.5f, r.GetTree().Root);
+            Check.That(plainTold is > 0 and <= ToldAtMost, $"a plain label is told of its new look {plainTold} times");
+            Check.That(bareTold is > 0 and <= ToldAtMost, $"a button with boxes of its own is told {bareTold} times");
+            Check.That(twinTold is > 0 and <= ToldAtMost, $"a button sharing another's box is told {twinTold} times");
+            Check.Equal(At(10, 1.5f), (int)bare.GetThemeStylebox("normal").ContentMarginLeft, "and its boxes are at the new size");
+            Check.That(padding > 0 && At(padding, 1.5f) == (int)ThemeDB.GetDefaultTheme().GetStylebox("panel", "PopupMenu").ContentMarginLeft, "as is the box the theme gives every menu");
         });
     }
 

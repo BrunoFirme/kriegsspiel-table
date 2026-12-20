@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using KTable.Client;
 
@@ -54,12 +55,18 @@ public static partial class Ui
             foreach (var name in e.GetFontSizeList(type)) t.SetFontSize(name, type, Px(e.GetFontSize(name, type)));
         foreach (var type in e.GetStyleboxTypeList())
             foreach (var name in e.GetStyleboxList(type)) t.SetStylebox(name, type, Scaled((StyleBox)e.GetStylebox(name, type).Duplicate()));
+        var sized = new Dictionary<ulong, DpiTexture>();
         foreach (var type in e.GetIconTypeList())
             foreach (var name in e.GetIconList(type))
             {
                 var icon = (DpiTexture)e.GetIcon(name, type);
-                icon.BaseScale = Scale;
-                t.SetIcon(name, type, icon);
+                if (!sized.TryGetValue(icon.GetInstanceId(), out var shown))
+                {
+                    shown = (DpiTexture)icon.Duplicate();
+                    shown.BaseScale = Scale;
+                    sized[icon.GetInstanceId()] = shown;
+                }
+                t.SetIcon(name, type, shown);
             }
         if (_theme == null) _theme = MakeTheme();
         else _theme.MergeWith(MakeTheme());
@@ -67,6 +74,21 @@ public static partial class Ui
         ThemeDB.FallbackFontSize = Px(BaseFontSize);
         ThemeDB.FallbackBaseScale = Scale;
         ThemeDB.GetDefaultTheme().MergeWith(t);
+        _themeBoxes = null;
+    }
+
+    static HashSet<ulong>? _themeBoxes;
+
+    internal static bool ThemeHolds(StyleBox box)
+    {
+        if (_themeBoxes == null)
+        {
+            var theme = ThemeDB.GetDefaultTheme();
+            _themeBoxes = new HashSet<ulong>();
+            foreach (var type in theme.GetStyleboxTypeList())
+                foreach (var name in theme.GetStyleboxList(type)) _themeBoxes.Add(theme.GetStylebox(name, type).GetInstanceId());
+        }
+        return _themeBoxes.Contains(box.GetInstanceId());
     }
 
     static readonly Vector2 LeastRoom = new(1100, 600);
