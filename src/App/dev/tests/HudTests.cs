@@ -86,6 +86,24 @@ static class HudTests
     }
 
     [NodeTest]
+    static async Task A_full_log_takes_a_burst_of_lines_without_drawing_itself_whole_for_each(TestRunner r)
+    {
+        const int Burst = 2000;
+        var h = await Host(r);
+        var log = h.Hud.LogPanel;
+        for (int i = 0; i < LogPanel.MaxLines + LogPanel.TrimBlock; i++) log.Append("early " + i);
+        long before = log.Redrawn;
+        for (int i = 0; i < Burst; i++) log.Append("burst " + i);
+        long redrawn = log.Redrawn - before;
+        Check.That(redrawn <= Burst / LogPanel.TrimBlock + 1, $"{Burst} lines written to a full log draw it whole {redrawn} times");
+        Check.That(log.Kept >= LogPanel.MaxLines && log.Kept < LogPanel.MaxLines + LogPanel.TrimBlock, $"the log keeps its newest lines: {log.Kept}");
+        string shown = log.Text.GetParsedText();
+        Check.That(shown.Contains("burst 0\n") && shown.Contains("burst " + (Burst - 1)), "every line of the burst shows");
+        Check.That(!shown.Contains("early 0\n") && shown.Contains("early " + (LogPanel.MaxLines + LogPanel.TrimBlock - 1)), "the oldest lines have gone and the later ones stay");
+        await r.Frame();
+    }
+
+    [NodeTest]
     static async Task Next_turn_advances_the_clock_and_keeps_the_turn_in_the_history(TestRunner r)
     {
         var h = await Host(r);

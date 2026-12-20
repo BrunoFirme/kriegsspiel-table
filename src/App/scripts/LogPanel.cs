@@ -23,7 +23,7 @@ sealed record LogLine(LogKind Kind, string Bb, DateTime At, long GameSeconds, in
 sealed class LogPanel : HudPart
 {
     public const string Title = "Chat log";
-    public const int MaxLines = 5000;
+    public const int MaxLines = 5000, TrimBlock = 500;
     const string StampInk = "#a09c94", Everyone = "", Umpires = "u:";
     const float WideBy = 220;
 
@@ -72,6 +72,10 @@ sealed class LogPanel : HudPart
     bool _picked;
 
     public long Written { get; private set; }
+
+    public long Redrawn { get; private set; }
+
+    public int Kept => _lines.Count;
 
     public int Unread { get; private set; }
 
@@ -308,6 +312,7 @@ sealed class LogPanel : HudPart
 
     void Render()
     {
+        Redrawn++;
         _pickers.Forget();
         foreach (var line in _lines) _pickers.Note(line);
         _pickers.Offer(TurnName);
@@ -374,8 +379,8 @@ sealed class LogPanel : HudPart
         Written++;
         var line = new LogLine(kind, bb, DateTime.Now, S.View.Clock.Now, S.View.Clock.Turn, at, who, piece);
         _lines.Add(line);
-        bool trimmed = _lines.Count > MaxLines;
-        if (trimmed) _lines.RemoveAt(0);
+        bool trimmed = _lines.Count >= MaxLines + TrimBlock;
+        if (trimmed) _lines.RemoveRange(0, _lines.Count - MaxLines);
         if (_chips.TryGetValue(kind, out var chip) && !chip.Visible) chip.Visible = true;
         if (!Panel.Visible && kind is LogKind.Talk or LogKind.Speech or LogKind.Hotline)
         {
