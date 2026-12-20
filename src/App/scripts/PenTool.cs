@@ -146,7 +146,11 @@ sealed class PenTool
     public string ShapeHint() => ShapeKind == FillKind ? "Click an area to flood it with the ink" : "Drag the shape out, end to end or corner to corner, on the layer picked in the panel · Shift: a true circle or square, a line by 15°"
         + (ShapeKind == "ellipse" ? $" · a click lays a circle of radius {RangeRings.Words(CircleReach, _c.S.View.Calibration)}" : "");
 
-    public void PressDraw(Vec2 g) => _stroke = new() { g };
+    public void PressDraw(Vec2 g)
+    {
+        _stroke = new() { g };
+        _ruled = false;
+    }
     public void PressShape(Vec2 g, bool shift = false)
     {
         if (ShapeKind == FillKind)
@@ -235,6 +239,7 @@ sealed class PenTool
     public void MoveDraw(Vec2 g, bool straight = false)
     {
         if (_stroke == null) return;
+        _ruled = straight;
         if (straight) _stroke = new() { _stroke[0], KeptStraight(_stroke[0], g) };
         else _stroke.Add(g);
     }
@@ -304,7 +309,33 @@ sealed class PenTool
             var ph = _knotsKind == Polyline.CurvedArrow && !_drawings.DrawsSight ? Polyline.PathHead(body, PenWidth()) : null;
             if (ph != null) Ribbon.Draw(mesh, PenMaterial(), ph, PenWidth(), _c.SheetsTop + PreviewLift);
         }
+        if (Measuring) ReadInHand();
         DrawTip();
+    }
+
+    public bool Measuring;
+    bool _ruled;
+    const string InHandKey = Reading.Key + "-in-hand";
+    const double TracedPixels = 1, LeastRead = 0.01;
+
+    void ReadInHand()
+    {
+        if (_stroke is { Count: >= 2 } stroke)
+        {
+            if (_ruled) Reading.Straight(_c, InHandKey, stroke[0], stroke[^1], PreviewLift);
+            else Reading.Along(_c, InHandKey, Polyline.Thin(stroke, TracedPixels * PerPixel), stroke[^1], PreviewLift);
+        }
+        else if (_shapeA is { } from && _shapeB is { } to && (to - from).Length > LeastRead)
+        {
+            if (ShapeKind is "rect" or "ellipse")
+            {
+                var box = Polyline.ShapePoints("rect", from, to, _across);
+                Reading.Across(_c, InHandKey, new Vec2((from.X + to.X) / 2, (from.Z + to.Z) / 2), (box[1] - box[0]).Length, (box[2] - box[1]).Length, PreviewLift);
+            }
+            else Reading.Straight(_c, InHandKey, from, to, PreviewLift);
+        }
+        else if (PathInHand() is { Count: >= 2 } path)
+            Reading.Along(_c, InHandKey, Polyline.Smooth(_chain ? path : Polyline.Thin(path, ThinPixels * PerPixel), _knotsKind == Polyline.Area && path.Count >= 3), path[^1], PreviewLift);
     }
 
     StandardMaterial3D PenMaterial() =>

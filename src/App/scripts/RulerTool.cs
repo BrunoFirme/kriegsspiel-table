@@ -13,7 +13,6 @@ sealed class RulerTool
     public RulerTool(TableContext c, ToolOverlay overlay) { _c = c; _overlay = overlay; }
 
     public Vec2? A, B;
-    const double MinRise = 0.01;
 
     public void Press(Vec2? g) { A = g; B = g; }
 
@@ -28,15 +27,13 @@ sealed class RulerTool
     readonly List<Button> _pins = new();
     const float PinSize = 14, PinGap = 3, PinResting = 0.45f;
     static readonly Color LineInk = new(1f, 0.42f, 0.28f);
-    const string LiveKey = "ruler", PinnedKey = "ruler-pinned-", BearingSuffix = "-bearing";
+    const string LiveKey = Reading.Key, PinnedKey = Reading.Key + "-pinned-";
 
     static readonly List<double[]> NonePinned = new();
 
     List<double[]> Kept => _c.Settings.RulerPins.GetValueOrDefault(_c.S.View.ScenarioId) ?? NonePinned;
 
     public IReadOnlyList<(Vec2 A, Vec2 B)> Pinned => Kept.Select(p => (new Vec2(p[0], p[1]), new Vec2(p[2], p[3]))).ToList();
-
-    public static bool IsLabel(string key) => key.StartsWith(LiveKey, StringComparison.Ordinal);
 
     Button PinButton(int i)
     {
@@ -148,18 +145,16 @@ sealed class RulerTool
                 var p = At(a, dir, i * stepUnits);
                 Seg(At(p, perp, t), At(p, perp, -t));
             }
-        var mid = new Vec2((a.X + b.X) / 2, (a.Z + b.Z) / 2);
-        var ground = _c.S.Ground;
-        _c.Labels.Set(key, Coords.ToWorld(mid, y + (float)ground.At(mid)), cal ? $"{len:0.00} u" : Fmt.Distance(ground.Overland(a, b), _c.S.View),
-            cal ? new Color(0.6f, 0.95f, 1f) : new Color(1f, 0.95f, 0.85f), 15, new Vector2(0, -18), centered: true, plate: true);
-        if (!cal && len > 1e-6)
+        if (!cal)
         {
-            double bearing = c.CompassBearing(Mathf.RadToDeg((float)Math.Atan2(b.X - a.X, b.Z - a.Z)));
-            double rise = ground.At(b) - ground.At(a);
-            var heading = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:000}°", bearing);
-            if (Math.Abs(rise) >= MinRise) heading += $" · {(rise > 0 ? "up" : "down")} {Fmt.Distance(Math.Abs(rise), _c.S.View)}";
-            _c.Labels.Set(key + BearingSuffix, Coords.ToWorld(b, y + (float)ground.At(b)), heading,
-                new Color(1f, 0.82f, 0.6f), 13, new Vector2(14, -14), centered: false, plate: true);
+            Reading.Straight(_c, key, a, b, y);
+            return;
         }
+        var mid = new Vec2((a.X + b.X) / 2, (a.Z + b.Z) / 2);
+        _c.Labels.Set(key, Coords.ToWorld(mid, y + (float)_c.S.Ground.At(mid)), $"{len:0.00} u", CalibratingInk, CalibratingSize, AboveMiddle, centered: true, plate: true);
     }
+
+    static readonly Color CalibratingInk = new(0.6f, 0.95f, 1f);
+    static readonly Vector2 AboveMiddle = new(0, -18);
+    const int CalibratingSize = 15;
 }

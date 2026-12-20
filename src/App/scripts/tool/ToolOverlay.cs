@@ -26,7 +26,7 @@ sealed class ToolOverlay
     public void Redraw()
     {
         Mesh.ClearSurfaces();
-        _c.Labels.RemoveWhere(RulerTool.IsLabel);
+        _c.Labels.RemoveWhere(Reading.IsLabel);
         Drawing?.Invoke();
     }
 

@@ -142,14 +142,26 @@ public sealed class Ground
 
     const int OverlandSteps = 256;
 
-    public double Overland(Vec2 a, Vec2 b)
+    public double Overland(Vec2 a, Vec2 b) => Overland(a, b, OverlandSteps);
+
+    public double Overland(IReadOnlyList<Vec2> path)
+    {
+        double flat = 0, along = 0;
+        for (int i = 1; i < path.Count; i++) flat += (path[i] - path[i - 1]).Length;
+        if (!Any || flat <= 0) return flat;
+        for (int i = 1; i < path.Count; i++)
+            along += Overland(path[i - 1], path[i], Math.Max(1, (int)Math.Ceiling(OverlandSteps * (path[i] - path[i - 1]).Length / flat)));
+        return along;
+    }
+
+    double Overland(Vec2 a, Vec2 b, int steps)
     {
         double flat = (b - a).Length, along = 0, was = At(a);
         if (!Any || flat <= 0) return flat;
-        for (int i = 1; i <= OverlandSteps; i++)
+        for (int i = 1; i <= steps; i++)
         {
-            double t = i / (double)OverlandSteps, now = At(new Vec2(a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t));
-            along += Math.Sqrt(flat * flat / (OverlandSteps * (double)OverlandSteps) + (now - was) * (now - was));
+            double t = i / (double)steps, now = At(new Vec2(a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t));
+            along += Math.Sqrt(flat * flat / (steps * (double)steps) + (now - was) * (now - was));
             was = now;
         }
         return along;

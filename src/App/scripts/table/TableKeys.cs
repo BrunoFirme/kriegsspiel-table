@@ -68,7 +68,7 @@ sealed class TableKeys
         if (Table.AnyTextFocus()) return;
         if (k.Keycode == Key.Escape) { Escape(); return; }
         if (_c.Tool == Tool.Order && _router.Orders.Pressed(k)) return;
-        if (ToolSetAside ? _c.Settings.Keys.Is(k, "measureHold") : MeasureInstead(k)) return;
+        if (ToolSetAside || _pen.Measuring && k.Echo ? _c.Settings.Keys.Is(k, "measureHold") : MeasureInstead(k)) return;
         if (ScriptHotkey(k, up: false)) return;
         if (k.Keycode is Key.Enter or Key.KpEnter && StopRecording?.Invoke() == true) return;
         if (k.Keycode is Key.Enter or Key.KpEnter && _router.Box.On)
@@ -219,7 +219,10 @@ sealed class TableKeys
 
     bool MeasureInstead(InputEventKey k)
     {
-        if (!MeasuresFrom.Contains(_c.Tool) || Busy || !_c.Settings.Keys.Is(k, "measureHold")) return false;
+        if (!MeasuresFrom.Contains(_c.Tool) || Walking?.Invoke() == true || !_c.Settings.Keys.Is(k, "measureHold")) return false;
+        _pen.Measuring = _pen.Stroking || _pen.Shaping;
+        if (_pen.Measuring) return true;
+        if (Busy) return false;
         _setAside = _c.Tool;
         _c.SetTool(Tool.Ruler);
         return true;
@@ -227,7 +230,9 @@ sealed class TableKeys
 
     bool BackFromMeasuring(InputEventKey k)
     {
-        if (_setAside is not { } tool || !_c.Settings.Keys.Is(k, "measureHold")) return false;
+        if (!(ToolSetAside || _pen.Measuring) || !_c.Settings.Keys.Is(k, "measureHold")) return false;
+        _pen.Measuring = false;
+        if (_setAside is not { } tool) return true;
         _setAside = null;
         if (_c.Tool == Tool.Ruler) _c.SetTool(tool);
         return true;

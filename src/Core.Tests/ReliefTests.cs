@@ -97,6 +97,20 @@ public class ReliefTests : IDisposable
     }
 
     [Fact]
+    public void Overland_along_a_course_adds_up_its_legs_and_one_leg_reads_as_its_two_ends_do()
+    {
+        var steep = new Ground(new[] { Sheet("s1", height: 20) }, _ => Slope(11, 6, 0.1f));
+        Vec2 foot = new(-40, 0), half = new(0, 0), top = new(40, 0), aside = new(0, 15);
+        Assert.Equal(steep.Overland(foot, top), steep.Overland(new[] { foot, top }), 9);
+        Assert.Equal(steep.Overland(foot, top), steep.Overland(new[] { foot, half, top }), 6);
+        Assert.Equal(steep.Overland(foot, aside) + steep.Overland(aside, top), steep.Overland(new[] { foot, aside, top }), 6);
+        Assert.True(steep.Overland(new[] { foot, aside, top }) > (aside - foot).Length + (top - aside).Length);
+        Assert.Equal(130, Ground.Flat.Overland(new[] { new Vec2(0, 0), new Vec2(30, 0), new Vec2(30, 100) }), 6);
+        Assert.Equal(0, steep.Overland(new[] { foot }));
+        Assert.Equal(0, steep.Overland(Array.Empty<Vec2>()));
+    }
+
+    [Fact]
     public void A_turned_and_cropped_sheet_maps_points_both_ways()
     {
         var s = Sheet("s1", 10, -5, 40, 30, rot: 63);

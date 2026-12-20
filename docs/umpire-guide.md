@@ -325,7 +325,9 @@ change it, and the box takes a typed length. The rubber is as wide as the pen. A
 **Shift**+click, a plain click laying the last (on an area's first point it closes); **Backspace** takes a point back, and an area is washed in the ink. A click with the pen leaves a dot as wide as the pen. With **Shift**
 a drawn or ruled line keeps to steps of 15°, an ellipse is a circle and a rectangle a square. With the ellipse, a click
 lays a circle of the **Radius** set in the panel, in the scenario's distances. Hold **Tab** to have
-the ruler in hand while drawing; let go and the pen is back.
+the ruler in hand while drawing; let go and the pen is back. Held while a line is being drawn, **Tab** reads its
+length instead: a straight line with its bearing, a freehand line, a curve or an area along its course, a rectangle
+or an ellipse by its two sides.
 
 **Fill** is the bucket, as in the piece studio: a click floods the area round it with the ink, washed as an area is,
 and it erases and hides with its layer like any drawing. The drawings on the layers shown stop it, so a circle drawn
