@@ -18,7 +18,7 @@ sealed class RowGrip
     readonly Control _list;
     readonly string _tip;
     readonly Node _menus;
-    readonly List<Control> _rows = new();
+    readonly Dictionary<int, Control> _rows = new();
     ColorRect? _line;
     Control? _lifted;
     int? _over;
@@ -46,7 +46,6 @@ sealed class RowGrip
 
     public void Takes(Control row, int place)
     {
-        while (_rows.Count <= place) _rows.Add(row);
         _rows[place] = row;
         foreach (var c in row.GetChildren().OfType<Control>().Prepend(row))
         {
@@ -57,6 +56,10 @@ sealed class RowGrip
     }
 
     static bool Upper(Control row) => row.GetLocalMousePosition().Y < row.Size.Y / 2;
+
+    Control? Row(int place) => _rows.TryGetValue(place, out var row) && GodotObject.IsInstanceValid(row) && row.IsInsideTree() ? row : null;
+
+    float? Edge(int gap) => Row(gap) is { } under ? under.GetGlobalRect().Position.Y : Row(gap - 1)?.GetGlobalRect().End.Y;
 
     Variant Lift(Control row, int place, string name)
     {
@@ -106,7 +109,7 @@ sealed class RowGrip
 
     void ShowLine(int? gap)
     {
-        if (gap is not { } g || _rows.Count == 0 || !GodotObject.IsInstanceValid(_list))
+        if (gap is not { } g || !GodotObject.IsInstanceValid(_list) || Edge(g) is not { } edge)
         {
             if (_line != null && GodotObject.IsInstanceValid(_line)) _line.Visible = false;
             return;
@@ -116,7 +119,6 @@ sealed class RowGrip
             _line = new ColorRect { Color = Ui.Accent, TopLevel = true, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
             _list.AddChild(_line);
         }
-        var edge = g < _rows.Count ? _rows[g].GetGlobalRect().Position.Y : _rows[^1].GetGlobalRect().End.Y;
         var rows = _list.GetGlobalRect();
         float high = Ui.Px(LineHigh), inset = Ui.Px(LineInset);
         _line.GlobalPosition = new Vector2(rows.Position.X + inset, edge - high / 2);
@@ -128,8 +130,7 @@ sealed class RowGrip
     {
         if (_list.GetViewport()?.GuiIsDragging() == true)
         {
-            if (_over is { } place && place < _rows.Count && GodotObject.IsInstanceValid(_rows[place]) && _rows[place].GetGlobalRect().HasPoint(_rows[place].GetGlobalMousePosition()))
-                Mark(Upper(_rows[place]));
+            if (_over is { } place && Row(place) is { } row && row.GetGlobalRect().HasPoint(row.GetGlobalMousePosition())) Mark(Upper(row));
             return;
         }
         (_over, _carried) = (null, null);

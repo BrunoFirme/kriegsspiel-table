@@ -70,6 +70,34 @@ static class SheetStackTableTests
         Check.Equal("s2 s0 s1", string.Join(" ", Rows(h)), "undone, the stack is as it was");
     }
 
+    [NodeTest]
+    static async Task A_map_of_many_sheets_builds_only_the_rows_in_view_and_still_restacks_the_ones_out_of_it(TestRunner r)
+    {
+        const int Sheets = 300;
+        var h = await HudTests.Host(r, pieces: 0, sheets: Sheets);
+        h.Hud.Drawer.ShowPage("map");
+        h.Hud.Map.Rebuild();
+        await r.Frames(3);
+        var page = (ScrollContainer)h.Hud.Drawer.Pages["map"].page!;
+        Check.That(Rows(h).Count is > 0 and < Sheets / 2 && Rows(h)[0] == "s0", $"{Rows(h).Count} rows are built for {Sheets} sheets, from the top: {Rows(h).FirstOrDefault()}");
+        var named = RowOf(h, "s0");
+        Check.That(named.Size.X > page.Size.X / 2 && named.GetParentControl().Size.X > named.Size.X, $"a row fills the page and its name most of the row: {named.Size.X} of {page.Size.X}");
+        string last = "s" + (Sheets - 1);
+        page.ScrollVertical = (int)page.GetVScrollBar().MaxValue;
+        await r.Frames(3);
+        Check.That(Rows(h).Count < Sheets / 2 && Rows(h)[^1] == last && !Rows(h).Contains("s0"), $"scrolled down, the rows there are built: {string.Join(" ", Rows(h))}");
+        var carried = Variant.From("sheet-row:" + last);
+        Check.That(h.Hud.Map.SheetGrip!.Offered(0, true, carried) && DropLine(h) is null or { Visible: false }, "over a place whose row is not built no line is drawn");
+        h.Hud.Map.SheetGrip!.Dropped(0, true, carried);
+        await r.Frames(3);
+        page.ScrollVertical = 0;
+        await r.Frames(3);
+        Check.Equal(last + " s0 s1", string.Join(" ", Rows(h).Take(3)), "dropped over the top row, which was not built then, the bottom sheet heads the list");
+        h.Hud.Drawer.ShowPage("layers");
+        await r.Frames(2);
+        Check.Equal(0, Rows(h).Count, "with the page shut no row is built");
+    }
+
     static Button RowOf(HudTests.Rig h, string sheet) =>
         h.Hud.Drawer.Pages["map"].page!.FindChildren("*", "Button", true, false).OfType<Button>().Single(b => !b.IsQueuedForDeletion() && b.ToggleMode && b.Text == sheet);
 
