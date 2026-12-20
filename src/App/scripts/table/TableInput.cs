@@ -510,7 +510,7 @@ sealed class TableInput
                 if (g != null) _pen.MoveDraw(g.Value, mm.ShiftPressed);
                 break;
             case Tool.Shape:
-                if (g != null) _pen.MoveShape(g.Value, mm.ShiftPressed);
+                if (g != null) _pen.MoveShape(g.Value, mm.ShiftPressed, mm.AltPressed);
                 break;
             case Tool.Erase:
                 if (g != null) _pen.RubAt(g.Value);

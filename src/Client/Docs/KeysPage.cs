@@ -60,6 +60,7 @@ public static class KeysPage
             ($"{K("smaller")}  {K("larger")}  {K("statePrev")}  {K("stateNext")}", "in the formations tool: interval (with Shift, distance), ranks or abreast"),
             (K("measureHold"), "held: the ruler, until it is let go, from the select, turn / resize, formations and drawing tools; held while a line is being drawn: its length"),
             ("Shift while drawing", "a line by 15°, an ellipse a circle, a rectangle a square"),
+            ("Alt while drawing", "an ellipse or a rectangle grows from its centre"),
             (K("capture"), "capture a region to the clipboard"),
             (K("captureAgain"), "capture the same region again"),
             (K("sighting"), $"POV capture from the selected pieces; Ctrl+wheel or {K("smaller")} {K("larger")} set its reach"),

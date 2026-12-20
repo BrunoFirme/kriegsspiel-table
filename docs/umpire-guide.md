@@ -327,7 +327,8 @@ only what it passes over. The panel holds what the tool in hand takes (**Width**
 is a length on the map, the same at any zoom, a tenth of a map unit until you set it; Ctrl+wheel or **= / −**
 change it, and the box takes a typed length. The rubber is as wide as the pen. A curve or an area is dragged along its course and laid on release, or set bend by bend with
 **Shift**+click, a plain click laying the last (on an area's first point it closes); **Backspace** takes a point back, and an area is washed in the ink. A click with the pen leaves a dot as wide as the pen. With **Shift**
-a drawn or ruled line keeps to steps of 15°, an ellipse is a circle and a rectangle a square. With the ellipse, a click
+a drawn or ruled line keeps to steps of 15°, an ellipse is a circle and a rectangle a square. With **Alt** an ellipse or
+a rectangle grows from its centre, where the drag began. With the ellipse, a click
 lays a circle of the **Radius** set in the panel, in the scenario's distances. Hold **Tab** to have
 the ruler in hand while drawing; let go and the pen is back. Held while a line is being drawn, **Tab** reads its
 length instead: a straight line with its bearing, a freehand line, a curve or an area along its course, a rectangle
@@ -567,7 +568,7 @@ ground.
 - Painting: **Fill** colours the whole patch clicked, up to other ground types (a bare sheet whole), so a map starts
   with one click of grass; on its own kind it lays the patch afresh. While the scenario has a grid, **Stop at the grid**
   keeps it inside the cell clicked, so hexes are painted one by one. The **rectangle** and **ellipse** beside it paint a field, a wood or a pond in one drag
-  (**Shift** for a square or a circle, lined up with the view; a click with the ellipse paints a circle of the
+  (**Shift** for a square or a circle, lined up with the view; **Alt** from its centre; a click with the ellipse paints a circle of the
   **Radius**); the **polygon** paints the shape of its corners,
   clicked in turn and closed on the first or with a double-click (**Esc** drops it). Each shape is one undo.
   The brush is **Round**, **Square** or **Diamond**, for painting and for shaping alike.

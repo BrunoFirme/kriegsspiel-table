@@ -93,6 +93,41 @@ static class GroundLayerPaintTests
         h.S.Relief.Show(Rivers, true);
     }
 
+    static void HoldAlt(bool down)
+    {
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Alt, PhysicalKeycode = Key.Alt, Pressed = down });
+        Input.FlushBufferedEvents();
+    }
+
+    [NodeTest]
+    static async Task With_alt_a_painted_ellipse_grows_from_where_the_drag_began(TestRunner r)
+    {
+        var h = await Open(r);
+        var cfg = h.Table.Settings;
+        (cfg.ReliefMode, cfg.ReliefPaint) = ("paint:grass", "ellipse");
+        Vec2 from = new(0, 0), to = new(8, 6), inside = new(4, 3), mirrored = new(-4, -3);
+        var before = Relief(h);
+        h.Table.Relief.Press(from, false, false);
+        h.Table.Relief.Motion(to);
+        h.Table.Relief.Release();
+        await Landed(r, h, before);
+        Check.Equal(GroundKinds.Grass, h.S.Ground.KindAt(inside), "a plain drag paints the ellipse between its two ends");
+        Check.Equal(GroundKinds.None, h.S.Ground.KindAt(mirrored), "and nothing behind where it began");
+        before = Relief(h);
+        h.Table.Relief.Press(from, false, false);
+        try
+        {
+            HoldAlt(true);
+            h.Table.Relief.Motion(to);
+            h.Table.Relief.Release();
+        }
+        finally { HoldAlt(false); }
+        await Landed(r, h, before);
+        Check.Equal(GroundKinds.Grass, h.S.Ground.KindAt(mirrored), "with Alt the ellipse reaches as far behind where the drag began");
+        Check.Equal(GroundKinds.Grass, h.S.Ground.KindAt(from), "and holds the place it began at, its centre");
+        Check.Equal(GroundKinds.None, h.S.Ground.KindAt(new Vec2(-9, -7)), "no further than the drag went");
+    }
+
     [NodeTest]
     static async Task Removing_a_layer_takes_its_ground_off_every_sheet_and_one_undo_brings_both_back(TestRunner r)
     {

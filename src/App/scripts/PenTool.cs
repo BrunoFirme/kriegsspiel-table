@@ -116,6 +116,7 @@ sealed class PenTool
 
     List<Vec2>? _stroke;
     Vec2? _shapeA, _shapeB;
+    bool _fromCentre;
     Vec2 _across = new(1, 0);
     Vec2? _rubbedAt;
 
@@ -136,15 +137,28 @@ sealed class PenTool
 
     Vec2 KeptStraight(Vec2 from, Vec2 to) => _c.S.View.Calibration.Straightened(from, to, AngleStep);
 
-    Vec2 KeptEven(Vec2 from, Vec2 to) => ShapeKind is "rect" or "ellipse" ? Polyline.Squared(from, to, _across) : KeptStraight(from, to);
+    bool Boxed => ShapeKind is "rect" or "ellipse";
+
+    Vec2 KeptEven(Vec2 from, Vec2 to) => Boxed ? Polyline.Squared(from, to, _across) : KeptStraight(from, to);
+
+    Vec2 Corner(Vec2 pressed, Vec2 to) => _fromCentre && Boxed ? pressed - (to - pressed) : pressed;
+
+    List<Vec2> Shaped(Vec2 pressed, Vec2 to) => Polyline.ShapePoints(ShapeKind, Corner(pressed, to), to, _across);
 
     public string Hint() => (_drawings.DrawsSight ? Capital(Sighting.Traced(_sighting.LineKind)) : "Drag to draw on the layer picked in the panel · a click leaves a dot")
         + $" · Shift keeps the line straight, by 15° · hold {_c.Settings.Keys.Label("measureHold")} to measure";
 
     static string Capital(string words) => words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words[1..];
 
-    public string ShapeHint() => ShapeKind == FillKind ? "Click an area to flood it with the ink" : "Drag the shape out, end to end or corner to corner, on the layer picked in the panel · Shift: a true circle or square, a line by 15°"
-        + (ShapeKind == "ellipse" ? $" · a click lays a circle of radius {RangeRings.Words(CircleReach, _c.S.View.Calibration)}" : "");
+    const string OnLayer = " · on the layer picked in the panel";
+
+    public string ShapeHint() => ShapeKind switch
+    {
+        FillKind => "Click an area to flood it with the ink",
+        "ellipse" => $"Drag the ellipse out · Shift: a true circle · Alt: from the centre · a click lays a circle of radius {RangeRings.Words(CircleReach, _c.S.View.Calibration)}" + OnLayer,
+        "rect" => "Drag the rectangle out · Shift: a square · Alt: from the centre" + OnLayer,
+        _ => "Drag it out, end to end · Shift: by 15°" + OnLayer,
+    };
 
     public void PressDraw(Vec2 g)
     {
@@ -244,9 +258,9 @@ sealed class PenTool
         else _stroke.Add(g);
     }
 
-    public void MoveShape(Vec2 g, bool even = false)
+    public void MoveShape(Vec2 g, bool even = false, bool fromCentre = false)
     {
-        if (_shapeA is { } from) _shapeB = even ? KeptEven(from, g) : g;
+        if (_shapeA is { } from) (_shapeB, _fromCentre) = (even ? KeptEven(from, g) : g, fromCentre);
         else if (_knots != null && !_chain && (g - _knots[^1]).Length > SamePixels * PerPixel) _knots.Add(g);
     }
 
@@ -269,7 +283,7 @@ sealed class PenTool
             _c.S.Do(Laid(Circle(at, CircleRadius())));
         else if (_shapeA is { } sa && _shapeB is { } sb && (sb - sa).Length > 0.05)
         {
-            var body = Laid(Polyline.ShapePoints(ShapeKind, sa, sb, _across));
+            var body = Laid(Shaped(sa, sb));
             var head = _drawings.DrawsSight ? null : Polyline.ShapeHead(ShapeKind, sa, sb, PenWidth());
             _c.S.Do(head == null ? body : new Batch { Items = new List<Command> { body, Laid(head) } });
         }
@@ -292,7 +306,7 @@ sealed class PenTool
             Ribbon.Draw(mesh, PenMaterial(), _stroke, PenWidth(), _c.SheetsTop + PreviewLift);
         if (_shapeA is { } pa && _shapeB is { } pb && (pb - pa).Length > 0.01)
         {
-            Ribbon.Draw(mesh, PenMaterial(), Polyline.ShapePoints(ShapeKind, pa, pb, _across), PenWidth(), _c.SheetsTop + PreviewLift);
+            Ribbon.Draw(mesh, PenMaterial(), Shaped(pa, pb), PenWidth(), _c.SheetsTop + PreviewLift);
             if (!_drawings.DrawsSight && Polyline.ShapeHead(ShapeKind, pa, pb, PenWidth()) is { } hd) Ribbon.Draw(mesh, PenMaterial(), hd, PenWidth(), _c.SheetsTop + PreviewLift);
         }
         if (PathInHand() is { Count: >= 2 } path)
@@ -325,9 +339,10 @@ sealed class PenTool
             if (_ruled) Reading.Straight(_c, InHandKey, stroke[0], stroke[^1], PreviewLift);
             else Reading.Along(_c, InHandKey, Polyline.Thin(stroke, TracedPixels * PerPixel), stroke[^1], PreviewLift);
         }
-        else if (_shapeA is { } from && _shapeB is { } to && (to - from).Length > LeastRead)
+        else if (_shapeA is { } pressed && _shapeB is { } to && (to - pressed).Length > LeastRead)
         {
-            if (ShapeKind is "rect" or "ellipse")
+            var from = Corner(pressed, to);
+            if (Boxed)
             {
                 var box = Polyline.ShapePoints("rect", from, to, _across);
                 Reading.Across(_c, InHandKey, new Vec2((from.X + to.X) / 2, (from.Z + to.Z) / 2), (box[1] - box[0]).Length, (box[2] - box[1]).Length, PreviewLift);

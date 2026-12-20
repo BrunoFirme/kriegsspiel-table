@@ -81,6 +81,101 @@ static class PenPassTests
         t.Table.QueueFree();
     }
 
+    static Vec2 Middle(Stroke s) => new((s.Points.Min(p => p.X) + s.Points.Max(p => p.X)) / 2, (s.Points.Min(p => p.Z) + s.Points.Max(p => p.Z)) / 2);
+
+    static (double Wide, double Deep) Sides(Stroke s) => (s.Points.Max(p => p.X) - s.Points.Min(p => p.X), s.Points.Max(p => p.Z) - s.Points.Min(p => p.Z));
+
+    static Vector2 Screen(OfflineTable t, Vec2 p) => t.Table.Rig.Cam.UnprojectPosition(Coords.ToWorld(p));
+
+    static async Task Dragged(TestRunner r, Vector2 from, Vector2 to, bool alt)
+    {
+        const int Steps = 6;
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = from, GlobalPosition = from });
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = from, GlobalPosition = from, ButtonMask = MouseButtonMask.Left });
+        await r.Frame();
+        for (int i = 1; i <= Steps; i++)
+        {
+            var at = from.Lerp(to, i / (float)Steps);
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = (to - from) / Steps, ButtonMask = MouseButtonMask.Left, AltPressed = alt });
+            await r.Frame();
+        }
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = to, GlobalPosition = to, AltPressed = alt });
+        await r.Frames(2);
+    }
+
+    [NodeTest]
+    static async Task With_alt_an_ellipse_or_a_rectangle_grows_from_where_the_drag_began_and_shift_makes_it_a_circle_round_it(TestRunner r)
+    {
+        const string InHand = "ruler-in-hand";
+        const double Close = 1e-3;
+        var t = OfflineTable.Make(r, pieces: 0);
+        await r.Frame();
+        t.S.Do(new SetCalibration { UnitsPerMeter = 0.02, Units = Calibration.Metres });
+        t.Table.SetTool(Tool.Shape);
+        var pen = t.Table.Pen;
+        Vec2 centre = new(10, 10), to = new(18, 16), mirrored = centre - (to - centre);
+
+        pen.ShapeKind = "ellipse";
+        pen.PressShape(centre);
+        pen.MoveShape(to, fromCentre: true);
+        Tab(t, down: true);
+        await r.Frames(2);
+        Check.Equal("800 × 600 m", t.Table.Labels.TextOf(InHand), "held Tab reads the whole ellipse, both sides of its centre");
+        pen.ReleaseShape();
+        Tab(t, down: false);
+        await r.Frame();
+        var oval = Drawn(t).Single();
+        Check.That((Middle(oval) - centre).Length < Close, $"with Alt the ellipse lies round where the drag began: its middle is {Middle(oval).X:0.###}, {Middle(oval).Z:0.###}");
+        Check.That(Math.Abs(Sides(oval).Wide - 16) < Close && Math.Abs(Sides(oval).Deep - 12) < Close, $"as far to the other side as it was dragged: {Sides(oval).Wide:0.###} by {Sides(oval).Deep:0.###}");
+
+        pen.PressShape(centre);
+        pen.MoveShape(to, even: true, fromCentre: true);
+        pen.ReleaseShape();
+        await r.Frame();
+        var ring = Drawn(t).Last();
+        Check.That(ring.Points.All(p => Math.Abs((p - centre).Length - 8) < Close), $"with Shift too it is a true circle round the press: {ring.Points.Min(p => (p - centre).Length):0.###} to {ring.Points.Max(p => (p - centre).Length):0.###} from it");
+
+        pen.ShapeKind = "rect";
+        pen.PressShape(centre);
+        pen.MoveShape(to, fromCentre: true);
+        pen.ReleaseShape();
+        await r.Frame();
+        var box = Drawn(t).Last();
+        Check.That(box.Points.Any(p => (p - to).Length < Close) && box.Points.Any(p => (p - mirrored).Length < Close), "a rectangle with Alt has the pointer at one corner and as far beyond the press at the other");
+
+        pen.PressShape(centre);
+        pen.MoveShape(to, fromCentre: true);
+        pen.MoveShape(to);
+        pen.ReleaseShape();
+        await r.Frame();
+        var plain = Drawn(t).Last();
+        Check.That(plain.Points.Any(p => (p - centre).Length < Close) && plain.Points.All(p => (p - mirrored).Length > 1), "Alt let go mid-drag: the press is its corner again");
+
+        pen.ShapeKind = "line";
+        Check.That(!pen.ShapeHint().Contains("Alt", StringComparison.Ordinal), "the top line keeps Alt for the shapes it changes: " + pen.ShapeHint());
+        pen.PressShape(centre);
+        pen.MoveShape(to, fromCentre: true);
+        pen.ReleaseShape();
+        await r.Frame();
+        var line = Drawn(t).Last();
+        Check.That((line.Points[0] - centre).Length < Close && (line.Points[^1] - to).Length < Close, "a line with Alt still runs from the press to the pointer");
+
+        pen.ShapeKind = "ellipse";
+        Check.That(pen.ShapeHint().Contains("Alt: from the centre", StringComparison.Ordinal), "the top line names Alt: " + pen.ShapeHint());
+        Vector2 press = Screen(t, new Vec2(-14, -12)), let = Screen(t, new Vec2(-8, -9));
+        var pressed = t.Table.Ground(press) ?? throw new TestFailure("the press is over the table");
+        var reached = t.Table.Ground(let) ?? throw new TestFailure("the drag ends over the table");
+        await Dragged(r, press, let, alt: true);
+        var byMouse = Drawn(t).Last();
+        Check.That((Middle(byMouse) - pressed).Length < Close, $"dragged with the mouse and Alt held it lies round the press: middle {Middle(byMouse).X:0.###}, {Middle(byMouse).Z:0.###} against {pressed.X:0.###}, {pressed.Z:0.###}");
+        Check.That(Math.Abs(Sides(byMouse).Wide - 2 * Math.Abs(reached.X - pressed.X)) < Close, $"twice as wide as the drag: {Sides(byMouse).Wide:0.###}");
+        int laid = Drawn(t).Count;
+        await Dragged(r, press, let, alt: false);
+        Check.Equal(laid + 1, Drawn(t).Count, "the same drag without Alt lays one too");
+        Check.That((Middle(Drawn(t).Last()) - new Vec2((pressed.X + reached.X) / 2, (pressed.Z + reached.Z) / 2)).Length < Close, "corner to corner, as before");
+        t.Table.QueueFree();
+    }
+
     [NodeTest]
     static async Task With_the_ellipse_a_click_lays_a_circle_of_the_set_radius_in_the_scenarios_measure(TestRunner r)
     {

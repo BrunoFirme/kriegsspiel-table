@@ -406,7 +406,7 @@ sealed class ReliefTool
         if (Paint == "polygon") return new List<Vec2>(_corners) { at, _corners[0] };
         var a = _corners[0];
         var b = Input.IsKeyPressed(Key.Shift) ? Polyline.Squared(a, at, _across) : at;
-        return Polyline.ShapePoints(Paint, a, b, _across);
+        return Polyline.ShapePoints(Paint, Input.IsKeyPressed(Key.Alt) ? a - (b - a) : a, b, _across);
     }
 
     List<Vec2>? Clicked()
