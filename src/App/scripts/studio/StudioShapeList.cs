@@ -77,7 +77,7 @@ sealed class ShapeList
     {
         bool can = Canvas.Picked.CanRestack(forward);
         var b = new Button { CustomMinimumSize = Ui.Px(Step), TooltipText = tip, FocusMode = Control.FocusModeEnum.None, Disabled = !can, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        b.AddChild(new StudioIcon { Kind = icon });
+        b.AddChild(new StudioIcon { Kind = icon, Color = can ? Ui.Ink : Ui.Faint });
         b.Pressed += () => { if (Canvas.Picked.Restack(forward)) _s.RebuildToolPanel(); };
         return b;
     }

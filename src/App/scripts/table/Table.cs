@@ -694,8 +694,8 @@ public partial class Table : Node3D
             ReliefTool.Line => "Drag the line across the ground · it lays a band of the Width, finer cells under a narrow one · Alt+click takes what is there",
             ReliefTool.Curve => "Click along its course, then the last point again or double-click to lay a band of the Width · Backspace takes one back · Esc drops it",
             "fill" => "Click a patch of ground to fill it up to other ground types, or a bare sheet whole; on its own kind, lays it afresh · Alt+click takes what is there",
-            "rect" => "Drag the rectangle across the ground · Shift for a square · Alt from the centre",
-            "ellipse" => "Drag the ellipse across the ground · Shift for a circle · Alt from the centre · a click lays a circle of the Radius",
+            "rect" => "Drag the rectangle across the ground · Shift: a square · Alt: from the centre",
+            "ellipse" => "Drag the ellipse across the ground · Shift: a true circle · Alt: from the centre · a click lays a circle of the Radius",
             "polygon" => "Click the polygon's corners, then the first again or double-click to close it · Backspace takes one back · Esc drops it",
             _ => "Drag over a sheet to paint the ground · Shift+click goes straight on from the last stroke · Alt+click takes what is there · = and − or Ctrl+wheel size the brush",
         };

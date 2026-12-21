@@ -251,7 +251,7 @@ internal static class EffectLayerForms
         var r = new EffectRows(i.Section(page, "Emission"));
         r.Choice("Picture", "What each particle is drawn as", Sprites, p.Sprite, v => edit(x => x.Sprite = v));
         r.Number("Count", fed ? "How many each shot gives off at a time" : "How many there are at a time", p.Amount, v => edit(x => x.Amount = (int)Math.Round(v)), 1, 900);
-        r.Number("Lives", "Seconds each one lasts", p.Life, v => edit(x => x.Life = v), 0.05, 120);
+        r.Number("Lasts", "Seconds each one lasts", p.Life, v => edit(x => x.Life = v), 0.05, 120);
         if (!fed)
         {
             r.Slide("At once", "0 gives them off steadily, 1 all together at the start of each round", p.Burst, 0, 1, v => edit(x => x.Burst = v));

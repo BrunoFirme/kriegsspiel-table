@@ -48,7 +48,7 @@ internal sealed class StudioLayersPanel
             var b =
                 new Button { CustomMinimumSize = Ui.Px(30, 28), TooltipText = tip, FocusMode = Control.FocusModeEnum.None, Disabled = !enabled,
                     SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            b.AddChild(new StudioIcon { Kind = icon });
+            b.AddChild(new StudioIcon { Kind = icon, Color = enabled ? Ui.Ink : Ui.Faint });
             b.Pressed += a;
             row.AddChild(b);
             return b;

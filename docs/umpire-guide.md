@@ -694,7 +694,7 @@ its course and let go, or **Shift+click** its corners and click the last; **Back
 - **Walls** go round what is built, and the map's age says which there are. In every age **Walled** fences a
   village with a palisade and gives a town (large, or with **Houses** high) a wall with towers, a gatehouse
   where each road or street passes and a ditch outside; the wall keeps to dry, buildable ground. A walled
-  **Japanese** town has a moated castle in its middle instead, a walled **Rus'** town a kremlin in a palisade and a
+  **Japanese** town has a moated castle in its middle instead, a walled **Rus'** town a kremlin in a palisade, a walled **Tribal** town an earth bank with a palisade on it, open at its gates, and a
   **Mongol** camp a ring of carts. In the **18th-century survey** and **Staff
   sheet** styles **Bastioned** fits a trace of bastions round the town, with its ditch, ravelins and glacis,
   and a gate with a bridge where each main street leaves. In the **Modern** style the choice is **Defended**:
@@ -718,11 +718,11 @@ its course and let go, or **Shift+click** its corners and click the last; **Back
   **Hedge** and **Fence**. Drag the course and let go, or Shift+click its corners and click the last; letting go or
   clicking on its start closes it. A stone wall is laid in straight legs with **Towers**: **None**, **Few** at its
   corners, ends and gates, or **Many** along it too. Palisades, hedges and fences keep the curve you drew. A gate opens
-  where a road crosses it, houses under it make way, it stops at water, and **Ditch** digs a ditch outside it. Closed
+  where a road crosses it, houses under it make way, it stops at water, and **Ditch** digs a ditch outside it. An arrow points out of a wall's outside while you draw it and when it is picked: outwards on a closed wall, away from a town it stands by, otherwise the left of its course. Closed
   round a town, a wall or palisade becomes the town's wall; one drawn from the town's wall and back to it takes in the
   ground between, and the old stretch stays as an inner wall. An end drawn onto another wall joins it. Pick a wall to
   change its **Kind**, **Towers** and **Ditch**, to open or close a **Gate** and stand or take down a **Tower** where you
-  click; drag a corner to move it, the middle of a side for a new corner, or a corner onto the next to take it out. A
+  click; drag a corner to move it, the middle of a side for a new corner, a corner onto the next to take it out, or a gatehouse along its wall to move its gate. A
   town's own wall picks the same way, in the **Wall** section of the picked town.
 - A place takes its living from the land round it. On a river: a fishermen's row with boats, nets and racks,
   a ferry where the water is wide and unbridged, the mill where the stream falls, tanner and dyer by the bank.

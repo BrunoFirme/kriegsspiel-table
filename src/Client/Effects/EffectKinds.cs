@@ -37,7 +37,7 @@ public static class EffectKinds
         ("javelins", "Javelins", "Javelins or pila thrown in low over the back edge, sticking where they land; in volleys, in turn along the front or at will"),
         ("slingstones", "Sling stones", "Slingers' shot whipping in flat over the back edge and kicking up the dirt; in volleys, in turn along the front or at will"),
         ("rockfall", "Falling rocks", "Rocks dropped from a wall or tumbling off a crag, crashing down in dust and rolling on towards the front edge"),
-        (EffectDef.LayersKind, "Layers", "Its own layers: particles, shots, beams, shells and lights, each set as wanted"),
+        (EffectDef.LayersKind, "Layers", "Its own layers: particles, shots, beams, shells and lights"),
     };
 
     public static bool Fires(EffectDef e) => e.Layered ? LayeredEffect.Fires(e) : e.Kind is "cannon" or "burst" or "spray" or "barrage" or "rocket" or "flare" or "column" or "broadside" or "firearrows" or "stones" or "rockfall"

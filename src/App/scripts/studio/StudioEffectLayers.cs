@@ -76,7 +76,7 @@ internal sealed class EffectLayersPanel
     Control Row(string name, string kind, int depth, int layer, string part, int at, bool? shown, Action<bool>? show)
     {
         bool on = _pick.Is(layer, part, at);
-        var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop, TooltipText = kind };
+        var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
         panel.AddThemeStyleboxOverride("panel", Ui.Box(new Color(1, 1, 1, on ? Picked : Resting), 3, 4, 2));
         var row = new HBoxContainer { CustomMinimumSize = Ui.Px(0, RowTall) };
         row.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Tight));
@@ -117,7 +117,7 @@ internal sealed class EffectLayersPanel
             {
                 CustomMinimumSize = Ui.Px(30, 28), TooltipText = tip, FocusMode = Control.FocusModeEnum.None, Disabled = !enabled, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             };
-            b.AddChild(new StudioIcon { Kind = icon });
+            b.AddChild(new StudioIcon { Kind = icon, Color = enabled ? Ui.Ink : Ui.Faint });
             b.Pressed += press;
             ops.AddChild(b);
             return b;

@@ -31,8 +31,8 @@ live over the network or kept to yourself.
 
 1. **Scenarios → Open** on the scenario an import brought, or **New blank scenario…** for an empty table
    (**Settings → Table → New scenarios** sets the backdrop and surface it starts with).
-2. **Map** drawer: add map sheets (pictures or web links), drag each into place and lock it; **No scale** on the top
-   bar makes the ruler read real distances.
+2. **Map** drawer: add map sheets (pictures or web links), drag each into place and lock it; click **No scale** on the top
+   bar to set the map's scale, so the ruler reads real distances.
 3. **Pieces** panel: every pack on this PC is listed. Drag a piece onto the table (Shift keeps placing); placing from
    a pack brings it into the game for everyone at the table. The table saves itself.
 4. **Q / E** turn, **= / −** size, **[ ]** step, the wheel zooms; right-click a piece or the table for the rest.
