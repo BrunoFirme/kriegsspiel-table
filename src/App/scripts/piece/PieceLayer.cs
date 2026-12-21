@@ -168,9 +168,13 @@ sealed class PieceLayer
         if (y > 0)
         {
             if (n.Piece.Locked) return null;
-            if (Supported(n, pos, new[] { Coords.ToWorld(pos) }, y, stack, gap, out var rest)) return rest;
-            var middle = KTable.Client.Hand.Footing<PieceNode>.Middle(n, pos, rotDeg).Select(q => Coords.ToWorld(q)).ToList();
-            if (Supported(n, pos, middle, y, stack, gap, out rest)) return rest;
+            var middle = new[] { Coords.ToWorld(pos) };
+            if (HeldUp(n, pos, middle, y, out var rest)) return rest;
+            var footing = KTable.Client.Hand.Footing<PieceNode>.Middle(n, pos, rotDeg).Select(q => Coords.ToWorld(q)).ToList();
+            if (HeldUp(n, pos, footing, y, out rest)) return rest;
+            if (OverOneInMotion(n, pos, middle) || OverOneInMotion(n, pos, footing)) return null;
+            if ((Beneath(n, pos, middle, y, stack) ?? Beneath(n, pos, footing, y, stack)) is { } below)
+                return below.HasFloors ? null : new Resting(below.TopAt(Coords.ToWorld(pos)) + gap, below.Up);
         }
         if (lies) return new Resting((float)ground.DrawnAt(n.MiddleAt(pos, rotDeg)) + GroundFit.Clearance, Vector3.Up, OnGround: true);
         if (stack == 0 && n.Def is { Below: > 0 }) return new Resting(Highest(ground, n.MiddleAt(pos, rotDeg), rotDeg, n.Footprint * (n.HasFloors ? 1 : BuildingCore)), Vector3.Up);
@@ -179,18 +183,18 @@ sealed class PieceLayer
         return new Resting((float)seat.Y + gap + n.StackRise(stack), up);
     }
 
-    bool Supported(PieceNode n, Vec2 pos, IReadOnlyList<Vector3> at, double y, int stack, float gap, out Resting? rest)
+    bool HeldUp(PieceNode n, Vec2 pos, IReadOnlyList<Vector3> at, double y, out Resting? rest)
     {
-        rest = null;
         var (under, top) = Under(n, pos, at, y);
-        if (under != null)
-        {
-            if (under.Tilted) rest = new Resting(top, under.Up);
-            return true;
-        }
-        if (Beneath(n, pos, at, y, stack) is not { } below) return false;
-        if (!below.HasFloors) rest = new Resting(below.TopAt(Coords.ToWorld(pos)) + gap, below.Up);
-        return true;
+        rest = under is { Tilted: true } ? new Resting(top, under.Up) : null;
+        return under != null;
+    }
+
+    bool OverOneInMotion(PieceNode n, Vec2 pos, IReadOnlyList<Vector3> at)
+    {
+        foreach (var o in Grid.Near(pos))
+            if (o != n && o.Placed && o.Layer == n.Layer && !o.IsDie && !o.IsEffect && !o.Piece.PassesThrough && Highest(o, at) != null) return true;
+        return false;
     }
 
     static float? Highest(PieceNode o, IReadOnlyList<Vector3> at)

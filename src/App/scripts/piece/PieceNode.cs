@@ -294,6 +294,8 @@ public partial class PieceNode : Node3D
 
     public float LandingY(Vec2 pos, double rotDeg, double storedY) => RestAt(pos, rotDeg, storedY, 0).Y;
 
+    public float RidingY(Vec2 pos, double rotDeg, double storedY) => BaseAt(pos, rotDeg, storedY, 0);
+
     Basis _tilt = Basis.Identity;
     public Vector3 Up => _tilt * Vector3.Up;
     public bool Tilted => _tilt != Basis.Identity;

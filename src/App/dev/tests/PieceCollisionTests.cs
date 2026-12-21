@@ -119,4 +119,93 @@ static class PieceCollisionTests
         Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
         t.Table.QueueFree();
     }
+
+    const float BoardThick = 0.1f, BlockThick = 0.6f, Felt = 0.03f, Close = 0.02f;
+    const int LandingFrames = 60;
+
+    static void Stackable(PackageStore store)
+    {
+        var pack = new PackManifest { Id = "test.stack", Name = "Stack" };
+        store.RegisterDef(pack, new PieceDef { Id = "board", Name = "Board", Size = new Size2(5, 3), Thickness = BoardThick });
+        store.RegisterDef(pack, new PieceDef { Id = "block", Name = "Block", Size = new Size2(1, 1), Thickness = BlockThick });
+        store.RegisterDef(pack, new PieceDef { Id = "chit", Name = "Chit", Size = new Size2(0.6, 0.6), Thickness = 0.05 });
+    }
+
+    static void LiesOn(OfflineTable t, string over, string under, string when)
+    {
+        float drawn = t.Node(over).Position.Y, top = t.Node(under).TopY;
+        Check.That(Mathf.Abs(drawn - top) < Close, $"{when} the {over} is drawn on the {under}: at {drawn:0.###}, the {under}'s top is {top:0.###}");
+    }
+
+    [NodeTest]
+    static async Task A_piece_resting_on_a_thick_piece_by_its_edge_is_drawn_on_it_not_on_the_board_under_its_middle(TestRunner r)
+    {
+        var t = OfflineTable.Make(r, pieces: 0, prepare: Stackable, arrange: g => g.Layers[Layers.Umpire] = new List<PieceInstance>
+        {
+            new() { Id = "chit", Def = "chit", Pos = new Vec2(10, 0) },
+            new() { Id = "board", Def = "board", Pos = new Vec2(0, 0) },
+            new() { Id = "block", Def = "block", Pos = new Vec2(20, 0) },
+        });
+        await r.Frames(2);
+        await Carry(r, t, new[] { "chit" }, new Vec2(10, 0), new Vec2(20.56, 0));
+        Check.That(Mathf.Abs((float)t.Node("chit").Piece.Y - BlockThick) < Close, $"set over the block's edge the chit rests on it: y {t.Node("chit").Piece.Y}");
+        LiesOn(t, "chit", "block", "with the bare table under its middle");
+        await Carry(r, t, new[] { "block" }, new Vec2(20, 0), new Vec2(0, 0));
+        Check.That(Mathf.Abs((float)t.Node("chit").Piece.Y - BlockThick - BoardThick) < Close, $"the chit rode the block onto the board: y {t.Node("chit").Piece.Y}");
+        LiesOn(t, "block", "board", "carried onto the board");
+        LiesOn(t, "chit", "block", "with the board under its middle");
+        t.Table.Rebuild();
+        await r.Frames(3);
+        LiesOn(t, "chit", "block", "after the table is drawn afresh, as a load does,");
+        await Carry(r, t, new[] { "chit" }, new Vec2(0.56, 0), new Vec2(10, 0));
+        await Carry(r, t, new[] { "chit" }, new Vec2(10, 0), new Vec2(0.56, 0));
+        LiesOn(t, "chit", "block", "set down there by hand");
+        Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+        t.Table.QueueFree();
+    }
+
+    [NodeTest]
+    static async Task Pieces_lying_on_a_piece_carried_a_short_way_or_set_down_where_it_was_come_down_with_it(TestRunner r)
+    {
+        var t = OfflineTable.Make(r, pieces: 0, prepare: Stackable, arrange: g => g.Layers[Layers.Umpire] = new List<PieceInstance>
+        {
+            new() { Id = "board", Def = "board", Pos = new Vec2(0, 0) },
+            new() { Id = "block", Def = "block", Pos = new Vec2(0.5, 0.2), Y = BoardThick },
+            new() { Id = "chit", Def = "chit", Pos = new Vec2(0.5, 0.2), Y = BoardThick + BlockThick },
+        });
+        await r.Frames(2);
+        await Carry(r, t, new[] { "board" }, new Vec2(-2, 1), new Vec2(-1.6, 1));
+        Check.That(Mathf.Abs((float)t.Node("block").Piece.Pos.X - 0.9f) < Close, $"the block rode the board: at {t.Node("block").Piece.Pos}");
+        Check.That(Mathf.Abs(t.Node("board").Position.Y - Felt) < Close, $"the board is back on the table: {t.Node("board").Position.Y}");
+        LiesOn(t, "block", "board", "carried a short way");
+        LiesOn(t, "chit", "block", "carried a short way");
+        t.Table.Selection.Set(new[] { "board" });
+        t.Table.Hand.Lift(new Vec2(-1.6, 1));
+        await r.Seconds(0.25);
+        Check.That(t.Node("block").Position.Y > 1, $"lifted with the board the block hangs in the hand: {t.Node("block").Position.Y}");
+        t.Table.Hand.Drop();
+        await r.Seconds(0.8);
+        LiesOn(t, "block", "board", "set down where it was");
+        LiesOn(t, "chit", "block", "set down where it was");
+        await Carry(r, t, new[] { "board" }, new Vec2(-1.6, 1), new Vec2(8, 1));
+        LiesOn(t, "block", "board", "carried far");
+        LiesOn(t, "chit", "block", "carried far");
+        var from = t.Node("block").Piece.Pos;
+        t.Table.Selection.Set(new[] { "block" });
+        t.Table.Hand.Start(from);
+        t.Table.Hand.Move(new Vec2(from.X + 9, from.Z));
+        await r.Seconds(0.25);
+        t.Table.Hand.Drop();
+        float sunk = 0;
+        for (int i = 0; i < LandingFrames; i++)
+        {
+            await r.Frame();
+            sunk = Mathf.Max(sunk, t.Node("block").TopY - t.Node("chit").Position.Y);
+        }
+        Check.That(sunk < Close, $"coming down far away the chit never sinks into the block it rides: by {sunk:0.###}");
+        Check.That(Mathf.Abs(t.Node("block").Position.Y - Felt) < Close, $"the block came down on the bare table: {t.Node("block").Position.Y}");
+        LiesOn(t, "chit", "block", "carried off the board");
+        Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+        t.Table.QueueFree();
+    }
 }

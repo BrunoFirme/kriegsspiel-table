@@ -386,6 +386,7 @@ sealed partial class Carry : IHeldPieces
         var landing = new Landing<PieceNode>(_footing, held, Hand, _snapping ? 0 : SlideAtMost);
         var moved = new List<(PieceNode n, MovePiece m)>();
         var landed = new List<(PieceNode n, bool onPiece, double after)>();
+        var inHand = held.ToHashSet();
         float drop = 0;
         foreach (var h in held)
         {
@@ -393,7 +394,8 @@ sealed partial class Carry : IHeldPieces
             var m = landing.Move(h);
             var hung = h.Node.Position;
             var turn = h.Node.RestingTurn(m.Pos, m.RotDeg, m.Y);
-            h.Node.Preview(m.Pos, h.Rot, h.Node.Piece.Scale, h.Node.LandingY(m.Pos, m.RotDeg, m.Y));
+            bool rides = m.Y > 0 && h.Parent != null && inHand.Contains(h.Parent);
+            h.Node.Preview(m.Pos, h.Rot, h.Node.Piece.Scale, rides ? h.Node.RidingY(m.Pos, m.RotDeg, m.Y) : h.Node.LandingY(m.Pos, m.RotDeg, m.Y));
             drop = Mathf.Max(drop, hung.Y - h.Node.Position.Y);
             landed.Add((h.Node, m.Y > 0.01, Fall(h.Node, hung, turn)));
             moved.Add((h.Node, m));
