@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Godot;
@@ -37,7 +38,7 @@ static class RaisedTextures
             albedo.Add(a);
             normal.Add(n);
         }
-        _making = Task.Run<Made?>(() => Prepared(albedo, normal));
+        _making = Assets.Worker<Made?>(() => Prepared(albedo, normal));
     }
 
     public static void Lay(params ShaderMaterial[] materials)
@@ -66,11 +67,14 @@ static class RaisedTextures
         return new Made(Packed(albedo), Packed(normal), means, Grain());
     }
 
-    internal static List<Image> Packed(List<Image> images)
+    internal static List<Image> Packed(List<Image> images) => Packed(images, () => Assets.Quitting);
+
+    internal static List<Image> Packed(List<Image> images, Func<bool> stopped)
     {
         var packed = new List<Image>(images.Count);
         foreach (var image in images)
         {
+            if (stopped()) return images;
             var rgba = (Image)image.Duplicate();
             rgba.Convert(Image.Format.Rgba8);
             if (BlockCompress.Compress(rgba, false) is not { } done) return images;

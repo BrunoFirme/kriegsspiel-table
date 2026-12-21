@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Threading.Tasks;
 using Godot;
 using KTable.Client;
 using KTable.Core.Model;
@@ -140,7 +139,7 @@ sealed class TableBackdrop
 
     void Load(int generation, string path)
     {
-        Task.Run(() =>
+        Assets.Worker(() =>
         {
             Packed? packed = null;
             try { packed = Pack(path); }

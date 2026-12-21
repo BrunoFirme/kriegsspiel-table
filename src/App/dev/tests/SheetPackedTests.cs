@@ -68,6 +68,13 @@ static class SheetPackedTests
         return again;
     }
 
+    static long WorkBegun()
+    {
+        RaisedTextures.Start();
+        GroundPhotos.Start();
+        return Assets.WorkersBegun;
+    }
+
     [NodeTest]
     static async Task A_map_picture_built_once_is_kept_and_shown_again_without_being_built(TestRunner r)
     {
@@ -77,11 +84,13 @@ static class SheetPackedTests
         await Kept(r, h, 0);
         await Kept(r, h, node.Picture.Coarsest);
         int built = SheetPicture.Composed, reused = SheetPicture.Reused;
+        long begun = WorkBegun();
         var again = await LaidAgain(r, h, node);
         Check.Equal(0, again.Picture!.Level, "at full detail again");
         Check.Equal(built, SheetPicture.Composed, "nothing is built from its tiles the second time");
         int read = SheetPicture.Reused - reused;
         Check.That(read is 1 or 2, $"only kept pictures are read, the size the view calls for and the whole: {read} read");
+        Check.Equal((long)read, Assets.WorkersBegun - begun, "each read is work a quit waits for");
         Check.That(again.Picture.Shape == node.Picture.Shape && again.Picture.HasAlpha == node.Picture.HasAlpha, "and it is the picture it was");
     }
 
@@ -94,12 +103,14 @@ static class SheetPackedTests
         await Kept(r, h, node.Picture!.Coarsest);
         long whole = new FileInfo(file).Length;
         using (var cut = new FileStream(file, FileMode.Open, System.IO.FileAccess.Write, FileShare.None)) cut.SetLength(whole / 2);
-        int built = SheetPicture.Composed;
+        int built = SheetPicture.Composed, reused = SheetPicture.Reused;
+        long begun = WorkBegun();
         var again = await LaidAgain(r, h, node);
         Check.Equal(0, again.Picture!.Level, "the sheet still comes to full detail");
         Check.Equal(built + 1, SheetPicture.Composed, "built from its tiles once more");
         for (int i = 0; i < LoadFrames && new FileInfo(file).Length != whole; i++) await r.Frame();
         Check.Equal(whole, new FileInfo(file).Length, "and the whole picture is kept in place of the half");
+        Check.Equal((long)(SheetPicture.Reused - reused + 2), Assets.WorkersBegun - begun, "the reads, the build and the keeping are each work a quit waits for");
     }
 
     [NodeTest]

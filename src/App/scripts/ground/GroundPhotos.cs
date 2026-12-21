@@ -33,7 +33,7 @@ static class GroundPhotos
             }
             albedo.Add(a);
         }
-        _making = Task.Run<Made?>(() => Prepared(albedo));
+        _making = Assets.Worker<Made?>(() => Prepared(albedo));
     }
 
     public static bool Lay()

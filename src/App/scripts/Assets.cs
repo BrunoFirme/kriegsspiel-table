@@ -51,6 +51,40 @@ public sealed class Assets
     readonly ConcurrentQueue<(string key, Image? img)> _ready = new();
     static readonly SemaphoreSlim Decoders = new(3);
     public static volatile bool Quitting;
+    const int WorkersWaitMs = 2000;
+    static int _workers;
+    static long _workersBegun;
+    internal static long WorkersBegun => Interlocked.Read(ref _workersBegun);
+
+    public static Task Worker(Action work) => Worker(() => { work(); return true; });
+
+    public static Task<T> Worker<T>(Func<T> work)
+    {
+        Began();
+        return Task.Run(() =>
+        {
+            try { return work(); }
+            finally { Interlocked.Decrement(ref _workers); }
+        });
+    }
+
+    public static Task Worker(Func<Task> work)
+    {
+        Began();
+        return Task.Run(async () =>
+        {
+            try { await work(); }
+            finally { Interlocked.Decrement(ref _workers); }
+        });
+    }
+
+    static void Began()
+    {
+        Interlocked.Increment(ref _workers);
+        Interlocked.Increment(ref _workersBegun);
+    }
+
+    internal static bool WorkersDone(int millis) => SpinWait.SpinUntil(() => Volatile.Read(ref _workers) == 0, millis);
 
     public static void Quiesce()
     {
@@ -58,6 +92,7 @@ public sealed class Assets
         int got = 0;
         for (int i = 0; i < 3; i++) if (Decoders.Wait(700)) got++;
         for (int i = 0; i < got; i++) Decoders.Release();
+        WorkersDone(WorkersWaitMs);
     }
     long _frame;
     public int TileCap { get; set; } = 1400;

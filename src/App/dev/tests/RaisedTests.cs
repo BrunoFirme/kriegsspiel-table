@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 using KTable.Core.Model;
@@ -829,6 +830,34 @@ static class RaisedTests
         Check.That(ReferenceEquals(RaisedTextures.Packed(mixed)[1], bare) && RaisedTextures.Packed(mixed)[0].GetFormat() == Image.Format.Rgb8, "a set that cannot all be packed stays as it was, so the array keeps one format");
         var layers = new Texture2DArray();
         Check.Equal(Error.Ok, layers.CreateFromImages(new Godot.Collections.Array<Image>(packed)), "the packed pictures make a texture array");
+        await r.Frames(1);
+    }
+
+    [NodeTest]
+    static async Task A_quit_stops_the_packing_and_waits_for_work_still_calling_the_engine(TestRunner r)
+    {
+        var pictures = new List<Image> { Image.CreateEmpty(64, 64, true, Image.Format.Rgb8), Image.CreateEmpty(64, 64, true, Image.Format.Rgb8) };
+        int asked = 0;
+        var cut = RaisedTextures.Packed(pictures, () => ++asked > 1);
+        Check.That(ReferenceEquals(cut, pictures) && asked == 2, $"packing stops before the next picture once a quit is asked: asked {asked} times");
+        Check.That(Assets.WorkersDone(10000), "nothing is left at work from before");
+        using var hold = new ManualResetEventSlim();
+        bool plainEnded = false, awaitedEnded = false;
+        var plain = Assets.Worker(() => { hold.Wait(); plainEnded = true; });
+        var awaited = Assets.Worker(async () =>
+        {
+            await Task.Run(hold.Wait);
+            await Task.Delay(60);
+            awaitedEnded = true;
+        });
+        Check.That(!Assets.WorkersDone(60), "work in flight holds a quit");
+        _ = Task.Run(() => { Thread.Sleep(120); hold.Set(); });
+        try { Assets.Quiesce(); }
+        finally { Assets.Quitting = false; }
+        Check.That(plainEnded && awaitedEnded, $"the quit went on only once the work had ended: plain {plainEnded}, awaited {awaitedEnded}");
+        await Task.WhenAll(plain, awaited);
+        Check.Equal(7, await Assets.Worker(() => 7), "work that gives a value gives it");
+        Check.That(Assets.WorkersDone(1000), "and nothing is left at work");
         await r.Frames(1);
     }
 

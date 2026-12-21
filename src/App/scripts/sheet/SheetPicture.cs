@@ -194,7 +194,7 @@ sealed class SheetPicture
         string? kept = _kept == null ? null : SheetPacked.FileOf(_kept, level);
         _light = Tiles(level) <= MostLightTiles;
         _built = !_light && !Kept(level);
-        Task.Run(async () =>
+        Assets.Worker(async () =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             if (kept != null && await Reuse(kept, lv) is { } reused)
@@ -262,7 +262,7 @@ sealed class SheetPicture
             if (--waiting > 0) return;
             Awaited = false;
             if (missing > 0) Failed(level);
-            else Task.Run(() => Compose(level, rels));
+            else Assets.Worker(() => Compose(level, rels));
         }
         foreach (int i in absent) _assets.EnsureFile(_package, rels[i], () => One(true), () => One(false));
     }
@@ -291,7 +291,7 @@ sealed class SheetPicture
     {
         Awaited = false;
         if (rel == null) Failed(level);
-        else Task.Run(() => Shrink(level, rel));
+        else Assets.Worker(() => Shrink(level, rel));
     }
 
     async Task Shrink(int level, string rel)
@@ -380,7 +380,7 @@ sealed class SheetPicture
         string file = SheetPacked.FileOf(_kept, level);
         var lv = Index.Levels[level];
         _keptAt[level] = Yes;
-        Task.Run(async () =>
+        Assets.Worker(async () =>
         {
             await Writer.WaitAsync();
             try
