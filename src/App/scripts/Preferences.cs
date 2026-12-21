@@ -16,6 +16,7 @@ static class Preferences
 {
     static readonly string[] EdgeSteps = { "off", "2", "4", "8" };
     static readonly string[] ShadowSteps = { "low", "medium", "high" };
+    static readonly string DistanceNames = string.Join(", ", DetailDistance.Presets.Select(p => p.Name.ToLowerInvariant()));
 
     public static readonly IReadOnlyList<Pref> All = new[]
     {
@@ -75,6 +76,11 @@ static class Preferences
             c => Math.Max(0, Array.IndexOf(Settings.Renderers, c.Renderer)), (c, i) => c.Renderer = Settings.Renderers[i], PrefEffect.Display),
         Number("lettering_reach", "Graphics", FormattableString.Invariant($"how far pieces keep names, counters and buttons, in their own sizes ({Settings.ReachOff}: no limit)"), Settings.ReachMin, Settings.ReachOff,
             c => c.LetteringReach, (c, v) => c.LetteringReach = v, PrefEffect.Lettering),
+        Number("piece_detail", "Graphics",
+            FormattableString.Invariant($"how far pieces keep their full shape, in times the usual distance: a 3D model before it is drawn lighter, a flat piece before it is a flat print ({Settings.PieceDetailOff}: no limit)"),
+            Settings.PieceDetailLeast, Settings.PieceDetailOff, c => c.PieceDetail, (c, v) => c.PieceDetail = v, PrefEffect.Graphics),
+        new Pref("detail_distance", "Graphics", "sets piece_detail, lettering_reach, raised_reach, building_detail and lamp_reach together", DistanceNames + "; reads custom when they match none",
+            c => DetailDistance.PresetOf(c) is var i and >= 0 ? DetailDistance.Presets[i].Name.ToLowerInvariant() : "custom", SetDistance, PrefEffect.Graphics),
         Number("volume", "Sound", "table sound volume", 0, 1, c => c.SoundVolume, (c, v) => c.SoundVolume = v, PrefEffect.Sound),
         Flag("silent", "Sound", "no table sounds", c => c.SoundMuted, (c, on) => c.SoundMuted = on, PrefEffect.Sound),
         Flag("sound_in_background", "Sound", "heard while the window is behind others", c => c.SoundInBackground, (c, on) => c.SoundInBackground = on, PrefEffect.Sound),
@@ -167,6 +173,12 @@ static class Preferences
         JsonValueKind.Number => v.GetDouble().ToString(System.Globalization.CultureInfo.InvariantCulture),
         _ => null,
     };
+
+    static string? SetDistance(Settings c, JsonElement v)
+    {
+        int i = Array.FindIndex(DetailDistance.Presets, p => p.Name.Equals(StepOf(v), StringComparison.OrdinalIgnoreCase));
+        return i < 0 ? $"detail_distance takes one of: {DistanceNames}" : Done(() => DetailDistance.Presets[i].Set.Into(c));
+    }
 
     static string? SetTint(Settings c, JsonElement v)
     {

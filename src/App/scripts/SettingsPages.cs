@@ -269,30 +269,88 @@ sealed class SettingsPages
         AppSettings.AddNewScenarios(_box, Cfg, ValueWidth);
     }
 
-    HBoxContainer LetteringReachRow()
+    const float PieceDetailStep = 0.25f;
+    const string CustomDistance = "Custom", NoLimit = "no limit";
+
+    OptionButton? _distance;
+    HSlider? _pieceDetail, _lettering, _raisedReach, _raisedDetail, _lampReach;
+
+    void AddDistances()
     {
-        var reach = new HSlider
+        _box.AddChild(Ui.Header("Distance"));
+        _distance = Choices("Sets the five rows below together: how far from the view pieces and the raised map keep their detail. Everything keeps it all at any distance",
+            DetailDistance.Presets.Select(p => p.Name).ToArray(), -1, TakeDistance, PrefEffect.Graphics);
+        _box.AddChild(Row("Detail distance", _distance, null, fill: false));
+        _pieceDetail = new HSlider
+        {
+            MinValue = Settings.PieceDetailLeast, MaxValue = Settings.PieceDetailOff, Step = PieceDetailStep, ExpEdit = true, Value = Cfg.PieceDetail,
+            TooltipText = "How far pieces keep their full shape, against the usual distance: a 3D model before it is drawn lighter, a flat piece before it is a flat print. "
+                + "Farther costs frame rate on a table of many models. Right end: no limit",
+        };
+        _box.AddChild(SettledRow("Piece detail", _pieceDetail, v => v >= Settings.PieceDetailOff ? NoLimit : $"{v:0.##}×",
+            () => Cfg.PieceDetail, v => Cfg.PieceDetail = v, PrefEffect.Graphics));
+        _lettering = new HSlider
         {
             MinValue = Settings.ReachMin, MaxValue = Settings.ReachOff, Step = 1, ExpEdit = true, Value = Cfg.LetteringReach,
             TooltipText = "How far a piece keeps its names, counters and script buttons, in its own sizes. Lower is faster on a huge table. Right end: no limit",
         };
-        var reachL = Ui.ValueBox(reach, ReachWord);
-        static string ReachWord(double v) => v >= Settings.ReachOff ? "no limit" : $"{v:0}×";
+        _box.AddChild(SettledRow("Lettering reach", _lettering, v => v >= Settings.ReachOff ? NoLimit : $"{v:0}×",
+            () => Cfg.LetteringReach, v => Cfg.LetteringReach = v, PrefEffect.Lettering));
+        _raisedReach = Kept(DistanceRow("Raised reach", Settings.RaisedReachLeast, Settings.RaisedReachOff, Cfg.RaisedReachM,
+            "How far from the view this PC raises buildings and trees when the host raises the map. Never farther than the host's reach. Right end: as the host",
+            v => v >= Settings.RaisedReachOff ? "as host" : $"{v:0} m", v => { Cfg.RaisedReachM = v; SyncDistance(); }));
+        _raisedDetail = Kept(DistanceRow("Building detail", Settings.RaisedDetailLeast, Settings.RaisedDetailMost, Cfg.RaisedDetailM,
+            "How far from the view buildings and trees keep their full detail before they turn plain. Farther costs frame rate",
+            v => $"{v:0} m", v => { Cfg.RaisedDetailM = v; SyncDistance(); }));
+        _lampReach = Kept(DistanceRow("Lamp reach", Settings.LampReachLeast, Settings.LampReachOff, Cfg.LampReachM,
+            "How far from the view lamps at night light the table. Farther costs frame rate. Right end: no limit",
+            v => v >= Settings.LampReachOff ? NoLimit : $"{v:0} m", v => { Cfg.LampReachM = v; SyncDistance(); }));
+        SyncDistance();
+    }
+
+    HSlider Kept(HBoxContainer row)
+    {
+        _box.AddChild(row);
+        return row.GetChildren().OfType<HSlider>().First();
+    }
+
+    HBoxContainer SettledRow(string label, HSlider slider, Func<double, string> word, Func<float> now, Action<float> take, PrefEffect effect)
+    {
         bool dragging = false;
-        void ApplyReach()
+        void Apply()
         {
-            if (Math.Abs(Cfg.LetteringReach - (float)reach.Value) < 0.01f) return;
-            Cfg.LetteringReach = (float)reach.Value;
+            if (Math.Abs(now() - (float)slider.Value) < 0.01f) return;
+            take((float)slider.Value);
             Cfg.Save();
-            Live(PrefEffect.Lettering);
+            Live(effect);
+            SyncDistance();
         }
-        reach.DragStarted += () => dragging = true;
-        reach.DragEnded += _ => { dragging = false; ApplyReach(); };
-        reach.ValueChanged += v =>
+        slider.DragStarted += () => dragging = true;
+        slider.DragEnded += _ => { dragging = false; Apply(); };
+        slider.ValueChanged += _ =>
         {
-            if (!dragging) ApplyReach();
+            if (!dragging) Apply();
         };
-        return Row("Lettering reach", reach, reachL);
+        return Row(label, slider, Ui.ValueBox(slider, word));
+    }
+
+    void TakeDistance(int preset)
+    {
+        DetailDistance.Presets[preset].Set.Into(Cfg);
+        var shown = new[]
+        {
+            (_pieceDetail, Cfg.PieceDetail), (_lettering, Cfg.LetteringReach), (_raisedReach, Cfg.RaisedReachM), (_raisedDetail, Cfg.RaisedDetailM), (_lampReach, Cfg.LampReachM),
+        };
+        foreach (var (slider, value) in shown)
+            if (slider != null) slider.Value = value;
+    }
+
+    void SyncDistance()
+    {
+        if (_distance == null) return;
+        int preset = DetailDistance.PresetOf(Cfg);
+        _distance.Selected = preset;
+        if (preset < 0) _distance.Text = CustomDistance;
     }
 
     void AddDisplay()
@@ -370,17 +428,7 @@ sealed class SettingsPages
             Math.Clamp(Cfg.FarDetail, 0, Settings.FarDetailMost), i => Cfg.FarDetail = i, PrefEffect.Graphics);
         _box.AddChild(Row("Far lines", far, null, fill: false));
 
-        _box.AddChild(Ui.Header("Distance"));
-        _box.AddChild(DistanceRow("Raised reach", Settings.RaisedReachLeast, Settings.RaisedReachOff, Cfg.RaisedReachM,
-            "How far from the view this PC raises buildings and trees when the host raises the map. Never farther than the host's reach. Right end: as the host",
-            v => v >= Settings.RaisedReachOff ? "as the host" : $"{v:0} m", v => Cfg.RaisedReachM = v));
-        _box.AddChild(DistanceRow("Building detail", Settings.RaisedDetailLeast, Settings.RaisedDetailMost, Cfg.RaisedDetailM,
-            "How far from the view buildings and trees keep their full detail before they turn plain. Farther costs frame rate",
-            v => $"{v:0} m", v => Cfg.RaisedDetailM = v));
-        _box.AddChild(DistanceRow("Lamp reach", Settings.LampReachLeast, Settings.LampReachOff, Cfg.LampReachM,
-            "How far from the view lamps at night light the table. Farther costs frame rate. Right end: no limit",
-            v => v >= Settings.LampReachOff ? "no limit" : $"{v:0} m", v => Cfg.LampReachM = v));
-        _box.AddChild(LetteringReachRow());
+        AddDistances();
 
         _box.AddChild(Ui.Header("Eye level"));
         _box.AddChild(DistanceRow("Field of view", Settings.EyeFovLeast, Settings.EyeFovMost, Cfg.EyeFovDeg, "How wide the view is across. Wider shows more and makes things look smaller",

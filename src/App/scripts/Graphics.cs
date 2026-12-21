@@ -111,6 +111,7 @@ static class Graphics
         view.TextureMipmapBias = FarDetailBias[Mathf.Clamp(cfg.FarDetail, 0, FarDetailBias.Length - 1)];
         view.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
         view.Scaling3DScale = Mathf.Clamp(cfg.RenderScale, Settings.RenderScaleMin, Settings.RenderScaleMax);
+        view.MeshLodThreshold = DetailDistance.LevelPixels(cfg.PieceDetail);
     }
 
     public static void ApplyShadows(Settings cfg)

@@ -50,6 +50,8 @@ public sealed class Settings
     public const float LiftUsual = 2.4f, LiftLeast = 0f, LiftMost = 8f;
     public float LetteringReach { get; set; } = ReachOff;
     public const float ReachMin = 12f, ReachOff = 250f;
+    public float PieceDetail { get; set; } = PieceDetailUsual;
+    public const float PieceDetailLeast = 0.25f, PieceDetailUsual = 1f, PieceDetailOff = 8f;
     public bool ReduceFarDetail { get; set; }
     public bool MakerTools { get; set; }
     public bool AgentOn { get; set; }
@@ -79,7 +81,7 @@ public sealed class Settings
     public float RaisedReachM { get; set; } = RaisedReachOff;
     public const float RaisedReachLeast = 100f, RaisedReachOff = 4000f;
     public float RaisedDetailM { get; set; } = RaisedDetailUsual;
-    public const float RaisedDetailLeast = 400f, RaisedDetailUsual = 800f, RaisedDetailMost = 3200f;
+    public const float RaisedDetailLeast = 400f, RaisedDetailUsual = 800f, RaisedDetailMost = 12800f;
     public bool EyeHaze { get; set; } = true;
     public bool EyeSun { get; set; } = true;
     public bool EyeRelief { get; set; } = true;
@@ -307,6 +309,7 @@ public sealed class Settings
             if (string.Equals(Bare(CaptureFolder), Bare(System.IO.Path.Combine(old, "captures")), StringComparison.OrdinalIgnoreCase)) CaptureFolder = KTable.Core.DataPaths.Captures;
         if (ReduceFarDetail) { LetteringReach = 32f; ReduceFarDetail = false; }
         LetteringReach = float.IsFinite(LetteringReach) ? Math.Clamp(LetteringReach, ReachMin, ReachOff) : ReachOff;
+        PieceDetail = float.IsFinite(PieceDetail) ? Math.Clamp(PieceDetail, PieceDetailLeast, PieceDetailOff) : PieceDetailUsual;
         LogFontSize = Math.Clamp(LogFontSize, LogFontMin, LogFontMax);
         FaceTextScale = float.IsFinite(FaceTextScale) ? Math.Clamp(FaceTextScale, FaceTextScaleLeast, FaceTextScaleMost) : 1f;
         StripSize = float.IsFinite(StripSize) ? Math.Clamp(StripSize, StripSizeLeast, StripSizeMost) : 30;

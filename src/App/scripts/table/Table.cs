@@ -276,6 +276,7 @@ public partial class Table : Node3D
         s.Art.Look.ShowFaceText = settings.FaceText;
         s.Art.Look.LabelPlates = settings.LabelPlates;
         s.Art.Look.LetteringReach = settings.LetteringReach;
+        s.Art.Look.Detail = settings.PieceDetail;
         s.Art.Look.FaceTextScale = settings.FaceTextScale;
         ShowCursors = settings.ShowCursors;
         ShowZones = settings.ShowZones;
@@ -348,6 +349,10 @@ public partial class Table : Node3D
         Stage.ApplyGraphics(cfg);
         GroundTiles.Resize(cfg.GroundSlots);
         Sheets.PlanLevels();
+        ApplyLettering();
+        if (Mathf.IsEqualApprox(S.Art.Look.Detail, cfg.PieceDetail)) return;
+        S.Art.Look.Detail = cfg.PieceDetail;
+        Pieces.RebuildAll();
     }
 
     const double FitEverySeconds = 0.5;

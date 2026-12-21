@@ -138,9 +138,13 @@ sealed class PieceLayer
         foreach (var key in _pieces.Keys.Where(k => !_c.S.View.Layers.ContainsKey(k.layer)).ToList()) { Free(_pieces[key]); _pieces.Remove(key); }
     }
 
-    public void RebuildPiecesOf(string defId)
+    public void RebuildPiecesOf(string defId) => Rebuild(n => n.Piece.Def == defId || n.Def is { } d && PartRules.Holds(d, defId, _c.S.Def));
+
+    public void RebuildAll() => Rebuild(_ => true);
+
+    void Rebuild(Func<PieceNode, bool> which)
     {
-        foreach (var key in _pieces.Keys.Where(k => _pieces[k].Piece.Def == defId || _pieces[k].Def is { } d && PartRules.Holds(d, defId, _c.S.Def)).ToList())
+        foreach (var key in _pieces.Keys.Where(k => which(_pieces[k])).ToList())
         {
             var old = _pieces[key];
             var p = _c.S.View.Find(key.layer, key.id);

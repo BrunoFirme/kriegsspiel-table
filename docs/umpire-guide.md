@@ -1061,7 +1061,8 @@ contours, raised buildings and lamps), **Light**, and **Surroundings** (backdrop
 | You deleted something | **Scenarios → Trash** or **Piece studio → Trash**: thirty days to **Restore**. |
 | The host's PC is gone | An umpire who was there: **Mirrored games** → **Host from the copy**. |
 | A panel is off screen | **Settings → Interface → Put the panels back**. |
-| The table stutters on a big map | **Settings → Display**: lower Render scale; **Show the frame rate** puts frames a second in the top bar. **Settings → Graphics**: lower Smooth edges, Map pictures and Building detail. |
+| The table stutters on a big map | **Settings → Display**: lower Render scale; **Show the frame rate** puts frames a second in the top bar. **Settings → Graphics**: lower Smooth edges and Map pictures, or set **Detail distance** to **Low**. |
+| Far pieces or buildings look plain on a strong PC | **Settings → Graphics → Detail distance**: **High** or **Everything** keeps their detail farther from the view. The rows under it set each alone: **Piece detail** for 3D models and flat pieces, **Lettering reach**, **Raised reach**, **Building detail** and **Lamp reach**. |
 | The app closed and says **The graphics driver stopped** | Update the graphics card's driver. If it happens again, **Restart through Direct3D 12** on that page (or **Settings → Display → Draw through**). On a laptop, power from the wall and a **Frame limit** keep the card cooler. |
 | Text and buttons are too small | **Settings → Interface → Interface size** sets them larger or smaller. The interface is sharpest at 100%; it doubles by itself on a 4K screen and follows Windows' own display scale. |
 | Colours are hard to tell apart | Umpires' colours are chosen for colour-blind eyes. For maps and pieces, Windows has **Settings → Accessibility → Colour filters**. |

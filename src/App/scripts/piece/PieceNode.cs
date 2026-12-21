@@ -177,7 +177,7 @@ public partial class PieceNode : Node3D
 
     public int LetteringWeight => 2 + Piece.Widgets.Count;
 
-    public float BodyRange() => Mathf.Clamp(Mathf.Max(Footprint.X, Footprint.Y) * 80f, 30f, 1500f);
+    public float BodyRange() => DetailDistance.BodyRange(Mathf.Max(Footprint.X, Footprint.Y), Look.Detail);
 
     FarSides? _far;
 
