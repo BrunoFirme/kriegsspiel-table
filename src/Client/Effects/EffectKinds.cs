@@ -37,18 +37,19 @@ public static class EffectKinds
         ("javelins", "Javelins", "Javelins or pila thrown in low over the back edge, sticking where they land; in volleys, in turn along the front or at will"),
         ("slingstones", "Sling stones", "Slingers' shot whipping in flat over the back edge and kicking up the dirt; in volleys, in turn along the front or at will"),
         ("rockfall", "Falling rocks", "Rocks dropped from a wall or tumbling off a crag, crashing down in dust and rolling on towards the front edge"),
+        (EffectDef.LayersKind, "Layers", "Its own layers: particles, shots, beams, shells and lights, each set as wanted"),
     };
 
-    public static bool Fires(EffectDef e) => e.Kind is "cannon" or "burst" or "spray" or "barrage" or "rocket" or "flare" or "column" or "broadside" or "firearrows" or "stones" or "rockfall"
+    public static bool Fires(EffectDef e) => e.Layered ? LayeredEffect.Fires(e) : e.Kind is "cannon" or "burst" or "spray" or "barrage" or "rocket" or "flare" or "column" or "broadside" or "firearrows" or "stones" or "rockfall"
         || e.Kind is "powder" or "arrows" or "javelins" or "slingstones" && Mode(e) != "random";
     public static bool Burns(string kind) => kind is "fire" or "cannon" or "burst" or "powder" or "sparks" or "lamps" or "camp" or "barrage" or "flare" or "broadside" or "oil" or "firearrows";
     public static bool Smokes(string kind) => kind is "fire" or "cannon" or "burst" or "camp" or "rocket" or "barrage" or "broadside" or "oil" or "firearrows";
     public static bool Volleys(string kind) => kind is "powder" or "cannon" or "column" or "broadside" or "arrows" or "firearrows" or "stones" or "javelins" or "slingstones" or "rockfall";
     public static bool Lingers(string kind) => kind is "powder" or "cannon";
-    public static bool HasSmokeSetting(EffectDef e) => e.Kind is "powder" or "smoke" or "screen" or "fog" or "dust" || Smokes(e.Kind) && e.Smoke;
-    public static bool HasIntensity(EffectDef e) => e.Kind is "powder" or "cannon" or "broadside" or "arrows" or "firearrows" or "javelins" or "slingstones" or "stones" or "rockfall"
+    public static bool HasSmokeSetting(EffectDef e) => !e.Layered && e.Kind is "powder" or "smoke" or "screen" or "fog" or "dust" || Smokes(e.Kind) && e.Smoke;
+    public static bool HasIntensity(EffectDef e) => e.Layered || e.Kind is "powder" or "cannon" or "broadside" or "arrows" or "firearrows" or "javelins" or "slingstones" or "stones" or "rockfall"
         or "column" or "spray" or "burst" or "barrage" or "rocket" or "tracer" or "rain" or "snow" or "melee";
-    public static bool HasTint(EffectDef e) => e.Kind is "smoke" or "fog" or "screen" or "dust" or "melee" or "flare" or "tracer" or "sparks" or "lamps" || e.Kind == "fire" && e.Smoke;
+    public static bool HasTint(EffectDef e) => e.Layered ? LayeredEffect.Tinted(e) : e.Kind is "smoke" or "fog" or "screen" or "dust" or "melee" or "flare" or "tracer" or "sparks" or "lamps" || e.Kind == "fire" && e.Smoke;
     public static string SmokeName(EffectDef e) => e.Kind == "dust" ? "Dust" : "Smoke";
 
     public static EffectDef WithTint(EffectDef def, string? tint)
@@ -99,7 +100,7 @@ public static class EffectKinds
 
     public static string Mode(EffectDef e) => e.Volley is "random" or "together" or "rolling" ? e.Volley : e.Kind == "powder" ? "random" : "together";
 
-    public static double Interval(EffectDef e) => e.Every > 0.05 ? e.Every : e.Kind switch
+    public static double Interval(EffectDef e) => e.Every > 0.05 ? e.Every : e.Layered ? LayeredEffect.DefaultEvery : e.Kind switch
     {
         "cannon" => 5, "burst" => 6, "spray" => 3.5, "powder" => 8, "barrage" => 5, "rocket" => 5, "flare" => 14, "column" => 6, "broadside" => 8,
         "arrows" => 7, "firearrows" => 8, "stones" => 7, "javelins" => 9, "slingstones" => 6, "rockfall" => 8, _ => 0,
@@ -133,6 +134,7 @@ public static class EffectKinds
         "stones" or "rockfall" => "#857a6b",
         "javelins" => "#3b3024",
         "slingstones" => "#3a3632",
+        EffectDef.LayersKind => "#ffffff",
         _ => "#8f8b85",
     };
 

@@ -25,6 +25,7 @@ internal sealed class EffectTab
         Sliders(sg, e);
         LookRows(sg, e);
         Ui.AlignForm(sg);
+        if (e.Layered) new EffectLayersPanel(_s).Build(page, d, e);
         ParticleSection(page, e);
         StartFromSection(page);
     }
@@ -48,6 +49,8 @@ internal sealed class EffectTab
             x.Every = 0;
             x.Color = null;
             x.Volley = null;
+            x.Layers = x.Kind == EffectDef.LayersKind ? x.Layers ?? new() : null;
+            x.MadeAt = x.Layers == null ? null : x.MadeAt ?? d.Size;
             var tags = d.Tags.Where(t => t == "effect" || !EffectKinds.Kinds.Any(k => k.Id == t)).Append(x.Kind).Distinct().ToList();
             d.Tags = tags;
         }, rebuild: true);
@@ -103,10 +106,10 @@ internal sealed class EffectTab
         Slide("Puff size", "How big each puff or flame is", e.Puff, 0.25, 4, (x, v) => x.Puff = v);
         Slide("Speed", "How fast it plays", e.Speed, 0.25, 3, (x, v) => x.Speed = v);
         Slide("Wind", "How much the scenario's wind carries it (Scenario properties → Surroundings sets where it blows and how hard)", e.Wind, 0, 3, (x, v) => x.Wind = v);
-        if (EffectKinds.Fires(e))
+        if (e.Layered || EffectKinds.Fires(e))
         {
             sg.AddChild(new Label { Text = "Every" });
-            var every = new SpinBox { MinValue = 0.5, MaxValue = 120, Step = 0.5, Value = EffectKinds.Interval(e), Suffix = "s", TooltipText = "Seconds between shots" };
+            var every = new SpinBox { MinValue = 0.5, MaxValue = 120, Step = 0.5, Value = EffectKinds.Interval(e), Suffix = "s", TooltipText = e.Layered ? "Seconds of one round" : "Seconds between shots" };
             every.ValueChanged += v => Set(x => x.Every = v);
             sg.AddChild(every);
         }
@@ -122,7 +125,7 @@ internal sealed class EffectTab
         colRow.AddChild(col);
         if (e.Color != null) colRow.AddChild(Ui.Btn("The kind's own", () => Set(x => x.Color = null, rebuild: true)));
         sg.AddChild(colRow);
-        if (EffectKinds.Burns(e.Kind))
+        if (e.Layered ? LayeredEffect.Lights(e) : EffectKinds.Burns(e.Kind))
         {
             sg.AddChild(new Label { Text = "" });
             var light = new CheckBox { Text = "Lights the table around it", ButtonPressed = e.Light };

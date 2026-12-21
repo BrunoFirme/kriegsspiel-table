@@ -460,6 +460,7 @@ public partial class PieceStudio
                 "table" => Markers.Active ? "Drag the markers where they belong beside the piece; their places are kept as you go"
                     : MotionPreview.Moves(_sel) ? Driver.Hint
                     : Several && _several == null ? "Pick pieces on the table, or Ctrl+click them in the list, to line them up · drag portraits to reorder"
+                    : _sel.Effect is { Layered: true } ? EffectLayersPanel.TopLine
                     : "Try the pieces as in a game: drag them, right-click for their menu, middle-click turns one over · scripts run",
                 "model" => _model?.Panels.ToolHint ?? "",
                 _ when _canvas.PrintsLive && _canvas.Chosen != null => TopLine.PrintHint,

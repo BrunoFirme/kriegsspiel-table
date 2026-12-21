@@ -162,6 +162,13 @@ symbol).
 Every change saves at once and layers reopen as you left them; **Ctrl+Z** takes back the last one, stroke, shape
 or setting.
 
+An effect has an **Effect** tab in place of Layers: its **Kind**, and how much, how high, how large and how fast it
+plays. The kind **Layers** makes an effect of its own layers, drawn in the order listed: **Particles**, **Shots**
+(things that fly and land, with tails and particles of their own), **Beam**, **Shell** and **Light**. Lengths are map
+units at the piece's size and grow with a placed piece: X across, Y up, Z from the back to the front. **Every** is the
+seconds of one round. A layer marked **Played only** shows while the effect is played once, by **Play** on its
+right-click menu or a script's `play_effect`: a shield's hit, a gun's flash.
+
 In a game, an umpire's packs upload to the host when their pieces are placed. Limits: pictures and models only,
 25 MB a file, 300 MB a pack, 2 GB a person a sitting. A pack already on the host changes only when its author
 sends it, or whoever sent it earlier that sitting; otherwise the host removes it first (Piece studio → the pack's

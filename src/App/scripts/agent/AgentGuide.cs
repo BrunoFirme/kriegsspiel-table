@@ -33,8 +33,22 @@ static class AgentGuide
         ("studio", "In the piece studio: start a kind (studio_make_block, studio_new_piece, studio_pieces_from_pictures, studio_import_models, studio_new_effect); " +
                    "give it native data before any script (studio_set_piece, studio_set_counter, studio_set_text_line, also floating over the piece, studio_add_state, a copy of any state, studio_set_markers, studio_set_parts, studio_set_effect); " +
                    "draw its faces as layers (studio_read_face, then studio_write_face); add behaviour with studio_write_script after reading api_reference with find. " +
+                   "An effect no kind draws is made of its own layers (topic effects): studio_new_effect with kind layers, then studio_set_effect with layers. " +
                    "studio_view_piece shows a kind as a game shows it; studio_undo takes your last step back; studio_picture_size sizes a face's picture; studio_lay_out lays the pieces out again; " +
                    "studio_steps drives the studio's own tools as a person would. A pack's name, authors and description: studio_set_pack. A standard pack is copied from, never changed: studio_duplicate_piece."),
+        ("effects", "An effect of its own layers: studio_new_effect with kind layers, then studio_set_effect with layers, the whole list, drawn in the order given; studio_read_piece gives them back. " +
+                    "Lengths are map units at the piece's size and scale with it: x across, y up, z from the back (+) to the front (-); points are {x, y, z}; colours #rrggbb or #rrggbbaa; " +
+                    "every is the seconds of one round. A layer is {name, hidden, onPlay (shown only while the effect is played once), and one of: " +
+                    "particles {sprite puff|mist|dust|flame|flash|spark|streak|drop|picture, add (adds light), lit (not darkened by the table's light), tinted (takes the effect's colour), amount, life, " +
+                    "burst 0-1 (all at once, each round), offset 0-1 (how far into the round), at, box (half sizes), dir, spread, flat, speedMin, speedMax, gravity (+ up), damp, sizeMin, sizeMax, " +
+                    "grow [{at, size}], colours [{at, colour}], spin, turb, drift (wind), soft, stretchWidth, stretchLength (a streak along its flight), lying, smoke cold|hot}; " +
+                    "shots {count, from, fromBox, to, toBox, flight (seconds), flightVaries, arc, drop (1 straight, 2 as a fall), ease (1 steady, more slows as it goes), stagger 0-1, wobble, headSize, " +
+                    "headColour, headLight (range), flash, flashColour, burns (seconds the landing layers keep going), " +
+                    "tails [{seconds, width, widens, colour, glow 0-1, lit, wavy, ragged, rise, drift}], trail [particles], landing [particles]}; " +
+                    "beam {from, to, width, core 0-1, colour, coreColour, glow, body 0-1 (how solid over a bright ground), flicker, haze, run, fadeIn, fadeOut, widen, on (seconds lit each round, 0 always), " +
+                    "light (range), tinted}; " +
+                    "shell {shape dome|ball|box, at, size, colour, fill, rim, rimWidth, ripple, rippleSize, rippleSpeed, glow, flash (seconds: a flash that fades each round), light (range), tinted}; " +
+                    "light {at, colour, range, energy, mode steady|flicker|pulse}}. Look at it with studio_view_piece and correct it until it matches what was asked."),
         ("figures", "For a 3D figure: studio_import_models (a model file), then studio_model_view from each side, studio_model_paint (whole, by material or by a box) and studio_model_decal; " +
                     "studio_model_add_part builds from shapes or a model file, also onto a block, where it sits centred on top, each shape matte or metal; studio_model_batch builds many parts in one go; studio_model_measure checks the gaps. " +
                     "A stand of figures is one figure kind and a base kind that carries it several times: studio_set_parts with {kind, count, ranks}."),

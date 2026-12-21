@@ -24,7 +24,7 @@ public class EffectRecipeTests
     [Fact]
     public void Every_kind_the_studio_offers_makes_something()
     {
-        foreach (var (id, _, _) in EffectKinds.Kinds)
+        foreach (var (id, _, _) in EffectKinds.Kinds.Where(k => k.Id != EffectDef.LayersKind))
         {
             var plan = Plan(new EffectDef { Kind = id });
             Assert.True(plan.Layers.Count > 0 || plan.Lamps != null || plan.Projectiles is { Shots.Count: > 0 }, id);

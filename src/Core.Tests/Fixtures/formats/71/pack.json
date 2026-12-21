@@ -1,0 +1,702 @@
+{
+  "format": 2,
+  "apiVersion": 1,
+  "id": "testpack",
+  "name": "Test pack",
+  "source": {
+    "workshopId": "123456",
+    "authors": [
+      "Firme"
+    ],
+    "url": "https://example.invalid/pack",
+    "license": "free, IKS community"
+  },
+  "description": "Blocks for the test scenario.",
+  "pieces": [
+    {
+      "id": "inf",
+      "name": "Infantry",
+      "kind": "flat",
+      "addOnMesh": "ad01",
+      "addOnTexture": "ad02",
+      "size": {
+        "w": 1,
+        "h": 1
+      },
+      "localUnit": {
+        "w": 0.5,
+        "h": 0.5
+      },
+      "shape": "box",
+      "thickness": 0.2,
+      "tint": "#FFFFFF",
+      "tintsPictures": true,
+      "tags": [],
+      "states": [],
+      "faces": [],
+      "counters": [
+        {
+          "name": "str",
+          "min": 0,
+          "max": 12,
+          "default": 8,
+          "place": {
+            "side": "front",
+            "x": 0.1,
+            "y": 0.6,
+            "w": 0.8,
+            "h": 0.2
+          },
+          "showName": false,
+          "showButtons": true
+        },
+        {
+          "name": "ammo",
+          "min": -2,
+          "max": 3,
+          "default": 0,
+          "place": {
+            "side": "back",
+            "x": 0.06,
+            "y": 0.04,
+            "w": 0.88,
+            "h": 0.8
+          },
+          "showName": true,
+          "showButtons": false
+        }
+      ],
+      "textLines": [
+        {
+          "name": "Unit",
+          "default": "1st",
+          "place": {
+            "side": "back",
+            "x": 0.1,
+            "y": 0.1,
+            "w": 0.8,
+            "h": 0.15
+          },
+          "float": {
+            "x": 0,
+            "y": 0.6,
+            "z": -0.2,
+            "size": 0.25,
+            "facesFront": true
+          }
+        }
+      ],
+      "attachments": [],
+      "formerly": [
+        "inf-before"
+      ]
+    },
+    {
+      "id": "marker",
+      "name": "Marker",
+      "kind": "flat",
+      "size": {
+        "w": 1,
+        "h": 1
+      },
+      "shape": "box",
+      "thickness": 0.2,
+      "tint": "#FFFFFF",
+      "holds": true,
+      "tags": [],
+      "states": [],
+      "faces": [],
+      "counters": [],
+      "textLines": [],
+      "attachments": []
+    },
+    {
+      "id": "die6",
+      "name": "d6",
+      "kind": "model",
+      "size": {
+        "w": 1,
+        "h": 1
+      },
+      "shape": "box",
+      "thickness": 0.2,
+      "tint": "#FFFFFF",
+      "tags": [
+        "die"
+      ],
+      "states": [],
+      "faces": [
+        {
+          "value": "1",
+          "up": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "value": "2",
+          "up": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "value": "3",
+          "up": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "value": "4",
+          "up": [
+            -1,
+            0,
+            0
+          ]
+        },
+        {
+          "value": "5",
+          "up": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "value": "6",
+          "up": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ],
+      "counters": [],
+      "textLines": [],
+      "attachments": []
+    },
+    {
+      "id": "gun",
+      "name": "Battery",
+      "kind": "flat",
+      "image": "aa11",
+      "back": "aa11",
+      "size": {
+        "w": 1.4,
+        "h": 0.7
+      },
+      "shape": "rounded",
+      "thickness": 0.3,
+      "tint": "#DDDDDD",
+      "tags": [
+        "artillery"
+      ],
+      "states": [
+        {
+          "name": "Limbered",
+          "shape": "box",
+          "image": "aa11",
+          "size": {
+            "w": 1,
+            "h": 0.5
+          },
+          "script": "-- kept"
+        },
+        {
+          "name": "Firing",
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "tintsPictures": true,
+          "finishTexture": "ff01",
+          "addOnMesh": "ad11",
+          "addOnTexture": "ad12",
+          "addOnFinishTexture": "ad13",
+          "prints": {
+            "c:guns": {
+              "side": "back",
+              "x": 0.1,
+              "y": 0.5,
+              "w": 0.8,
+              "h": 0.15
+            },
+            "t:name": {
+              "side": "hidden",
+              "x": 0,
+              "y": 0,
+              "w": 1,
+              "h": 0.2
+            }
+          }
+        }
+      ],
+      "faces": [],
+      "counters": [
+        {
+          "name": "guns",
+          "min": 0,
+          "max": 6,
+          "default": 6,
+          "spawnsMarker": "marker",
+          "showName": true,
+          "showButtons": true
+        }
+      ],
+      "textLines": [
+        {
+          "name": "name",
+          "default": "Battery",
+          "place": {
+            "side": "front",
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 0.25
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "piece": "marker",
+          "offset": {
+            "x": 0.5,
+            "z": 0
+          }
+        }
+      ],
+      "script": "function onLoad() end",
+      "scriptHash": "0badf00d",
+      "scriptState": "{}",
+      "effect": {
+        "kind": "cannon",
+        "volley": "rolling",
+        "amount": 2,
+        "height": 1,
+        "puff": 1,
+        "speed": 1,
+        "wind": 1,
+        "every": 4,
+        "color": "#EEEEEE",
+        "light": true,
+        "smoke": true,
+        "density": 1,
+        "ownPicture": false,
+        "at": [
+          0.1,
+          0.2
+        ]
+      }
+    },
+    {
+      "id": "redoubt",
+      "name": "Redoubt",
+      "kind": "flat",
+      "size": {
+        "w": 1,
+        "h": 1
+      },
+      "shape": "box",
+      "thickness": 0.2,
+      "tint": "#FFFFFF",
+      "tags": [],
+      "states": [],
+      "faces": [],
+      "counters": [],
+      "textLines": [],
+      "attachments": [],
+      "retired": true
+    },
+    {
+      "id": "ray",
+      "name": "Ray",
+      "kind": "flat",
+      "size": {
+        "w": 8,
+        "h": 8
+      },
+      "shape": "box",
+      "thickness": 0.2,
+      "tint": "#FFFFFF",
+      "tags": [
+        "effect",
+        "layers"
+      ],
+      "states": [],
+      "faces": [],
+      "counters": [],
+      "textLines": [],
+      "attachments": [],
+      "effect": {
+        "kind": "layers",
+        "amount": 1,
+        "height": 1,
+        "puff": 1,
+        "speed": 1,
+        "wind": 1,
+        "every": 9,
+        "color": "#88AAFF",
+        "light": true,
+        "smoke": true,
+        "ownPicture": false,
+        "layers": [
+          {
+            "name": "Beam",
+            "beam": {
+              "from": {
+                "x": 0,
+                "y": 0.3,
+                "z": 4
+              },
+              "to": {
+                "x": 0,
+                "y": 0.3,
+                "z": -4
+              },
+              "width": 0.8,
+              "core": 0.3,
+              "colour": "#4C6EFF",
+              "coreColour": "#FFFFFF",
+              "glow": 0.7,
+              "body": 0.6,
+              "flicker": 0.1,
+              "haze": 0.5,
+              "run": 1.2,
+              "fadeIn": 0.02,
+              "fadeOut": 0.05,
+              "widen": 0.2,
+              "on": 0.6,
+              "light": 4,
+              "tinted": true
+            }
+          },
+          {
+            "name": "Hit",
+            "hidden": true,
+            "onPlay": true,
+            "shell": {
+              "shape": "ball",
+              "at": {
+                "x": 0,
+                "y": 0.1,
+                "z": 0
+              },
+              "size": {
+                "x": 2,
+                "y": 1,
+                "z": 2
+              },
+              "colour": "#FF3B52",
+              "fill": 0.3,
+              "rim": 1.2,
+              "rimWidth": 0.6,
+              "ripple": 0.8,
+              "rippleSize": 0.4,
+              "rippleSpeed": 2.5,
+              "glow": 0.8,
+              "flash": 0.9,
+              "light": 4,
+              "tinted": true
+            }
+          },
+          {
+            "name": "Fragments",
+            "shots": {
+              "count": 40,
+              "from": {
+                "x": 0,
+                "y": 5,
+                "z": 0
+              },
+              "fromBox": {
+                "x": 0.2,
+                "y": 0.1,
+                "z": 0.2
+              },
+              "to": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "toBox": {
+                "x": 3,
+                "y": 0,
+                "z": 3
+              },
+              "flight": 2.2,
+              "flightVaries": 0.2,
+              "arc": 0.5,
+              "drop": 2,
+              "ease": 1.5,
+              "stagger": 0.1,
+              "wobble": 0.1,
+              "headSize": 0.3,
+              "headColour": "#FFF0C8",
+              "headLight": 8,
+              "flash": 1.5,
+              "flashColour": "#FFD79A",
+              "burns": 3,
+              "tails": [
+                {
+                  "seconds": 6,
+                  "width": 0.1,
+                  "widens": 4,
+                  "colour": "#FFF3DCB0",
+                  "glow": 0.2,
+                  "lit": true,
+                  "wavy": 0.1,
+                  "ragged": 0.5,
+                  "rise": -0.02,
+                  "drift": 0.2
+                }
+              ],
+              "trail": [
+                {
+                  "sprite": "spark",
+                  "add": true,
+                  "amount": 8,
+                  "life": 0.6,
+                  "at": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "box": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "dir": {
+                    "x": 0,
+                    "y": 1,
+                    "z": 0
+                  },
+                  "spread": 15,
+                  "speedMin": 0,
+                  "speedMax": 0,
+                  "gravity": -1.5,
+                  "sizeMin": 0.04,
+                  "sizeMax": 0.08,
+                  "grow": [
+                    {
+                      "at": 0,
+                      "size": 1
+                    },
+                    {
+                      "at": 1,
+                      "size": 1
+                    }
+                  ],
+                  "colours": [
+                    {
+                      "at": 0,
+                      "colour": "#FFFFFF00"
+                    },
+                    {
+                      "at": 0.15,
+                      "colour": "#FFFFFFCC"
+                    },
+                    {
+                      "at": 1,
+                      "colour": "#FFFFFF00"
+                    }
+                  ],
+                  "spin": 0,
+                  "soft": false
+                }
+              ],
+              "landing": [
+                {
+                  "sprite": "flame",
+                  "add": true,
+                  "amount": 4,
+                  "life": 0.8,
+                  "at": {
+                    "x": 0,
+                    "y": 0.1,
+                    "z": 0
+                  },
+                  "box": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "dir": {
+                    "x": 0,
+                    "y": 1,
+                    "z": 0
+                  },
+                  "spread": 15,
+                  "speedMin": 0.2,
+                  "speedMax": 0.4,
+                  "gravity": 0.3,
+                  "sizeMin": 0.3,
+                  "sizeMax": 0.5,
+                  "grow": [
+                    {
+                      "at": 0,
+                      "size": 1
+                    },
+                    {
+                      "at": 1,
+                      "size": 1
+                    }
+                  ],
+                  "colours": [
+                    {
+                      "at": 0,
+                      "colour": "#FFFFFF00"
+                    },
+                    {
+                      "at": 0.15,
+                      "colour": "#FFFFFFCC"
+                    },
+                    {
+                      "at": 1,
+                      "colour": "#FFFFFF00"
+                    }
+                  ],
+                  "spin": 20,
+                  "soft": true
+                }
+              ]
+            }
+          },
+          {
+            "name": "Smoke",
+            "particles": {
+              "sprite": "puff",
+              "lit": true,
+              "tinted": true,
+              "amount": 12,
+              "life": 6,
+              "burst": 0.9,
+              "offset": 0.1,
+              "at": {
+                "x": 0,
+                "y": 5,
+                "z": 0
+              },
+              "box": {
+                "x": 0.3,
+                "y": 0.2,
+                "z": 0.3
+              },
+              "dir": {
+                "x": 0,
+                "y": 1,
+                "z": 0
+              },
+              "spread": 180,
+              "flat": true,
+              "speedMin": 0.2,
+              "speedMax": 0.7,
+              "gravity": 0.05,
+              "damp": 0.5,
+              "sizeMin": 0.8,
+              "sizeMax": 1.4,
+              "grow": [
+                {
+                  "at": 0,
+                  "size": 0.4
+                },
+                {
+                  "at": 1,
+                  "size": 2.2
+                }
+              ],
+              "colours": [
+                {
+                  "at": 0,
+                  "colour": "#FFE9C800"
+                },
+                {
+                  "at": 0.05,
+                  "colour": "#F2D9B090"
+                },
+                {
+                  "at": 1,
+                  "colour": "#BFB6A800"
+                }
+              ],
+              "spin": 10,
+              "turb": 0.5,
+              "drift": 0.3,
+              "soft": true,
+              "stretchWidth": 0.02,
+              "stretchLength": 0.3,
+              "lying": true,
+              "smoke": "cold"
+            }
+          },
+          {
+            "name": "Lamp",
+            "light": {
+              "at": {
+                "x": 0,
+                "y": 4,
+                "z": 0
+              },
+              "colour": "#FFD9A0",
+              "range": 14,
+              "energy": 3,
+              "mode": "pulse"
+            }
+          }
+        ],
+        "madeAt": {
+          "w": 8,
+          "h": 8
+        }
+      }
+    }
+  ],
+  "assets": {
+    "aa11": {
+      "file": "assets/aa11.png",
+      "kind": "image",
+      "w": 256,
+      "h": 128,
+      "url": "http://cloud.example.invalid/aa11"
+    },
+    "ad01": {
+      "file": "assets/ad01.obj",
+      "kind": "mesh",
+      "w": 0,
+      "h": 0
+    },
+    "ad02": {
+      "file": "assets/ad02.png",
+      "kind": "image",
+      "w": 0,
+      "h": 0
+    }
+  },
+  "calendars": [
+    {
+      "id": "reckoning",
+      "name": "Reckoning",
+      "months": [
+        {
+          "name": "Thaw",
+          "days": 40
+        },
+        {
+          "name": "Blaze",
+          "days": 40
+        }
+      ],
+      "weekDays": [
+        "One",
+        "Two"
+      ],
+      "moons": []
+    }
+  ],
+  "partial": true
+}

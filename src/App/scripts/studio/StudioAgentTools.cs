@@ -34,7 +34,7 @@ sealed partial class StudioTools
     static readonly string[] Symbols = { "none", "infantry", "cavalry", "artillery", "horse-artillery", "engineers", "hq", "text" };
     static readonly string[] Shapes = { "token", "square", "round", "hex" };
 
-    static readonly JsonSerializerOptions Opts =
+    internal static readonly JsonSerializerOptions Opts =
         new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -117,13 +117,7 @@ sealed partial class StudioTools
             "Sets the markers of a kind: the pieces of this pack an umpire puts down beside it from its right-click menu, each at its place (map units from the piece's centre, x right, z down). Replaces the list.",
             Args.Schema(new Arg("id", "string", "the kind's id", true), new Arg("markers", Args.Objects, "[{kind, x, z}], empty for none", true)),
             SetMarkers);
-        yield return new AgentTool("studio_set_effect",
-            "Changes an effect kind's settings: kind, amount, height, puff, speed, wind, every (seconds), colour, light, smoke, density, volley (together or rolling).",
-            Args.Schema(new Arg("id", "string", "the kind's id", true), new Arg("kind", "string", string.Join(", ", EffectKinds.Kinds.Select(k => k.Id))),
-                new Arg("amount", "number", "how much"), new Arg("height", "number", "how high"), new Arg("puff", "number", "puff size"), new Arg("speed", "number", "speed"),
-                new Arg("wind", "number", "how much the wind carries it"), new Arg("every", "number", "seconds between shots"), new Arg("colour", "string", "#rrggbb"),
-                new Arg("light", "boolean", "flashes light"), new Arg("smoke", "boolean", "makes smoke"), new Arg("density", "number", "how thick the smoke is, " + SmokeDensity.Range + "; dense hangs and trails downwind, at most as far as real powder smoke on the map's scale"), new Arg("volley", "string", "together or rolling")),
-            SetEffect);
+        yield return StudioAgentEffects.Tool(Change);
         yield return new AgentTool("studio_write_script",
             "Sets a kind's script in the pack (every piece of that kind runs it) and runs it on the studio's table; the same safety check as the Script tab. Returns what it printed; fails when the script fails as it loads. An empty text removes it.",
             Args.Schema(new Arg("id", "string", "the kind's id", true), new Arg("text", "string", "the whole Lua script", true)),
@@ -332,9 +326,9 @@ sealed partial class StudioTools
         {
             var kind = a.Str("kind") ?? "";
             if (!EffectKinds.Kinds.Any(k => k.Id == kind)) return ToolResult.Fail("preset or kind is needed; kinds: " + string.Join(", ", EffectKinds.Kinds.Select(k => k.Id)));
-            fx = new EffectDef { Kind = kind };
             w = a.Num("width") ?? 2;
             h = a.Num("height") ?? 2;
+            fx = StudioAgentEffects.Fresh(kind, Math.Clamp(w, MinSpan, MaxSpan), Math.Clamp(h, MinSpan, MaxSpan));
         }
         var before = s.Pack.Pieces.ToHashSet();
         s.NewPieces.NewEffect(name, Math.Clamp(w, MinSpan, MaxSpan), Math.Clamp(h, MinSpan, MaxSpan), fx);
@@ -531,35 +525,6 @@ sealed partial class StudioTools
         }
         Edit(s, d, x => x.Attachments = list);
         return Task.FromResult(new ToolResult(Json(Summary(s, d))));
-    });
-
-    Task<ToolResult> SetEffect(JsonElement a) => Change(a, "set the effect", (s, d) =>
-    {
-        var kind = a.Str("kind");
-        if (kind != null && !EffectKinds.Kinds.Any(k => k.Id == kind)) return Task.FromResult(ToolResult.Fail("kind is one of " + string.Join(", ", EffectKinds.Kinds.Select(k => k.Id))));
-        if (d.Effect == null && kind == null) return Task.FromResult(ToolResult.Fail($"{d.Name} is not an effect: give a kind to make it one, or use studio_new_effect."));
-        var colour = a.Str("colour");
-        if (colour != null && colour.Length > 0 && !IsColour(colour)) return Task.FromResult(ToolResult.Fail("colour is #rrggbb."));
-        var volley = a.Str("volley");
-        Edit(s, d, x =>
-        {
-            var fx = x.Effect?.Clone() ?? new EffectDef();
-            if (kind != null) fx.Kind = kind;
-            if (a.Num("amount") is { } am) fx.Amount = am;
-            if (a.Num("height") is { } he) fx.Height = he;
-            if (a.Num("puff") is { } pu) fx.Puff = pu;
-            if (a.Num("speed") is { } sp) fx.Speed = sp;
-            if (a.Num("wind") is { } wi) fx.Wind = wi;
-            if (a.Num("every") is { } ev) fx.Every = ev;
-            if (colour != null) fx.Color = colour.Length == 0 ? null : EffectKinds.Recolour(Colour(colour, "#ffffffff").ToUpperInvariant(), fx.Color);
-            if (a.Flag("light") is { } li) fx.Light = li;
-            if (a.Flag("smoke") is { } sm) fx.Smoke = sm;
-            if (a.Num("density") is { } dn) fx.Density = Math.Clamp(dn, SmokeDensity.VeryFine, SmokeDensity.VeryDense);
-            if (volley != null) fx.Volley = volley.Length == 0 ? null : volley;
-            x.Effect = fx;
-            if (!x.Tags.Contains("effect")) x.Tags.Add("effect");
-        });
-        return Task.FromResult(new ToolResult(JsonSerializer.Serialize(d.Effect, Opts)));
     });
 
     Task<ToolResult> WriteScript(JsonElement a) => Change(a, "set the script", async (s, d) =>

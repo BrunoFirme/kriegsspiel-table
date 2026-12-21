@@ -370,11 +370,23 @@ public sealed class EffectDef : IJsonOnDeserialized
     bool _formerLingers;
     public bool OwnPicture { get; set; }
     public List<double>? At { get; set; }
+    public List<EffectLayerDef>? Layers { get; set; }
+    public Size2? MadeAt { get; set; }
 
-    public EffectDef Clone() => (EffectDef)MemberwiseClone();
+    public const string LayersKind = "layers";
+
+    [JsonIgnore] public bool Layered => Layers != null || Kind == LayersKind;
+
+    public EffectDef Clone()
+    {
+        var copy = (EffectDef)MemberwiseClone();
+        copy.Layers = Layers?.Select(l => l.Clone()).ToList();
+        return copy;
+    }
 
     void IJsonOnDeserialized.OnDeserialized()
     {
+        if (Kind == LayersKind) Layers ??= new();
         if (!_formerLingers) return;
         _formerLingers = false;
         if (Density != 0) return;

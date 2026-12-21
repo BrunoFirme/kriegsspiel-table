@@ -1,4 +1,4 @@
-format 70
+format 71
 type AccessChanged object
   access: GameAccess
 type AddBoard object
@@ -92,6 +92,24 @@ type Batch object
   seq: long
   undoFrom: long
   undoOf: long
+type BeamDef object
+  body: double
+  colour: string
+  core: double
+  coreColour: string
+  fadeIn: double
+  fadeOut: double
+  flicker: double
+  from: Vec3
+  glow: double
+  haze: double
+  light: double
+  on: double
+  run: double
+  tinted: bool
+  to: Vec3
+  widen: double
+  width: double
 type BoardDef object
   id: string
   name: string
@@ -539,14 +557,31 @@ type EffectDef object
   every: double
   height: double
   kind: string
+  layers: List<EffectLayerDef>
   light: bool
   lingers: bool
+  madeAt: Size2?
   ownPicture: bool
   puff: double
   smoke: bool
   speed: double
   volley: string
   wind: double
+type EffectKey object
+  at: double
+  size: double
+type EffectLayerDef object
+  beam: BeamDef
+  hidden: bool
+  light: GlowDef
+  name: string
+  onPlay: bool
+  particles: ParticlesDef
+  shell: ShellDef
+  shots: ShotsDef
+type EffectStop object
+  at: double
+  colour: string
 type EraseStroke object
   actor: long
   at: long
@@ -669,6 +704,12 @@ type GlidePiece object
   to: Vec2?
   undoFrom: long
   undoOf: long
+type GlowDef object
+  at: Vec3
+  colour: string
+  energy: double
+  mode: string
+  range: double
 type GridDef object
   color: string
   flatTop: bool
@@ -816,6 +857,9 @@ type List<DecalDef> list of DecalDef
 type List<DiceRoll> list of DiceRoll
 type List<DieFace> list of DieFace
 type List<DressRule> list of DressRule
+type List<EffectKey> list of EffectKey
+type List<EffectLayerDef> list of EffectLayerDef
+type List<EffectStop> list of EffectStop
 type List<GameTimer> list of GameTimer
 type List<Garment> list of Garment
 type List<GroundLayerDef> list of GroundLayerDef
@@ -833,6 +877,7 @@ type List<Nationality> list of Nationality
 type List<PaceDef> list of PaceDef
 type List<PaletteDecal> list of PaletteDecal
 type List<PartDef> list of PartDef
+type List<ParticlesDef> list of ParticlesDef
 type List<PeerInfo> list of PeerInfo
 type List<PieceDef> list of PieceDef
 type List<PieceInstance> list of PieceInstance
@@ -845,6 +890,7 @@ type List<ScriptInfo> list of ScriptInfo
 type List<SheetDef> list of SheetDef
 type List<Stretch> list of Stretch
 type List<Stroke> list of Stroke
+type List<TailDef> list of TailDef
 type List<TextLineDef> list of TextLineDef
 type List<TimetableStop> list of TimetableStop
 type List<TrafficRig> list of TrafficRig
@@ -1107,6 +1153,36 @@ type PartDef object
   x: double
   y: double
   z: double
+type ParticlesDef object
+  add: bool
+  amount: int
+  at: Vec3
+  box: Vec3
+  burst: double
+  colours: List<EffectStop>
+  damp: double
+  dir: Vec3
+  drift: double
+  flat: bool
+  gravity: double
+  grow: List<EffectKey>
+  life: double
+  lit: bool
+  lying: bool
+  offset: double
+  sizeMax: double
+  sizeMin: double
+  smoke: string
+  soft: bool
+  speedMax: double
+  speedMin: double
+  spin: double
+  spread: double
+  sprite: string
+  stretchLength: double
+  stretchWidth: double
+  tinted: bool
+  turb: double
 type PeerInfo object
   name: string
   peerId: long
@@ -2328,11 +2404,48 @@ type SheetDef object
   size: Size2
   url: string
   z: int
+type ShellDef object
+  at: Vec3
+  colour: string
+  fill: double
+  flash: double
+  glow: double
+  light: double
+  rim: double
+  rimWidth: double
+  ripple: double
+  rippleSize: double
+  rippleSpeed: double
+  shape: string
+  size: Vec3
+  tinted: bool
 type ShineDef object
   color: string
   rim: double
   sharpness: double
   strength: double
+type ShotsDef object
+  arc: double
+  burns: double
+  count: int
+  drop: double
+  ease: double
+  flash: double
+  flashColour: string
+  flight: double
+  flightVaries: double
+  from: Vec3
+  fromBox: Vec3
+  headColour: string
+  headLight: double
+  headSize: double
+  landing: List<ParticlesDef>
+  stagger: double
+  tails: List<TailDef>
+  to: Vec3
+  toBox: Vec3
+  trail: List<ParticlesDef>
+  wobble: double
 type ShowCast object
   actor: long
   at: long
@@ -2466,6 +2579,17 @@ type Stroke object
   turn: double?
   width: double
   wrap: double?
+type TailDef object
+  colour: string
+  drift: double
+  glow: double
+  lit: bool
+  ragged: double
+  rise: double
+  seconds: double
+  wavy: double
+  widens: double
+  width: double
 type TextLineDef object
   color: string
   default: string
@@ -2620,6 +2744,10 @@ type UploadAsset object
   total: long
 type Vec2 object
   x: double
+  z: double
+type Vec3 object
+  x: double
+  y: double
   z: double
 type Widget object
   align: string

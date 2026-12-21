@@ -8,7 +8,7 @@ using KTable.Core.Model;
 
 namespace KTable.App;
 
-public static class EffectFx
+public static partial class EffectFx
 {
     public static Color DefaultColor(string kind) => new(EffectKinds.DefaultColor(kind));
 
@@ -30,10 +30,10 @@ public static class EffectFx
 
     const float SightSizes = 1500;
 
-    public static List<Emitter> Build(Node3D host, EffectDef e, float w, float h, float phase, Texture2D? own, bool lifeSize = false)
+    public static List<Emitter> Build(Node3D host, EffectDef e, float w, float h, float phase, Texture2D? own, bool lifeSize = false, bool playing = false)
     {
         var c = ColorOf(e);
-        var plan = EffectRecipe.Plan(e, w, h, phase, new Rgba(c.R, c.G, c.B, c.A), own != null, SmokeAirNow);
+        var plan = EffectRecipe.Plan(e, w, h, phase, new Rgba(c.R, c.G, c.B, c.A), own != null, SmokeAirNow, playing);
         foreach (var l in plan.Lights) host.AddChild(Light(l));
         if (plan.Lamps is { } lamps)
         {
@@ -49,6 +49,9 @@ public static class EffectFx
         }
         if (plan.Light is { } light) host.AddChild(Light(light));
         made.AddRange(shots);
+        foreach (var v in plan.Volleys) made.AddRange(Volley(host, v, plan.TrailSpan, plan.Rise));
+        foreach (var b in plan.Beams) Beam(host, b, phase);
+        foreach (var s in plan.Shells) Shell(host, s, phase);
         float sight = lifeSize ? Mathf.Max(w, h) * SightSizes : 0;
         foreach (var m in made)
         {
@@ -112,12 +115,30 @@ public static class EffectFx
         return made;
     }
 
-    public static StandardMaterial3D Glow(Color c) => new()
+    public static StandardMaterial3D Glow(Color c)
     {
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-        BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true, AlbedoTexture = Sprite("spark"), AlbedoColor = c,
-        CullMode = BaseMaterial3D.CullModeEnum.Disabled, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-    };
+        var glow = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true, AlbedoTexture = Sprite("spark"), AlbedoColor = c,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+        };
+        KeepUntilDrawn(glow);
+        return glow;
+    }
+
+    const ulong FramesKept = 2;
+    static readonly Queue<(ulong Until, GodotObject Held)> Kept = new();
+
+    static void KeepUntilDrawn(params GodotObject?[] made)
+    {
+        ulong now = Engine.GetProcessFrames();
+        while (Kept.Count > 0 && Kept.Peek().Until < now) Kept.Dequeue();
+        foreach (var one in made)
+            if (one != null) Kept.Enqueue((now + FramesKept, one));
+    }
+
+    public static int KeptNow => Kept.Count;
 
     static readonly Dictionary<Vector2, ArrayMesh> CrossMeshes = new();
 
@@ -166,6 +187,7 @@ public static class EffectFx
             AlbedoTexture = l.Picture && own != null ? own : Sprite(l.Sprite),
             ProximityFadeEnabled = l.Soft, ProximityFadeDistance = Mathf.Clamp(l.Hangs > 0 ? Mathf.Min(l.Hangs, l.SMax * 0.3f) : l.SMax * 0.3f, 0.05f, 3f),
         };
+        KeepUntilDrawn(pm, mat);
         float reachY = l.At.Y + rise * 9 + l.SMax * 3 + 1, reachX = span + l.SMax * 3 + rise * 4 + 2;
         if (l.Points is { Length: > 0 } pts)
         {
@@ -212,6 +234,7 @@ public static class EffectFx
         bool glows = l.Add || l.Glow || l.Sprite is "flame" or "flash" or "muzzle" or "spark";
         if (!glows) mat.AlbedoColor = ShadeNow;
         host.AddChild(em);
+        em.TreeExiting += () => KeepUntilDrawn(pm, mat);
         var made = new Emitter { Node = em, Lift = pm.Gravity, Drift = l.Drift, Lit = glows ? null : mat, Heat = l.Heat, Rise = l.Rise, Slide = l.Slide };
         if (l.Brake > 0)
         {
@@ -470,7 +493,7 @@ public static class EffectFx
 
     public static Texture2D Icon(EffectDef e)
     {
-        var key = $"{e.Kind}|{e.Color}|{e.Smoke}|{EffectKinds.Mode(e)}";
+        var key = e.Layers is { } layers ? LayersKey(e, layers) : $"{e.Kind}|{e.Color}|{e.Smoke}|{EffectKinds.Mode(e)}";
         if (Icons.TryGetValue(key, out var t)) return t;
         const int S = IconPx;
         var acc = new float[S * S * 4];
@@ -487,6 +510,7 @@ public static class EffectFx
     {
         var flame = new Color(1, 0.62f, 0.2f, 0.95f);
         var flashC = new Color(1, 0.85f, 0.5f, 1);
+        if (e.Layers is { } layers) { PaintLayers(acc, layers, c); return; }
         if (PaintSeaIcon(acc, e, c, flame, flashC) || PaintOldWarIcon(acc, e, c, flame)) return;
         switch (e.Kind)
         {

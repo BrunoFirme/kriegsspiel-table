@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using KTable.Client.Agent;
+using KTable.Client.Effects;
+using KTable.Core.Model;
+
+namespace KTable.App;
+
+static class StudioAgentEffects
+{
+    const string LayersHelp = "layers gives the effect its own layers in place of a kind's recipe (the kind becomes layers): how_to with topic effects lists the layer types and their fields.";
+
+    static readonly string KindList = string.Join(", ", EffectKinds.Kinds.Select(k => k.Id));
+
+    internal static EffectDef Fresh(string kind, double w, double h) =>
+        kind == EffectDef.LayersKind ? new EffectDef { Kind = kind, Layers = new(), MadeAt = new Size2(w, h) } : new EffectDef { Kind = kind };
+
+    internal static AgentTool Tool(StudioAgentParts.Change change) => new("studio_set_effect",
+        "Changes an effect kind's settings: kind, amount, height, puff, speed, wind, every (seconds), colour, light, smoke, density, volley (together or rolling). " + LayersHelp,
+        Args.Schema(new Arg("id", "string", "the kind's id", true), new Arg("kind", "string", KindList),
+            new Arg("amount", "number", "how much"), new Arg("height", "number", "how high"), new Arg("puff", "number", "puff size"), new Arg("speed", "number", "speed"),
+            new Arg("wind", "number", "how much the wind carries it"), new Arg("every", "number", "seconds between shots"), new Arg("colour", "string", "#rrggbb"),
+            new Arg("light", "boolean", "flashes light"), new Arg("smoke", "boolean", "makes smoke"),
+            new Arg("density", "number", "how thick the smoke is, " + SmokeDensity.Range + "; dense hangs and trails downwind, at most as far as real powder smoke on the map's scale"),
+            new Arg("volley", "string", "together or rolling"), new Arg("layers", Args.Objects, "the effect's own layers, replacing the list (the kind becomes layers)")),
+        a => change(a, "set the effect", (s, d) => Task.FromResult(Set(s, d, a))));
+
+    static List<EffectLayerDef>? Layers(JsonElement a, out string? problem)
+    {
+        problem = null;
+        if (!a.TryGetProperty("layers", out var given) || given.ValueKind != JsonValueKind.Array) return null;
+        try
+        {
+            var layers = KTable.Core.Json.Deserialize<EffectDef>("{\"layers\":" + given.GetRawText() + "}").Layers ?? new();
+            problem = LayeredEffect.Problem(layers);
+            return layers;
+        }
+        catch (JsonException e)
+        {
+            problem = "layers: " + e.Message;
+            return null;
+        }
+    }
+
+    static ToolResult Set(PieceStudio s, PieceDef d, JsonElement a)
+    {
+        var layers = Layers(a, out var problem);
+        if (problem != null) return ToolResult.Fail(problem);
+        var kind = layers != null ? EffectDef.LayersKind : a.Str("kind");
+        if (kind != null && !EffectKinds.Kinds.Any(k => k.Id == kind)) return ToolResult.Fail("kind is one of " + KindList);
+        if (d.Effect == null && kind == null) return ToolResult.Fail($"{d.Name} is not an effect: give a kind to make it one, or use studio_new_effect.");
+        var colour = a.Str("colour");
+        if (colour != null && colour.Length > 0 && !StudioTools.IsColour(colour)) return ToolResult.Fail("colour is #rrggbb.");
+        var volley = a.Str("volley");
+        StudioTools.Edit(s, d, x =>
+        {
+            var fx = x.Effect?.Clone() ?? new EffectDef();
+            if (kind != null) fx.Kind = kind;
+            if (a.Num("amount") is { } am) fx.Amount = am;
+            if (a.Num("height") is { } he) fx.Height = he;
+            if (a.Num("puff") is { } pu) fx.Puff = pu;
+            if (a.Num("speed") is { } sp) fx.Speed = sp;
+            if (a.Num("wind") is { } wi) fx.Wind = wi;
+            if (a.Num("every") is { } ev) fx.Every = ev;
+            if (colour != null) fx.Color = colour.Length == 0 ? null : EffectKinds.Recolour(StudioTools.Colour(colour, "#ffffffff").ToUpperInvariant(), fx.Color);
+            if (a.Flag("light") is { } li) fx.Light = li;
+            if (a.Flag("smoke") is { } sm) fx.Smoke = sm;
+            if (a.Num("density") is { } dn) fx.Density = Math.Clamp(dn, SmokeDensity.VeryFine, SmokeDensity.VeryDense);
+            if (volley != null) fx.Volley = volley.Length == 0 ? null : volley;
+            if (layers != null) fx.Layers = layers;
+            else if (kind == EffectDef.LayersKind) fx.Layers ??= new();
+            else if (kind != null) fx.Layers = null;
+            fx.MadeAt = fx.Layers == null ? null : fx.MadeAt ?? x.Size;
+            x.Effect = fx;
+            if (!x.Tags.Contains("effect")) x.Tags.Add("effect");
+        });
+        return new ToolResult(JsonSerializer.Serialize(d.Effect, StudioTools.Opts));
+    }
+}

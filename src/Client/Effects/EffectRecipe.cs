@@ -86,6 +86,9 @@ public sealed class EffectPlan
     public LampsSpec? Lamps;
     public ProjectilesSpec? Projectiles;
     public EffectLightSpec? Light;
+    public readonly List<VolleySpec> Volleys = new();
+    public readonly List<BeamSpec> Beams = new();
+    public readonly List<ShellSpec> Shells = new();
     public float Span, Rise;
     public float TrailSpan;
     public double Speed = 1;
@@ -93,8 +96,33 @@ public sealed class EffectPlan
 
 public static class EffectRecipe
 {
-    public static EffectPlan Plan(EffectDef e, float w, float h, float phase, Rgba color, bool ownPicture, SmokeAir? air = null)
+    const float RideAfter = 0.08f;
+
+    internal static void InTheWind(IEnumerable<EffectLayer> layers, double wind, float drift)
     {
+        float thin = (float)SmokeDrift.ThinShare(wind), rise = (float)SmokeDrift.RiseShare(wind);
+        foreach (var l in layers.Where(l => l.Heat != SmokeHeat.None))
+        {
+            l.Drift = drift;
+            if (l.Brake <= 0) l.Brake = RideAfter;
+            if (l.Heat == SmokeHeat.Hot)
+            {
+                l.VMin *= rise;
+                l.VMax *= rise;
+                l.Lift *= rise;
+                l.Rise = (l.VMin + l.VMax) / 2;
+            }
+            else if (l.Reach <= 0) l.Ramp = Thinned(l.Ramp, thin);
+        }
+    }
+
+    static (float at, Rgba c)[] Thinned((float at, Rgba c)[] ramp, float share) => share >= 1
+        ? ramp
+        : ramp.Select(k => (k.at * share, k.c)).Append((1f, ramp[^1].c with { A = 0 })).ToArray();
+
+    public static EffectPlan Plan(EffectDef e, float w, float h, float phase, Rgba color, bool ownPicture, SmokeAir? air = null, bool playing = false)
+    {
+        if (e.Layered) return LayeredEffect.Plan(e, e.Layers ?? (IReadOnlyList<EffectLayerDef>)Array.Empty<EffectLayerDef>(), w, h, phase, color, ownPicture, air, playing);
         var recipe = new Recipe(e, w, h, phase, color, air);
         recipe.Lay();
         return recipe.Finish(ownPicture);
@@ -143,7 +171,7 @@ public static class EffectRecipe
             wind = SmokeDrift.WindMetresPerSecond(this.air.WindStrength);
         }
 
-        const float BlastBrake = 0.12f, BlastPart = 0.15f, RideAfter = 0.08f;
+        const float BlastBrake = 0.12f, BlastPart = 0.15f;
         const float FineClarity = 0.4f, FineAmount = 0.6f, FinePuff = 0.75f, DenseSmoke = 1.5f;
         const float VeryFineClarity = 0.3f, VeryFineAmount = 0.5f, VeryFinePuff = 0.65f, VeryDensePuff = 1.15f;
 
@@ -1154,27 +1182,7 @@ public static class EffectRecipe
                 });
         }
 
-        void Weather()
-        {
-            float thin = (float)SmokeDrift.ThinShare(wind), rise = (float)SmokeDrift.RiseShare(wind);
-            foreach (var l in layers.Where(l => l.Heat != SmokeHeat.None))
-            {
-                l.Drift = D;
-                if (l.Brake <= 0) l.Brake = RideAfter;
-                if (l.Heat == SmokeHeat.Hot)
-                {
-                    l.VMin *= rise;
-                    l.VMax *= rise;
-                    l.Lift *= rise;
-                    l.Rise = (l.VMin + l.VMax) / 2;
-                }
-                else if (l.Reach <= 0) l.Ramp = Thinned(l.Ramp, thin);
-            }
-        }
-
-        static (float at, Rgba c)[] Thinned((float at, Rgba c)[] ramp, float share) => share >= 1
-            ? ramp
-            : ramp.Select(k => (k.at * share, k.c)).Append((1f, ramp[^1].c with { A = 0 })).ToArray();
+        void Weather() => InTheWind(layers, wind, D);
 
         public EffectPlan Finish(bool ownPicture)
         {

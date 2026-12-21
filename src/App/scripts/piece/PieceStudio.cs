@@ -55,6 +55,7 @@ public partial class PieceStudio : CanvasLayer
     internal MarkerPlacer Markers { get; }
     internal PrintPlacer Prints { get; }
     internal Inspector Inspector { get; }
+    internal EffectPick EffectPick { get; } = new();
     internal ScriptTab Script { get; }
     internal StudioLayersPanel LayerPanel { get; }
     internal ToolPanel ToolPanel { get; }
