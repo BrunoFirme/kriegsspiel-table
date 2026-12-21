@@ -32,6 +32,11 @@ static class StudioAgentEffects
     {
         problem = null;
         if (!a.TryGetProperty("layers", out var given) || given.ValueKind != JsonValueKind.Array) return null;
+        if (NullAt(given, "layers") is { } where)
+        {
+            problem = where + " is null: leave a field out to keep its usual value.";
+            return null;
+        }
         try
         {
             var layers = KTable.Core.Json.Deserialize<EffectDef>("{\"layers\":" + given.GetRawText() + "}").Layers ?? new();
@@ -44,6 +49,14 @@ static class StudioAgentEffects
             return null;
         }
     }
+
+    static string? NullAt(JsonElement e, string at) => e.ValueKind switch
+    {
+        JsonValueKind.Null => at,
+        JsonValueKind.Object => e.EnumerateObject().Select(p => NullAt(p.Value, at + "." + p.Name)).FirstOrDefault(found => found != null),
+        JsonValueKind.Array => e.EnumerateArray().Select((item, n) => NullAt(item, $"{at}[{n}]")).FirstOrDefault(found => found != null),
+        _ => null,
+    };
 
     static ToolResult Set(PieceStudio s, PieceDef d, JsonElement a)
     {

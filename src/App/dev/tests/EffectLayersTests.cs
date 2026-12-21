@@ -33,6 +33,7 @@ static class EffectLayersTests
     const string Halo = """{"name":"Halo","beam":{"from":{"x":0,"y":0.3,"z":4},"to":{"x":0,"y":0.3,"z":-4},"width":0.9,"colour":"#3A66FF","tinted":true}}""";
     const string Sparks = """{"name":"Sparks","particles":{"sprite":"spark","add":true,"amount":12}}""";
     const string Odd = """{"name":"Odd","particles":{"sprite":"glitter"}}""";
+    const string Holed = """{"name":"Holed","particles":{"colours":null}}""";
 
     static string With(string id, string rest) => "{\"id\":\"" + id + "\"," + rest + "}";
 
@@ -210,6 +211,9 @@ static class EffectLayersTests
         var bad = await Call(agent, "studio_set_effect", With(d.Id, "\"layers\":[" + Odd + "]"));
         Check.That(bad.Failed && bad.Text.Contains("sprite"), "a sprite there is not is refused by name: " + bad.Text);
         Check.Equal(2, d.Effect.Layers!.Count, "and the layers stay as they were");
+        var holed = await Call(agent, "studio_set_effect", With(d.Id, "\"layers\":[" + Sparks + "," + Holed + "]"));
+        Check.That(holed.Failed && holed.Text.Contains("layers[1].particles.colours"), "a null where a list goes is refused by its place: " + holed.Text);
+        Check.That(d.Effect.Layers!.Count == 2 && d.Effect.Layers[0].Beam != null, "and nothing of it is taken");
         Check.That(rig.Studio.FlushPack(), "the pack saves");
         var kept = rig.OnDisk().Pieces.First(p => p.Name == "Ray").Effect!;
         Check.That(kept.Layers is { Count: 2 } && kept.Layers[0].Beam is { Width: 0.9, Tinted: true }, "the pack on disk holds the layers");
@@ -230,6 +234,10 @@ static class EffectLayersTests
         rig.Studio.RebuildInspector();
         await r.Frames(Settle);
         Check.That(Within(rig.Studio).OfType<Button>().Any(b => b.IsVisibleInTree() && b.Text.Contains("EMISSION")), "picking the particles layer shows its settings instead");
+        (rig.Studio.EffectPick.Layer, rig.Studio.EffectPick.Part, rig.Studio.EffectPick.At) = (0, EffectPick.Tail, 0);
+        rig.Studio.RebuildInspector();
+        await r.Frames(Settle);
+        Check.That(rig.Studio.EffectPick.Part == "" && Within(rig.Studio).OfType<Button>().Any(b => b.IsVisibleInTree() && b.Text.Contains("BEAM")), "a pick left on a part no longer there falls back to its layer");
 
         Check.That(!(await Call(agent, "studio_set_effect", With(d.Id, "\"kind\":\"smoke\""))).Failed, "it can go back to a kind");
         Check.That(d.Effect is { Kind: "smoke", Layers: null, MadeAt: null }, "which takes the layers away");

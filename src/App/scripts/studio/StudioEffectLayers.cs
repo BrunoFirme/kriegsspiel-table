@@ -50,6 +50,7 @@ internal sealed class EffectLayersPanel
         var layers = e.Layers ?? new List<EffectLayerDef>();
         if (_pick.Def != d.Id) (_pick.Def, _pick.Layer, _pick.Part, _pick.At) = (d.Id, layers.Count > 0 ? 0 : -1, "", -1);
         if (_pick.Layer >= layers.Count || _pick.Layer < 0 && layers.Count > 0) (_pick.Layer, _pick.Part, _pick.At) = (Math.Min(Math.Max(_pick.Layer, 0), layers.Count - 1), "", -1);
+        if (_pick.Layer >= 0 && _pick.Part != "" && (layers[_pick.Layer].Shots is not { } held || _pick.At < 0 || _pick.At >= Parts(held, _pick.Part))) (_pick.Part, _pick.At) = ("", -1);
         var p = _i.Section(page, "Layers", count: layers.Count > 0 ? layers.Count.ToString(CultureInfo.InvariantCulture) : null);
         var list = new VBoxContainer();
         list.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Hair));
