@@ -4,7 +4,7 @@ using Godot;
 
 namespace KTable.App;
 
-readonly record struct MenuTick(string Text, bool On, Action Action, string Tip, string Key = "");
+readonly record struct MenuTick(string Text, bool On, Action Action, string Tip, string Key = "", string Undo = "");
 
 sealed class MenuCard
 {
@@ -23,6 +23,7 @@ sealed class MenuCard
     readonly Dictionary<string, VBoxContainer> _named = new();
 
     public Func<string, bool>? Pinned;
+    public bool Flush;
     public Action<string>? PinToggled;
 
     public string? Opened { get; private set; }
@@ -84,16 +85,24 @@ sealed class MenuCard
 
     static StyleBoxFlat RowStyle(Color bg) => Ui.Box(bg, 3, 8, 4);
 
-    const int RowHeight = 26, Inset = 8, TickColumns = 2, StepSize = 22, StepValueWidth = 24;
+    const int RowHeight = 26, Inset = 8, BlockInset = 6, TickWide = 14, TickColumns = 2, StepSize = 22, StepValueWidth = 24;
+    const string Ticked = "✓", Unticked = " ";
 
     Button Row(string text, string accel, bool? tick)
     {
-        var b = MakeRow(text, accel, tick);
+        var b = MakeRow(text, accel, tick, Flush);
         _into.AddChild(b);
         return b;
     }
 
-    static Button MakeRow(string text, string accel, bool? tick)
+    static Label TickMark(bool on)
+    {
+        var t = new Label { Text = on ? Ticked : Unticked, CustomMinimumSize = Ui.Px(TickWide, 0) };
+        t.AddThemeColorOverride("font_color", Ui.AccentInk);
+        return t;
+    }
+
+    static Button MakeRow(string text, string accel, bool? tick, bool flush = false)
     {
         var b = new Button { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = Ui.Px(0, RowHeight), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         b.AddThemeStyleboxOverride("normal", RowStyle(new Color(0, 0, 0, 0)));
@@ -105,17 +114,13 @@ sealed class MenuCard
         h.OffsetLeft = Ui.Px(Inset);
         h.OffsetRight = -Ui.Px(Inset);
         h.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Row));
-        if (tick != null)
-        {
-            var t = new Label { Text = tick.Value ? "✓" : " ", CustomMinimumSize = Ui.Px(14, 0) };
-            t.AddThemeColorOverride("font_color", Ui.AccentInk);
-            h.AddChild(t);
-        }
+        if (tick is { } on && !flush) h.AddChild(TickMark(on));
         h.AddChild(new Label
         {
             Text = Fmt.OneLine(text), ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, MaxLinesVisible = 1,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         });
+        if (flush && tick == true) h.AddChild(TickMark(true));
         if (accel.Length > 0)
         {
             var a = new Label { Text = accel, Modulate = Ui.Muted };
@@ -139,7 +144,8 @@ sealed class MenuCard
 
     Button TickRow(MenuTick t)
     {
-        var b = MakeRow(t.Text, "", t.On);
+        bool renamed = Flush && t.Undo.Length > 0;
+        var b = MakeRow(renamed && t.On ? t.Undo : t.Text, "", renamed ? null : t.On, Flush);
         b.TooltipText = t.Tip;
         var action = t.Action;
         b.Pressed += () => { Pop.Hide(); action(); };
@@ -273,7 +279,7 @@ sealed class MenuCard
         b.Pressed += () =>
         {
             on = !on;
-            tick.Text = on ? "✓" : " ";
+            tick.Text = on ? Ticked : Unticked;
             set(on);
         };
     }
@@ -387,8 +393,8 @@ sealed class MenuCard
     public void Add(Control c)
     {
         var m = new MarginContainer();
-        m.AddThemeConstantOverride("margin_left", Ui.Px(6));
-        m.AddThemeConstantOverride("margin_right", Ui.Px(6));
+        m.AddThemeConstantOverride("margin_left", Ui.Px(Flush ? Inset : BlockInset));
+        m.AddThemeConstantOverride("margin_right", Ui.Px(BlockInset));
         m.AddThemeConstantOverride("margin_top", Ui.Px(4));
         m.AddThemeConstantOverride("margin_bottom", Ui.Px(4));
         m.AddChild(c);

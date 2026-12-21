@@ -21,7 +21,7 @@ sealed class MenuCards : HudPart
         return t.Length > 22 ? t[..21] + "…" : t;
     }
 
-    public const string OptionsPage = "Options", LockRotation = "Lock rotation", Sizes = "Sizes", OptionKey = "option:", TintKey = "tint", WritingKey = "writing", AltitudeKey = "altitude", SizesKey = "sizes", SmokeKey = "smoke", IntensityKey = "intensity",
+    public const string OptionsPage = "Options", LockRotation = "Lock rotation", UnlockRotation = "Unlock rotation", Sizes = "Sizes", OptionKey = "option:", TintKey = "tint", WritingKey = "writing", AltitudeKey = "altitude", SizesKey = "sizes", SmokeKey = "smoke", IntensityKey = "intensity",
         FavouriteKey = "favourite";
 
     const float PieceCardWide = 264;
@@ -46,6 +46,7 @@ sealed class MenuCards : HudPart
     {
         var nodes = T.SelectedNodes.ToList();
         var menu = hit != null && nodes.Count > 0 ? new MenuCard(PieceCardWide) : new MenuCard();
+        _laying = menu;
         if (hit != null && nodes.Count > 0)
         {
             menu.Pinned = Cfg.PinnedOptions.Contains;
@@ -65,10 +66,19 @@ sealed class MenuCards : HudPart
         menu.Show(Ctx.Root, at);
     }
 
+    MenuCard? _laying;
+
     void PinnedRows(MenuCard menu, PinPlace place, List<MenuTick> ticks, List<(string Key, Action Lay)> blocks)
     {
+        menu.Flush = true;
         foreach (var t in ticks.Where(t => PlaceOf(t.Key) == place && Cfg.PinnedOptions.Contains(t.Key))) menu.Tick(t);
         foreach (var b in blocks.Where(b => PlaceOf(b.Key) == place && Cfg.PinnedOptions.Contains(b.Key))) b.Lay();
+        menu.Flush = false;
+    }
+
+    void Gutter(Container row)
+    {
+        if (_laying is not { Flush: true }) row.AddChild(new Control { CustomMinimumSize = Ui.Px(CheckColumn, 0) });
     }
 
     void PieceMenu(MenuCard menu, PieceNode hit, List<PieceNode> nodes)
@@ -570,10 +580,10 @@ sealed class MenuCards : HudPart
     List<MenuTick> OptionTicks(List<PieceNode> nodes)
     {
         var ticks = new List<MenuTick>();
-        void Tick(string text, bool on, Action action, string tip, string key) => ticks.Add(new MenuTick(text, on, action, tip, key));
-        void Option(List<PieceNode> some, string text, string option, bool on, bool setTo, string tip)
+        void Tick(string text, bool on, Action action, string tip, string key, string undo = "") => ticks.Add(new MenuTick(text, on, action, tip, key, undo));
+        void Option(List<PieceNode> some, string text, string option, bool on, bool setTo, string tip, string undo = "")
         {
-            if (some.Count > 0) Tick(text, on, () => SetOption(some, option, setTo), tip, OptionKey + option);
+            if (some.Count > 0) Tick(text, on, () => SetOption(some, option, setTo), tip, OptionKey + option, undo);
         }
         var flyers = nodes.Where(n => !n.IsDie && !n.IsEffect).ToList();
         bool allFly = flyers.All(n => n.Piece.Flies);
@@ -597,7 +607,7 @@ sealed class MenuCards : HudPart
         Option(nodes, "Move distance", PieceOptions.MeasuresMoves, allMeasured, !allMeasured, "Shows how far it is carried while held");
         var turners = nodes.Where(n => !n.IsDie).ToList();
         bool allKeep = turners.All(n => n.Piece.NoTurn);
-        Option(turners, LockRotation, PieceOptions.NoTurn, allKeep, !allKeep, "Keeps its facing when turned by hand; it can still be moved");
+        Option(turners, LockRotation, PieceOptions.NoTurn, allKeep, !allKeep, "Keeps its facing when turned by hand; it can still be moved", UnlockRotation);
         var casters = nodes.Where(n => !n.IsEffect).ToList();
         bool allShadowed = casters.All(n => !n.Piece.NoShadow);
         Option(casters, "Shadow", PieceOptions.NoShadow, allShadowed, allShadowed, "Its shadow on the table, and the mark under it in flight");
@@ -731,7 +741,7 @@ sealed class MenuCards : HudPart
     {
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", Ui.Px(SwatchGap));
-        row.AddChild(new Control { CustomMinimumSize = Ui.Px(CheckColumn, 0) });
+        Gutter(row);
         row.AddChild(new Label { Text = "Writing", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
         foreach (var (name, linesToARule, tip) in Writings)
         {
@@ -765,13 +775,13 @@ sealed class MenuCards : HudPart
         rows.AddThemeConstantOverride("separation", Ui.Px(RowGap));
         var head = new HBoxContainer();
         head.AddThemeConstantOverride("separation", Ui.Px(SwatchGap));
-        head.AddChild(new Control { CustomMinimumSize = Ui.Px(CheckColumn, 0) });
+        Gutter(head);
         head.AddChild(new Label { Text = name, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
         head.AddChild(shown);
         rows.AddChild(head);
         var line = new HBoxContainer();
         line.AddThemeConstantOverride("separation", Ui.Px(SwatchGap));
-        line.AddChild(new Control { CustomMinimumSize = Ui.Px(CheckColumn, 0) });
+        Gutter(line);
         line.AddChild(slider);
         rows.AddChild(line);
         return rows;
@@ -811,7 +821,7 @@ sealed class MenuCards : HudPart
         rows.AddThemeConstantOverride("separation", Ui.Px(RowGap));
         var head = new HBoxContainer();
         head.AddThemeConstantOverride("separation", Ui.Px(SwatchGap));
-        head.AddChild(new Control { CustomMinimumSize = Ui.Px(CheckColumn, 0) });
+        Gutter(head);
         head.AddChild(new Label { Text = "Tint", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
         if (nodes.Any(n => n.Piece.TintOverride != null))
         {
@@ -823,7 +833,7 @@ sealed class MenuCards : HudPart
         rows.AddChild(head);
         var line = new HBoxContainer();
         line.AddThemeConstantOverride("separation", Ui.Px(SwatchGap));
-        line.AddChild(new Control { CustomMinimumSize = Ui.Px(CheckColumn, 0) });
+        Gutter(line);
         var swatches = new HBoxContainer();
         swatches.AddThemeConstantOverride("separation", Ui.Px(SwatchGap));
         var now = hit.TintShown();
