@@ -371,6 +371,7 @@ public sealed class EffectDef : IJsonOnDeserialized
     public bool OwnPicture { get; set; }
     public List<double>? At { get; set; }
     public List<EffectLayerDef>? Layers { get; set; }
+    [JsonIgnore] public string? Unread { get; internal set; }
     public Size2? MadeAt { get; set; }
 
     public const string LayersKind = "layers";

@@ -110,6 +110,17 @@ internal static class FormerLayers
         if (e.Layers == null) return;
         double round = e.Every > 0.05 ? e.Every : UsualRound;
         foreach (var l in e.Layers) Upgrade(l, round);
+        var unread = new List<string>();
+        LeaveOut(e.Layers, unread);
+        foreach (var l in e.Layers)
+            if (l.Flight is { } flight) LeaveOut(flight.Layers, unread);
+        e.Unread = unread.Count > 0 ? unread[0] : null;
+    }
+
+    static void LeaveOut(List<EffectLayerDef> layers, List<string> unread)
+    {
+        unread.AddRange(layers.Where(l => l.Blank).Select(l => l.Name));
+        layers.RemoveAll(l => l.Blank);
     }
 
     static void Upgrade(EffectLayerDef l, double round)

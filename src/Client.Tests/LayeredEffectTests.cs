@@ -366,6 +366,24 @@ public class LayeredEffectTests
         Assert.Null(KTable.Core.Json.Deserialize<PieceDef>("""{"id":"user.t.smoke","name":"Smoke","effect":{"kind":"smoke"}}""").Effect!.Layers);
     }
 
+    [Fact]
+    public void A_layer_of_no_block_as_a_build_that_cannot_read_it_leaves_one_is_left_out_when_the_effect_is_read()
+    {
+        const string Fire = "{\"name\":\"Fire\",\"particles\":{}}", Spark = "{\"name\":\"Spark\",\"particles\":{}}";
+        var volley = "{\"name\":\"Volley\",\"flight\":{\"layers\":[{\"name\":\"Tail\"}," + Spark + "]}}";
+        var read = KTable.Core.Json.Deserialize<EffectDef>("{\"kind\":\"layers\",\"layers\":[{\"name\":\"Glow\"}," + Fire + "," + volley + "]}");
+        Assert.Equal(new[] { "Fire", "Volley" }, read.Layers!.Select(l => l.Name));
+        Assert.Equal(new[] { "Spark" }, read.Layers![1].Flight!.Layers.Select(l => l.Name));
+        Assert.Equal("Glow", read.Unread);
+        Assert.Null(LayeredEffect.Problem(read.Layers!));
+        Assert.Null(KTable.Core.Json.Deserialize<EffectDef>("{\"kind\":\"layers\",\"layers\":[" + Fire + "]}").Unread);
+        var hollow = KTable.Core.Json.Deserialize<EffectDef>("{\"kind\":\"layers\",\"layers\":[{\"name\":\"Core\"},{\"name\":\"Halo\",\"onPlay\":true}]}");
+        Assert.Empty(hollow.Layers!);
+        var plan = Plan(hollow, playing: true);
+        Assert.Equal(0, plan.Lines.Count + plan.Surfaces.Count + plan.Volleys.Count + plan.Layers.Count + plan.Lights.Count);
+        Assert.Contains("Glow: a layer is one of", LayeredEffect.Unread("Glow"));
+    }
+
     static List<EffectLayerDef> Read(string layers, double every = 10) =>
         KTable.Core.Json.Deserialize<EffectDef>("{\"kind\":\"layers\",\"every\":" + every.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"layers\":[" + layers + "]}").Layers!;
 

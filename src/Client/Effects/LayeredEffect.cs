@@ -243,13 +243,17 @@ public static class LayeredEffect
         return null;
     }
 
+    const string OneBlock = "a layer is one of particles, line, surface, light or flight.";
+
+    public static string Unread(string name) => (name.Length > 0 ? name : "layers") + ": " + OneBlock;
+
     static string Named(EffectLayerDef l) => l.Name.Length > 0 ? l.Name : l.Type;
 
     static string? Flaw(EffectLayerDef l, bool carried)
     {
         string name = Named(l);
         int kinds = new object?[] { l.Particles, l.Line, l.Surface, l.Light, l.Flight }.Count(k => k != null);
-        if (kinds != 1) return $"{name}: a layer is one of particles, line, surface, light or flight.";
+        if (kinds != 1) return $"{name}: {OneBlock}";
         if (carried && l.Flight != null) return $"{name}: a flight carries particles, lines, surfaces and lights.";
         if (!carried && l.Shown != null) return $"{name}: shown is for a layer inside a flight.";
         if (l.Shown != null && !EffectLayerDef.Places.Contains(l.Shown)) return $"{name}: shown is one of {string.Join(", ", EffectLayerDef.Places)}.";

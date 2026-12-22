@@ -80,8 +80,9 @@ static class StudioAgentEffects
                 problem = unknown;
                 return null;
             }
-            var layers = KTable.Core.Json.Deserialize<EffectDef>("{\"layers\":" + asked.ToJsonString() + "}").Layers ?? new();
-            problem = LayeredEffect.Problem(layers);
+            var read = KTable.Core.Json.Deserialize<EffectDef>("{\"layers\":" + asked.ToJsonString() + "}");
+            var layers = read.Layers ?? new();
+            problem = read.Unread is { } name ? LayeredEffect.Unread(name) : LayeredEffect.Problem(layers);
             return layers;
         }
         catch (JsonException e)

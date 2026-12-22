@@ -49,6 +49,8 @@ public sealed class EffectLayerDef
     [JsonIgnore]
     public string Type => Flight != null ? FlightType : Line != null ? LineType : Surface != null ? SurfaceType : Light != null ? LightType : ParticlesType;
 
+    [JsonIgnore] public bool Blank => Flight == null && Line == null && Surface == null && Light == null && Particles == null;
+
     [JsonIgnore] public bool Timed => Starts > 0 || Lasts > 0;
 
     public static EffectLayerDef Of(string type, string name) => type switch

@@ -206,6 +206,8 @@ static class EffectLayersTests
             var picture = EffectFx.Icon(new EffectDef { Kind = EffectDef.LayersKind, Layers = new() { start.Make() } }).GetImage();
             Check.That(Enumerable.Range(0, picture.GetWidth()).Any(x => Enumerable.Range(0, picture.GetHeight()).Any(y => picture.GetPixel(x, y).A > 0.2f)), $"the starting point {start.Id} has a picture");
         }
+        var hollow = KTable.Core.Json.Deserialize<PieceDef>("{\"id\":\"fx.hollow\",\"name\":\"Hollow\",\"effect\":{\"kind\":\"layers\",\"layers\":[{\"name\":\"Core\"},{\"name\":\"Halo\"}]}}");
+        Check.That(hollow.Effect!.Layers!.Count == 0 && EffectFx.Icon(hollow.Effect) != null, "an effect whose layers an older build left unreadable still has its picture for the list");
         await r.Frame();
     }
 
@@ -368,6 +370,9 @@ static class EffectLayersTests
         Check.That(d.Effect.Layers!.Count == 2 && d.Effect.Layers[0].Line != null, "and nothing of it is taken");
         var lost = await Call(agent, "studio_set_effect", With(d.Id, "\"layers\":[{\"start\":\"lava\"}]"));
         Check.That(lost.Failed && lost.Text.Contains("start is one of") && lost.Text.Contains("smoke"), "a starting point there is not is refused with the ones there are: " + lost.Text);
+        var blank = await Call(agent, "studio_set_effect", With(d.Id, "\"layers\":[" + Sparks + ",{\"name\":\"Glow\"}]"));
+        Check.That(blank.Failed && blank.Text.Contains("Glow: a layer is one of"), "a layer of no block is refused by its name: " + blank.Text);
+        Check.That(d.Effect.Layers!.Count == 2, "and the layers stay as they were");
         Check.That(rig.Studio.FlushPack(), "the pack saves");
         var kept = rig.OnDisk().Pieces.First(p => p.Name == "Ray").Effect!;
         Check.That(kept.Layers is { Count: 2 } && kept.Layers[0] is { Tinted: true, Line.Width: 0.9 }, "the pack on disk holds the layers");
