@@ -185,7 +185,7 @@ sealed class PieceWidgets
     public static Transform3D OnFace(float x, float z, float sw, float sh, float turn, bool back, float faceY, float above, float? height = null)
     {
         var spin = back ? new Basis(Vector3.Right, Mathf.Pi) * new Basis(Vector3.Up, turn) : new Basis(Vector3.Up, -turn);
-        return new Transform3D(spin.Scaled(new Vector3(Mathf.Max(1e-5f, sw), 1, Mathf.Max(1e-5f, sh))), At(x, z, back, faceY, above, height));
+        return new Transform3D(spin.ScaledLocal(new Vector3(Mathf.Max(1e-5f, sw), 1, Mathf.Max(1e-5f, sh))), At(x, z, back, faceY, above, height));
     }
 
     static Vector3 At(float x, float z, bool back, float faceY, float above, float? height)
