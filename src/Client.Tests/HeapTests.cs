@@ -222,13 +222,17 @@ public class HeapTests
         return FormattableString.Invariant($"seed {seed}: {g.Way} by {g.By.X:0.00},{g.By.Z:0.00} turn {g.Turn} grow {g.Grow}\n") + string.Join("\n", lines.Concat(added)) + "\n    " + after.Sent.Replace("\n", "\n    ");
     }
 
+    const int BesideOtherTests = 2;
+
     [Fact]
     public void Nothing_is_left_in_the_air_whatever_is_done_to_a_heap()
     {
-        int seeds = int.Parse(Environment.GetEnvironmentVariable("KT_HEAPS") ?? "40");
+        var asked = Environment.GetEnvironmentVariable("KT_HEAPS");
+        int seeds = int.Parse(asked ?? "40");
+        var share = new ParallelOptions { MaxDegreeOfParallelism = asked == null ? BesideOtherTests : Environment.ProcessorCount };
         var wrong = new System.Collections.Concurrent.ConcurrentBag<(Way Way, string Told)>();
         var ways = new System.Collections.Concurrent.ConcurrentDictionary<Way, int>();
-        Parallel.For(0, seeds, seed =>
+        Parallel.For(0, seeds, share, seed =>
         {
             var rng = new Random(seed);
             var heap = Heaped(rng, 12 + rng.Next(20));
