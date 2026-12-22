@@ -133,6 +133,51 @@ public class TimedOrderTests
         Assert.Equal(0, p.RotDeg, 9);
     }
 
+    [Fact]
+    public void What_lies_on_an_ordered_piece_goes_the_whole_way_with_it_until_it_is_taken_off()
+    {
+        var unit = new PieceInstance { Id = "a", Def = "inf", Pos = new(0, 0), RotDeg = 90 };
+        var marker = new PieceInstance { Id = "m", Def = "mark", Pos = new(0.5, 0.2), RotDeg = 90, Y = 0.3 };
+        var compass = new PieceInstance { Id = "n", Def = "mark", Pos = new(-0.5, 0), Y = 0.3, NoTurn = true };
+        var g = Table(unit, marker, compass);
+        var order = East(1000);
+        order.With = [OrderRider.On(unit, marker), OrderRider.On(unit, compass)];
+        Assert.Null(StateMachine.Apply(g, new OrderPiece { Layer = Layer, Id = "a", Order = order }, out var undo));
+        g.Clock.Move(5);
+        Assert.Equal(1, TimedOrders.Play(g, g.Clock.Moment));
+        Near(new Vec2(5, 0) + Turned(new(0.5, 0.2), 180), marker.Pos);
+        Near(new Vec2(5, 0) + Turned(new(-0.5, 0), 180), compass.Pos);
+        Assert.Equal((270d, 0d, 0.3), (Math.Round(marker.RotDeg, 9), compass.RotDeg, marker.Y));
+        Assert.Empty(unit.Attached);
+        StateMachine.Apply(g, new MovePiece { Layer = Layer, Id = "n", Pos = new(40, 40) }, out _);
+        g.Clock.Move(15);
+        TimedOrders.Play(g, g.Clock.Moment);
+        Near(new Vec2(10, 5) + Turned(new(0.5, 0.2), 90), marker.Pos);
+        Near(new(40, 40), compass.Pos);
+        Assert.Null(StateMachine.Apply(g, undo!, out _));
+        Near(new(0, 0), unit.Pos);
+        Near(new(0.5, 0.2), marker.Pos);
+        Assert.Equal(90, marker.RotDeg, 9);
+    }
+
+    [Fact]
+    public void A_piece_lying_on_an_ordered_one_leaves_it_on_an_order_of_its_own()
+    {
+        var unit = new PieceInstance { Id = "a", Def = "inf", Pos = new(0, 0) };
+        var marker = new PieceInstance { Id = "m", Def = "mark", Pos = new(0.5, 0), Y = 0.3 };
+        var g = Table(unit, marker);
+        var order = East(1000);
+        order.With = [OrderRider.On(unit, marker)];
+        StateMachine.Apply(g, new OrderPiece { Layer = Layer, Id = "a", Order = order }, out _);
+        StateMachine.Apply(g, new OrderPiece { Layer = Layer, Id = "m", Order = TimedOrder.Along([new(0.5, 0), new(0.5, 20)], [10], 1000, 1, 0) }, out _);
+        g.Clock.Move(5);
+        Assert.Equal(2, TimedOrders.Play(g, g.Clock.Moment));
+        Near(new(5, 0), unit.Pos);
+        Near(new(0.5, 10), marker.Pos);
+        order.With.Add(new OrderRider());
+        Assert.NotNull(order.Fault());
+    }
+
     static Vec2 Turned(Vec2 offset, double degrees)
     {
         double rad = -degrees * Math.PI / 180, cos = Math.Cos(rad), sin = Math.Sin(rad);

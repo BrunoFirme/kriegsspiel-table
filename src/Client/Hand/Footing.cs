@@ -236,12 +236,56 @@ public sealed class Footing<T> where T : class, ITablePiece
         return top;
     }
 
+    public double? Beneath(T n, T under)
+    {
+        if (n == under || n.Layer != under.Layer || n.IsDie || under.IsDie || n.Piece.PassesThrough || under.Piece.PassesThrough || BothFollowGround(n, under) || !Reaches(n, under)) return null;
+        double? top = null;
+        void Look(Vec2 q)
+        {
+            if (under.SurfaceAt(q) is { } t && (top == null || t - Sink > top)) top = t - Sink;
+        }
+        foreach (var q in Within(n)) Look(q);
+        foreach (var q in Within(under)) if (n.ContainsAt(q, n.Piece.Pos, n.Piece.RotDeg)) Look(q);
+        return top;
+    }
+
+    static List<Vec2> Within(T n)
+    {
+        var (pos, rot) = (n.Piece.Pos, n.Piece.RotDeg);
+        float w = n.Footprint.X, d = n.Footprint.Y;
+        var rad = rot * Math.PI / 180;
+        var along = new Vec2(-Math.Cos(rad), Math.Sin(rad));
+        var back = new Vec2(-Math.Sin(rad), -Math.Cos(rad));
+        var middle = n.MiddleAt(pos, rot);
+        var points = new List<Vec2>();
+        for (int i = -2; i <= 2; i++)
+            for (int j = -2; j <= 2; j++)
+            {
+                var q = middle + new Vec2(along.X * i * w * ShapeStep + back.X * j * d * ShapeStep, along.Z * i * w * ShapeStep + back.Z * j * d * ShapeStep);
+                if (n.IsProp || n.ContainsAt(q, pos, rot)) points.Add(q);
+            }
+        return points;
+    }
+
+    const double Touching = 0.07;
+
+    public bool Touches(T n, double top) => Math.Abs(AbsoluteY(n, n.Piece.Pos, n.Piece.RotDeg, n.Piece.Y) - top) < Touching;
+
+    public bool StandsOnAnother(T n, HashSet<T> than) =>
+        _around(n.Piece.Pos, ProbeRadius(n.Footprint.X, n.Footprint.Y)).Any(u => !than.Contains(u) && Beneath(n, u) is { } top && Touches(n, top));
+
     public List<T> RestingOn(T under, IEnumerable<T> near, Func<string, bool> interactive) =>
-        near.Where(n => !_inHand(n) && !n.Placed && interactive(n.Layer) && RestsOn(n, under)).ToList();
+        near.Where(n => n.Piece.Y > 0 && Reaches(n, under) && !_inHand(n) && !n.Placed && interactive(n.Layer) && RestsOn(n, under)).ToList();
+
+    static bool Reaches(T n, T under)
+    {
+        double dx = n.Piece.Pos.X - under.Piece.Pos.X, dz = n.Piece.Pos.Z - under.Piece.Pos.Z, reach = n.SurfaceReach + under.SurfaceReach + Margin;
+        return dx * dx + dz * dz <= reach * reach;
+    }
 
     public bool RestsOn(T n, T under)
     {
-        if (n == under || n.Layer != under.Layer || n.Piece.Locked || n.IsDie || n.Piece.Y <= 0 || BothFollowGround(n, under)) return false;
+        if (n == under || n.Layer != under.Layer || n.Piece.Locked || n.IsDie || n.Piece.Y <= 0 || BothFollowGround(n, under) || !Reaches(n, under)) return false;
         double underY = AbsoluteY(under, under.Piece.Pos, under.Piece.RotDeg, under.Piece.Y);
         if (n.Piece.Y <= underY + 0.005) return false;
         return SurfaceUnder(under, n, n.Piece.Pos, n.Piece.RotDeg) is { } top && Math.Abs(n.Piece.Y + Sink - top) < 0.07;

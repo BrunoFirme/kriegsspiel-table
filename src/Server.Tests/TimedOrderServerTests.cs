@@ -66,6 +66,25 @@ public class TimedOrderServerTests
     }
 
     [Fact]
+    public void What_the_order_names_as_lying_on_the_piece_arrives_with_it_unattached()
+    {
+        using var t = Laid();
+        t.Server.State.Layer(Layers.Umpire).ForEach(p => p.Attached.Remove(Marker));
+        var marker = Piece(t, Marker);
+        (marker.Pos, marker.Y) = (new Vec2(10.2, 10), 0.3);
+        var go = Go(new Vec2(40, 10));
+        go.With = [Marker, Marker, Inf, "p-gone"];
+        var sent = t.Ok(Table.Ump3, go).Select(o => o.Message).OfType<CommandMessage>().Select(m => m.Command).OfType<OrderPiece>().ToList();
+        Assert.All(sent, c => Assert.Null(c.With));
+        Assert.Equal(Marker, Assert.Single(Piece(t).Timed!.With!).Id);
+        Step(t, (long)Math.Ceiling(Piece(t).Timed!.Seconds));
+        t.Server.PlayOrders();
+        Assert.Equal(new Vec2(40, 10), Piece(t).Pos);
+        Assert.Equal(0.2, (marker.Pos - Piece(t).Pos).Length, 6);
+        Assert.Empty(Piece(t).Attached);
+    }
+
+    [Fact]
     public void A_new_order_starts_from_the_point_the_clock_put_the_piece_on_the_old_route()
     {
         using var t = Laid();

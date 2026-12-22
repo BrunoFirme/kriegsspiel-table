@@ -4,6 +4,25 @@ namespace KTable.Core.Model;
 
 public readonly record struct OrderPoint(Vec2 Pos, double RotDeg, bool Arrived);
 
+public sealed class OrderRider
+{
+    const double Moved = 1e-4;
+
+    public string Id { get; set; } = "";
+    public Vec2 Off { get; set; }
+    [JsonIgnore] public bool Sound => Id is { Length: > 0 } && double.IsFinite(Off.X) && double.IsFinite(Off.Z);
+
+    public static OrderRider On(PieceInstance carrier, PieceInstance rider) => new() { Id = rider.Id, Off = Turned(rider.Pos - carrier.Pos, -carrier.RotDeg) };
+
+    public bool Rides(PieceInstance carrier, PieceInstance rider) => (rider.Pos - carrier.Pos - Turned(Off, carrier.RotDeg)).Length < Moved;
+
+    static Vec2 Turned(Vec2 off, double deg)
+    {
+        double rad = -deg * Math.PI / 180, cos = Math.Cos(rad), sin = Math.Sin(rad);
+        return new Vec2(off.X * cos - off.Z * sin, off.X * sin + off.Z * cos);
+    }
+}
+
 public sealed class TimedOrder
 {
     public const int MostPoints = 20_000;
@@ -16,6 +35,7 @@ public sealed class TimedOrder
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? By { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? Speed { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double FirstRotDeg { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<OrderRider>? With { get; set; }
 
     [JsonIgnore] public double Seconds => Legs.Sum() / Pace;
 
@@ -23,7 +43,7 @@ public sealed class TimedOrder
 
     [JsonIgnore] public Vec2 End => Points.Count > 0 ? Points[^1] : default;
 
-    public TimedOrder Clone() => new() { Points = Points.ToList(), Legs = Legs.ToList(), Start = Start, Pace = Pace, By = By, Speed = Speed, FirstRotDeg = FirstRotDeg };
+    public TimedOrder Clone() => new() { Points = Points.ToList(), Legs = Legs.ToList(), Start = Start, Pace = Pace, By = By, Speed = Speed, FirstRotDeg = FirstRotDeg, With = With?.ToList() };
 
     public string? Fault()
     {
@@ -33,6 +53,7 @@ public sealed class TimedOrder
         if (!double.IsFinite(Pace) || Pace < LeastPace || Pace > MostPace) return "that pace cannot be set";
         if (!double.IsFinite(Start) || Math.Abs(Start) > CalendarDef.MostSeconds) return "that start time cannot be set";
         if (Points.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Z))) return "a point is not a place";
+        if (With is { } with && (with.Count > MostPoints || with.Any(r => r is not { Sound: true }))) return "what rides along is not a list of pieces";
         return null;
     }
 
@@ -85,9 +106,9 @@ public sealed class TimedOrder
     public TimedOrder Stretch(double moment)
     {
         int leg = LegAt(moment);
-        if (leg >= Legs.Count) return new TimedOrder { Points = [End], Start = Start, Pace = Pace, FirstRotDeg = Points.Count > 1 ? RotOfLeg(Legs.Count - 1) : FirstRotDeg };
+        if (leg >= Legs.Count) return new TimedOrder { Points = [End], Start = Start, Pace = Pace, FirstRotDeg = Points.Count > 1 ? RotOfLeg(Legs.Count - 1) : FirstRotDeg, With = With };
         double before = Legs.Take(leg).Sum() / Pace;
-        return new TimedOrder { Points = [Points[leg], Points[leg + 1]], Legs = [Legs[leg]], Start = Start + before, Pace = Pace, FirstRotDeg = RotOfLeg(leg) };
+        return new TimedOrder { Points = [Points[leg], Points[leg + 1]], Legs = [Legs[leg]], Start = Start + before, Pace = Pace, FirstRotDeg = RotOfLeg(leg), With = With };
     }
 
     public static TimedOrder Along(IReadOnlyList<Vec2> points, IReadOnlyList<double> legs, double start, double pace, double rotDeg) =>

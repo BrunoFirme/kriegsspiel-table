@@ -53,6 +53,24 @@ static class PieceOrdersTests
     }
 
     [NodeTest]
+    static async Task What_lies_on_an_ordered_piece_goes_along_without_being_attached(TestRunner r)
+    {
+        var h = await Road(r);
+        var unit = Node(h, "p1");
+        h.S.Do(new MovePiece { Layer = Layers.Umpire, Id = "p2", Pos = new Vec2(10, 30), Y = unit.Thickness });
+        await r.Frames(3);
+        h.Table.Orders.Arm([Node(h, "p1"), Node(h, "p2")]);
+        Check.Equal("p1", string.Join(",", h.Table.Orders.Going.Select(n => n.Piece.Id)), "only the piece underneath is sent, not what lies on it");
+        h.Table.Orders.Press(Click(), new Vec2(48, 30));
+        await r.Frames(3);
+        Check.That(Piece(h, "p1").Timed?.With is [{ Id: "p2" }] && Piece(h, "p2").Timed == null && Piece(h, "p1").Attached.Count == 0, "the order names what rides along, and nothing is attached");
+        h.S.Do(new StepClock { Seconds = 60 });
+        await r.Frames(5);
+        Check.That(Piece(h, "p1").Pos.X > 11 && (Piece(h, "p2").Pos - Piece(h, "p1").Pos).Length < 0.01 && Piece(h, "p2").Y > 0, $"it goes along the road on it: {Piece(h, "p2").Pos} on {Piece(h, "p1").Pos}");
+        Check.That((Node(h, "p2").Position - Node(h, "p1").Position) is { X: < 0.01f and > -0.01f }, "and is drawn there");
+    }
+
+    [NodeTest]
     static async Task The_card_orders_the_picked_pieces_with_the_mouse_alone_and_the_clock_walks_them(TestRunner r)
     {
         var h = await Road(r);

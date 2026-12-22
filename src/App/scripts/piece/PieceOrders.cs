@@ -35,6 +35,8 @@ sealed class PieceOrders
 
     public event Action? Changed;
 
+    public required Func<PieceNode, IReadOnlyList<PieceNode>> Riders { private get; init; }
+
     public string By { get; private set; } = KTable.Core.Model.Travellers.Foot;
     public double Pace { get; private set; } = 1;
     public bool AddingStops { get; private set; }
@@ -59,7 +61,7 @@ sealed class PieceOrders
         foreach (var (layer, p) in _moved)
         {
             Settle(layer, p.Id, index);
-            foreach (string child in p.Attached) Settle(layer, child, index);
+            foreach (string child in p.Attached.Concat(p.Timed?.With?.Select(r => r.Id) ?? [])) Settle(layer, child, index);
         }
     }
 
@@ -81,7 +83,9 @@ sealed class PieceOrders
 
     public void Arm(IEnumerable<PieceNode> nodes)
     {
-        _going = nodes.Where(n => Orderable(n) && _c.S.CanTouch(n.Layer, n.Piece)).ToList();
+        var picked = nodes.Where(n => Orderable(n) && _c.S.CanTouch(n.Layer, n.Piece)).ToList();
+        var riding = picked.SelectMany(Riders).ToHashSet();
+        _going = picked.Where(n => !riding.Contains(n)).ToList();
         _via.Clear();
         AddingStops = false;
         if (_going.Count > 0) _c.SetTool(Tool.Order);
@@ -140,7 +144,8 @@ sealed class PieceOrders
         {
             var off = n.Piece.Pos - lead.Piece.Pos;
             var to = _via.Append(at).Select(p => p + off).ToList();
-            orders.Add(new OrderPiece { Layer = n.Layer, Id = n.Piece.Id, To = to, By = By, Pace = Math.Abs(Pace - 1) < 1e-9 ? null : Pace });
+            var with = Riders(n).Select(r => r.Piece.Id).ToList();
+            orders.Add(new OrderPiece { Layer = n.Layer, Id = n.Piece.Id, To = to, By = By, Pace = Math.Abs(Pace - 1) < 1e-9 ? null : Pace, With = with.Count > 0 ? with : null });
         }
         _via.Clear();
         _c.S.Do(orders.Count == 1 ? orders[0] : new Batch { Items = orders });

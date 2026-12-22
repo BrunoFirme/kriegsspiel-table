@@ -27,20 +27,78 @@ public class FallingTests
         Assert.IsType<DeletePiece>(((Batch)sent).Items[0]);
     }
 
-    [Fact]
-    public void A_piece_left_behind_when_the_one_under_it_moves_away_comes_down()
+    static MovePiece Sent(Command c, string id) => Assert.Single(((Batch)c).Items.OfType<MovePiece>(), m => m.Id == id);
+
+    static void At(MovePiece m, double x, double z, double rot, double y)
     {
-        var block = new FakePiece("base", 0, 0, 4, 4, thickness: 0.3f);
-        var rider = new FakePiece("rider", 1.5, 0, 1, 1, y: 0.3);
-        var sent = On(block, rider).With(Move(block, 10, 0));
-        Assert.Equal(0, Drops(sent)["rider"]);
+        Assert.Equal((x, z, rot, y), (Math.Round(m.Pos.X, 3), Math.Round(m.Pos.Z, 3), Math.Round(m.RotDeg, 3), Math.Round(m.Y, 3)));
     }
 
     [Fact]
-    public void A_piece_still_over_the_moved_one_stays_where_it_is()
+    public void What_lies_on_a_moved_or_turned_piece_goes_with_it_without_being_attached()
+    {
+        var block = new FakePiece("base", 0, 0, 4, 4, thickness: 0.3f);
+        var rider = new FakePiece("rider", 1.5, 0, 1, 1, y: 0.3);
+        At(Sent(On(block, rider).With(Move(block, 10, 2)), "rider"), 11.5, 2, 180, 0.3);
+        var turn = new MovePiece { Layer = Layers.Umpire, Id = "base", Pos = new Vec2(0, 0), RotDeg = 270 };
+        var sent = (Batch)On(block, rider).With(turn);
+        Assert.Same(turn, sent.Items[0]);
+        At(Sent(sent, "rider"), 0, -1.5, 270, 0.3);
+        Assert.DoesNotContain(sent.Items, i => i is Attach);
+    }
+
+    [Fact]
+    public void A_whole_stack_goes_along_and_a_piece_beside_it_does_not()
+    {
+        var block = new FakePiece("base", 0, 0, 4, 4, thickness: 0.3f);
+        var lower = new FakePiece("lower", 1, 0, 2, 2, y: 0.3, thickness: 0.2f);
+        var upper = new FakePiece("upper", 1, 0, 1, 1, y: 0.5);
+        var beside = new FakePiece("beside", 6, 0, 2, 2, thickness: 0.3f);
+        var other = new FakePiece("other", 6, 0, 1, 1, y: 0.3);
+        var sent = On(block, upper, lower, beside, other).With(Move(block, 0, 9));
+        At(Sent(sent, "lower"), 1, 9, 180, 0.3);
+        At(Sent(sent, "upper"), 1, 9, 180, 0.5);
+        Assert.Equal(new[] { "base", "lower", "upper" }, ((Batch)sent).Items.OfType<MovePiece>().Select(m => m.Id));
+    }
+
+    [Fact]
+    public void What_lies_on_an_attached_piece_goes_with_the_carrier_too()
+    {
+        var block = new FakePiece("base", 0, 0, 2, 2, thickness: 0.3f);
+        var wing = new FakePiece("wing", 5, 0, 2, 2, thickness: 0.3f);
+        var rider = new FakePiece("rider", 5, 0, 1, 1, y: 0.3);
+        block.Piece.Attached.Add("wing");
+        var sent = On(block, wing, rider).With(Move(block, 0, 3));
+        At(Sent(sent, "rider"), 5, 3, 180, 0.3);
+        Assert.DoesNotContain(((Batch)sent).Items.OfType<MovePiece>(), m => m.Id == "wing");
+    }
+
+    [Fact]
+    public void A_piece_that_keeps_its_facing_rides_without_turning()
+    {
+        var block = new FakePiece("base", 0, 0, 4, 4, thickness: 0.3f);
+        var rider = new FakePiece("rider", 1.5, 0, 1, 1, y: 0.3);
+        rider.Piece.NoTurn = true;
+        At(Sent(On(block, rider).With(new MovePiece { Layer = Layers.Umpire, Id = "base", Pos = new Vec2(0, 0), RotDeg = 270 }), "rider"), 0, -1.5, 180, 0.3);
+    }
+
+    [Fact]
+    public void A_piece_left_behind_when_one_that_does_not_carry_its_stack_moves_away_comes_down()
+    {
+        var block = new FakePiece("base", 0, 0, 4, 4, thickness: 0.3f);
+        var rider = new FakePiece("rider", 1.5, 0, 1, 1, y: 0.3);
+        block.Piece.NotSticky = true;
+        var sent = On(block, rider).With(Move(block, 10, 0));
+        Assert.Equal(0, Drops(sent)["rider"]);
+        At(Sent(sent, "rider"), 1.5, 0, 180, 0);
+    }
+
+    [Fact]
+    public void A_piece_still_over_a_moved_one_that_does_not_carry_its_stack_stays_where_it_is()
     {
         var block = new FakePiece("base", 0, 0, 4, 4, thickness: 0.3f);
         var rider = new FakePiece("rider", 0, 0, 1, 1, y: 0.3);
+        block.Piece.NotSticky = true;
         var nudge = Move(block, 0.2, 0);
         Assert.Same(nudge, On(block, rider).With(nudge));
     }

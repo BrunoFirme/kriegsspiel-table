@@ -4,6 +4,10 @@ public sealed class ClippedPiece
 {
     public PieceInstance Piece { get; set; } = new();
     public double Above { get; set; }
+    public string? On { get; set; }
+    public string? With { get; set; }
+    public Vec2? Foot { get; set; }
+    public Vec2? Middle { get; set; }
 }
 
 public sealed class Clipping

@@ -32,7 +32,7 @@ public sealed partial class TableTools
                 new Arg("labels", "array", "a name for each piece, in order")),
             PlacePieces);
         yield return new AgentTool("form_up",
-            "Forms pieces already on the table up into a formation (" + FormationWords + "), each going to the nearest place in it. Round their own centre and facing unless x, z or facing are given. Markers attached to a piece go with it. One undoable change.",
+            "Forms pieces already on the table up into a formation (" + FormationWords + "), each going to the nearest place in it. Round their own centre and facing unless x, z or facing are given. What is attached to a piece or lies on it goes with it. One undoable change.",
             Args.Schema(new Arg("ids", "array", "the pieces' ids", true), new Arg("formation", "string", FormationWords, true),
                 new Arg("x", "number", "where the formation's centre goes, map units"), new Arg("z", "number", "map units"), new Arg("facing", "number", "the way the pieces face, as their turn in degrees (180 faces the map's top)"),
                 new Arg("gap", "number", "interval: space between pieces side by side as a share of a piece's width: 0 touching, 0.1 close (the default), 1 a piece's width apart"),
@@ -147,6 +147,13 @@ public sealed partial class TableTools
         a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
             ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList() : new();
 
+    internal static bool LiesOn(ClientSession s, PieceInstance p, PieceInstance under)
+    {
+        if (p.Y <= 0 || p.Locked || p.Flies || under.Y >= p.Y || s.Def(under.Def) is not { } d) return false;
+        var off = Riders.Along(p.Pos, under.Pos, default, -under.RotDeg);
+        return Math.Abs(off.X) * 2 <= d.Size.W * under.Scale * under.WideBy && Math.Abs(off.Z) * 2 <= d.Size.H * under.Scale * under.DeepBy;
+    }
+
     async Task<ToolResult> FormUp(JsonElement a)
     {
         if (Open(out var why) is not { } s) return why!;
@@ -162,7 +169,7 @@ public sealed partial class TableTools
             if (layer.FirstOrDefault(p => p.Id == id) is not { } p) return ToolResult.Fail($"No piece {id} on this table.");
             found.Add(p);
         }
-        var units = found.Where(p => !found.Any(o => o != p && o.Attached.Contains(p.Id))).ToList();
+        var units = found.Where(p => !found.Any(o => o != p && (o.Attached.Contains(p.Id) || LiesOn(s, p, o)))).ToList();
         double gap = Math.Clamp(a.Num("gap") ?? Formations.DefaultGap, 0, Formations.MostGap);
         var sizes = units.Select(p => s.Def(p.Def) is { } d ? (W: d.Size.W * p.Scale * p.WideBy, H: d.Size.H * p.Scale * p.DeepBy) : (W: 1.0, H: 1.0)).ToList();
         double distance = Math.Clamp(a.Num("distance") ?? gap, 0, Formations.MostGap);

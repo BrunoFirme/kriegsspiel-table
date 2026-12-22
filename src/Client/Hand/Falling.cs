@@ -13,7 +13,7 @@ public sealed class Falling<T> where T : class, ITablePiece
     readonly Func<string, bool> _interactive;
     readonly Func<IEnumerable<T>> _raised;
 
-    readonly record struct Leaving(T Node, Vec2? To, double Rot);
+    readonly record struct Leaving(T Node, Vec2? To, double Rot, double Y = 0);
 
     public Falling(Footing<T> footing, Func<Vec2, double, IEnumerable<T>> around, Func<string, string, T?> node, Func<string, bool> interactive, Func<IEnumerable<T>> raised)
     {
@@ -29,7 +29,14 @@ public sealed class Falling<T> where T : class, ITablePiece
         var leaving = new List<Leaving>();
         Collect(c, leaving);
         if (leaving.Count == 0) return c;
-        var falls = Falls(leaving);
+        var raised = _raised().ToList();
+        if (raised.Count == 0) return c;
+        var left = new Dictionary<T, Leaving>();
+        foreach (var l in leaving) left.TryAdd(l.Node, l);
+        var moving = new HashSet<T>();
+        foreach (var l in leaving) WithAttached(l.Node, moving);
+        var falls = Riding(raised, left, moving);
+        falls.AddRange(Falls(raised, left, moving));
         if (falls.Count == 0) return c;
         var items = c is Batch b ? new List<Command>(b.Items) : new List<Command> { c };
         items.AddRange(falls);
@@ -44,7 +51,7 @@ public sealed class Falling<T> where T : class, ITablePiece
                 foreach (var i in b.Items) if (i != null) Collect(i, into);
                 break;
             case MovePiece m when _node(m.Layer, m.Id) is { } n:
-                into.Add(new Leaving(n, m.Pos, m.RotDeg));
+                into.Add(new Leaving(n, m.Pos, m.RotDeg, m.Y));
                 break;
             case DeletePiece d when _node(d.Layer, d.Id) is { } n:
                 into.Add(new Leaving(n, null, 0));
@@ -55,18 +62,46 @@ public sealed class Falling<T> where T : class, ITablePiece
         }
     }
 
-    List<Command> Falls(List<Leaving> leaving)
+    List<Command> Riding(List<T> raised, Dictionary<T, Leaving> left, HashSet<T> moving)
+    {
+        var rides = new List<Command>();
+        var loose = raised.Where(n => !moving.Contains(n) && !n.Placed && n.Piece.Timed == null && _interactive(n.Layer)).OrderBy(n => n.Piece.Y).ToList();
+        if (loose.Count == 0) return rides;
+        var with = new Dictionary<T, Leaving>();
+        foreach (var l in left.Values)
+        {
+            var load = new HashSet<T>();
+            WithAttached(l.Node, load);
+            foreach (var n in load) if (n == l.Node || !left.ContainsKey(n)) with.TryAdd(n, l);
+        }
+        foreach (var n in loose)
+        {
+            if (moving.Contains(n)) continue;
+            var under = _around(n.Piece.Pos, n.SurfaceReach).FirstOrDefault(u => with.TryGetValue(u, out var by) && by.To != null && !u.Piece.NotSticky && _footing.RestsOn(n, u));
+            if (under == null) continue;
+            var by = with[under];
+            rides.Add(Along(n, by));
+            var load = new HashSet<T>();
+            WithAttached(n, load);
+            foreach (var r in load) if (moving.Add(r)) with[r] = by;
+        }
+        return rides;
+    }
+
+    MovePiece Along(T n, Leaving by)
+    {
+        var (from, to, turned) = (by.Node.Piece.Pos, by.To!.Value, by.Rot - by.Node.Piece.RotDeg);
+        double rose = _footing.AbsoluteY(by.Node, to, by.Rot, by.Y) - _footing.AbsoluteY(by.Node, from, by.Node.Piece.RotDeg, by.Node.Piece.Y);
+        return new MovePiece
+        {
+            Layer = n.Layer, Id = n.Piece.Id, Pos = Riders.Along(n.Piece.Pos, from, to, turned), RotDeg = n.Piece.NoTurn ? n.Piece.RotDeg : Angles.Norm360(n.Piece.RotDeg + turned),
+            Stack = n.Piece.Stack, Y = Math.Max(0, n.Piece.Y + rose),
+        };
+    }
+
+    List<Command> Falls(List<T> raised, Dictionary<T, Leaving> left, HashSet<T> moving)
     {
         var falls = new List<Command>();
-        var raised = _raised().ToList();
-        if (raised.Count == 0) return falls;
-        var moving = new HashSet<T>();
-        var left = new Dictionary<T, Leaving>();
-        foreach (var l in leaving)
-        {
-            WithAttached(l.Node, moving);
-            left.TryAdd(l.Node, l);
-        }
         var aside = new List<T>();
         foreach (var n in raised)
         {

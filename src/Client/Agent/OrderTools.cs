@@ -18,7 +18,7 @@ public sealed class OrderTools
         yield return new AgentTool("order_piece",
             "Sends a piece on a timed order: it goes to a place, or through several in turn, over the built ways and across laid ground at its traveller's pace, " +
             "moving as the game clock runs on every PC (set_clock rate runs the clock). With speed it goes straight at that speed instead. A new order replaces the old one from where the piece is; " +
-            "stop ends it there; moving the piece by hand ends it too. wait_for arrival waits until it gets there. One undoable change.",
+            "stop ends it there; moving the piece by hand ends it too. What is attached to it or lies on it goes along. wait_for arrival waits until it gets there. One undoable change.",
             Schema(), Order);
     }
 
@@ -77,6 +77,7 @@ public sealed class OrderTools
             c.By = a.Str("by");
             c.Speed = a.Num("speed") * KmhToMps;
             c.Pace = a.Num("pace");
+            c.With = p.NotSticky ? null : s.View.Layer(Layers.Umpire).Where(q => TableTools.LiesOn(s, q, p)).Select(q => q.Id).ToList();
         }
         var before = p.Timed;
         string? refused = null;

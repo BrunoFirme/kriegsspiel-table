@@ -165,8 +165,8 @@ public static class CoreSamples
     }
 
     static Command[] Orders() =>
-        [new AllowOrders { On = true }, new OrderPiece { Layer = Layers.Umpire, Id = "p-000001", Order = new TimedOrder { Points = [new(3, 4), new(5, 4)], Legs = [90], Start = 120, Pace = 2, By = "rider" },
-            Name = "Gun" }];
+        [new AllowOrders { On = true }, new OrderPiece { Layer = Layers.Umpire, Id = "p-000001", Order = new TimedOrder { Points = [new(3, 4), new(5, 4)], Legs = [90], Start = 120, Pace = 2, By = "rider",
+            With = [new() { Id = "p-000002", Off = new(0.5, 0.25) }] }, Name = "Gun" }];
 
     static IEnumerable<Command> GroundLayerCommands() =>
     [

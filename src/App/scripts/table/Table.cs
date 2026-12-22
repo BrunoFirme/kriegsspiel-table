@@ -89,7 +89,7 @@ public partial class Table : Node3D
     internal MapLettering MapLettering { get; }
     internal PieceLayer Pieces { get; }
     PieceOrders? _orders;
-    internal PieceOrders Orders => _orders ??= new PieceOrders(_c, Pieces, Overlay, Selection);
+    internal PieceOrders Orders => _orders ??= new PieceOrders(_c, Pieces, Overlay, Selection) { Riders = n => Hand.Load(n, Hand.AnyRaised()) };
     internal DrawingLayer Drawings { get; }
     internal Sighting Sighting { get; }
     internal ToolOverlay Overlay { get; }

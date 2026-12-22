@@ -34,7 +34,7 @@ sealed partial class Carry
             var nodes = to.Select(t => t.Node).Where(GodotObject.IsInstanceValid).ToList();
             if (nodes.Count == 0) return;
             var from = nodes.Select(n => Drawn(n).pos).ToList();
-            Take(new Vec2(from.Average(p => p.X), from.Average(p => p.Z)), nodes);
+            Take(new Vec2(from.Average(p => p.X), from.Average(p => p.Z)), nodes, whole: false);
             if (!Holding) return;
             Go();
             _marchLift = MarchLift;

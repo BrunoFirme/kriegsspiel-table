@@ -1,4 +1,4 @@
-format 72
+format 73
 type AccessChanged object
   access: GameAccess
 type AddBoard object
@@ -973,6 +973,7 @@ type List<MoonDef> list of MoonDef
 type List<NameRule> list of NameRule
 type List<NamedMix> list of NamedMix
 type List<Nationality> list of Nationality
+type List<OrderRider> list of OrderRider
 type List<PaceDef> list of PaceDef
 type List<PaletteDecal> list of PaletteDecal
 type List<PartDef> list of PartDef
@@ -1209,6 +1210,10 @@ type OrderPiece object
   to: List<Vec2>
   undoFrom: long
   undoOf: long
+  with: List<string>
+type OrderRider object
+  id: string
+  off: Vec2
 type PaceDef object
   age: string
   metresPerSecond: double
@@ -2682,6 +2687,7 @@ type TimedOrder object
   points: List<Vec2>
   speed: double?
   start: double
+  with: List<OrderRider>
 type TimetableStop object
   after: double
   at: double

@@ -38,5 +38,35 @@ public sealed class HeldPiece<T> where T : class
     public Vec2 Offset;
     public double Rot;
     public float Lift;
-    public HeldPiece<T>? Parent;
+    public HeldPiece<T>? Parent, Lead;
+
+    public HeldPiece<T> Root
+    {
+        get
+        {
+            var root = this;
+            while (root.Parent != null) root = root.Parent;
+            return root;
+        }
+    }
+
+    public HeldPiece<T> Whole
+    {
+        get
+        {
+            var whole = Root;
+            while (whole.Lead != null) whole = whole.Lead.Root;
+            return whole;
+        }
+    }
+
+    public float High
+    {
+        get
+        {
+            float high = Lift;
+            for (var under = Parent; under != null; under = under.Parent) high += under.Lift;
+            return high;
+        }
+    }
 }

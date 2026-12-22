@@ -128,7 +128,7 @@ Kept views are yours, for each scenario. Forget one with Menu → Views → Forg
   their own last change.
 - What you copy waits on the clipboard until you copy again, so **Ctrl+V** pastes it into another scenario, or after the app
   is closed and opened. Pieces keep their counters, text, notes and scripts, and the packs they need come into that game
-  with them; pieces whose pack is not on the PC are left out and the hint says which.
+  with them; pieces whose pack is not on the PC are left out and the hint says which. A stack is pasted as it stood.
 - **Right-click** a piece for everything else: states, counters, markers, lock, POV, Properties. Beside its name
   the card says how big the piece is. **Options** opens its ticks, tint, sizes and sliders; point at a tick for what it does.
   Point at an option and a pin shows beside it: it keeps the option on the card's first page, beside the rows of its kind; the pin
@@ -231,12 +231,14 @@ time rather than a drag. Orders are off until a lead turns them on: Scenario pro
 - **Label and description:** right-click a piece and type them at the top of its card, or use **Properties…**.
   With several pieces picked, what you type goes to all of them once you confirm; one undo takes it back.
   Both show on hover to everyone, observers included, and are in the scenario file: not a hiding place.
-- **Markers:** drop a piece on one at least its own size and it rides along, however deep that one already rides. Drop
-  it elsewhere to free it.
+- **Markers and stacks:** what lies on a piece goes with it when you carry, turn, nudge or order that piece, however
+  many lie on each other. Nothing is attached by lying there: lift it off and it is free. Right-click → **Options** →
+  **Carry stack** switches this off for a piece. A stack you pick, copy or throw stays as you built it.
 - **Attached pieces:** in the **Pieces** panel, **On the table** lists what rides on what. Drag rows onto another
-  piece's row and they ride on it: moving it carries them and everything riding on them, however far away they
+  piece's row to attach them to it: moving it carries them and everything riding on them, however far away they
   stand, while one moved alone goes alone and stays attached. Drop rows between two rows to ride on what those
   ride on, or below the list to free them. With several picked, right-click → **Attach to** does the same.
+  An attached piece set down off the piece it lies on comes loose.
   The rows picked in the list are the pieces picked on the table, and the other way round.
 - **Holding:** a piece that holds pieces keeps them off the table, as a bag does. Hold pieces, effects too, over it a moment: a
   ring fills round it and they sink towards it; let go then and they go in, or move off first to keep them out. Pieces

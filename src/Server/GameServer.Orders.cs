@@ -82,9 +82,17 @@ public sealed partial class GameServer
             order.By = who!.Name;
         }
         order.Pace = o.Pace ?? 1;
+        order.With = Riders(o, p);
         if (order.Fault() is { } fault) return fault;
-        (o.Order, o.To, o.Pos, o.RotDeg) = (order, null, null, null);
+        (o.Order, o.To, o.Pos, o.RotDeg, o.With) = (order, null, null, null, null);
         return null;
+    }
+
+    List<OrderRider>? Riders(OrderPiece o, PieceInstance p)
+    {
+        var named = (o.With ?? []).Where(id => id != null && id != p.Id).Distinct().Select(id => State.Find(o.Layer, id));
+        var with = named.OfType<PieceInstance>().Where(r => !r.Locked).Select(r => OrderRider.On(p, r)).ToList();
+        return with.Count > 0 ? with : null;
     }
 
     static TimedOrder Bridged(Route found, Vec2 from, Vec2 to, double unitsPerSecond)

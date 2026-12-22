@@ -29,7 +29,7 @@ sealed partial class Carry : IHeldPieces
         _selection = selection;
         _poses = poses;
         _footing = new Footing<PieceNode>(_pieces.Grid.Around, n => _heldNodes.Contains(n), () => _c.S.Ground);
-        _sticking = new Sticking<PieceNode>(p => _pieces.Grid.Near(p), _pieces.NodeOf, l => _c.S.View.Layer(l), _footing);
+        _sticking = new Sticking<PieceNode>(_pieces.NodeOf, l => _c.S.View.Layer(l), _footing);
         Falls = new Falling<PieceNode>(_footing, _pieces.Grid.Around, _pieces.NodeOf, _c.LayerInteractive, () => _pieces.Nodes.Where(n => n.Piece.Y > 0));
     }
 
@@ -71,10 +71,9 @@ sealed partial class Carry : IHeldPieces
 
     static float Above(Held h)
     {
-        var root = h;
-        while (root.Parent != null) root = root.Parent;
+        var root = h.Root;
         double rootAloft = GodotObject.IsInstanceValid(root.Node) ? root.Node.Piece.Aloft : 0;
-        return h.Lift + (float)Math.Max(h.Node.Piece.Aloft, rootAloft);
+        return h.High + (float)Math.Max(h.Node.Piece.Aloft, rootAloft);
     }
 
     public void Lift(Vec2 grab) => Take(grab, _selection.Movable.ToList());
@@ -97,7 +96,7 @@ sealed partial class Carry : IHeldPieces
             .Select(h => (Command)new HoldPiece { Layer = h.Layer, Id = h.Id, Held = true }).ToList());
     }
 
-    void Take(Vec2 grab, List<PieceNode> nodes)
+    void Take(Vec2 grab, List<PieceNode> nodes, bool whole = true)
     {
         EndMarch();
         _held.Clear();
@@ -117,6 +116,7 @@ sealed partial class Carry : IHeldPieces
         }
         Riders.Seat(_held, _footing);
         TakeRiders(grab);
+        if (whole) Riders.Join(_held, _footing);
         foreach (var h in _held.Where(h => h.Parent == null)) LandingMark.Under(h.Node);
         _c.Sound.Lift(_heldNodes);
         _poses.Flush();
@@ -145,13 +145,27 @@ sealed partial class Carry : IHeldPieces
         }
     }
 
-    bool AnyRaised() => _pieces.Nodes.Any(n => n.Piece.Y > 0);
+    const string NoLongerAttached = "Dropped; no longer attached";
 
-    List<PieceNode> RestingOn(PieceNode under)
+    public bool AnyRaised(ICollection<PieceNode>? besides = null) => _pieces.Nodes.Any(n => n.Piece.Y > 0 && besides?.Contains(n) != true);
+
+    public List<PieceNode> Load(PieceNode n, bool stacked)
     {
-        float reach = Mathf.Max(under.Footprint.X, under.Footprint.Y) * 0.75f + 1;
-        return _footing.RestingOn(under, _pieces.Grid.NearAny(new[] { under.MiddlePosition with { Y = 0 } }, reach), _c.LayerInteractive);
+        var load = new List<PieceNode>();
+        var seen = new HashSet<PieceNode> { n };
+        for (int i = -1; i < load.Count; i++)
+        {
+            var under = i < 0 ? n : load[i];
+            foreach (var id in under.Piece.Attached)
+                if (_pieces.NodeOf(under.Layer, id) is { Placed: false } child && seen.Add(child)) load.Add(child);
+            if (!stacked || under.Piece.NotSticky) continue;
+            foreach (var r in RestingOn(under)) if (seen.Add(r)) load.Add(r);
+        }
+        return load;
     }
+
+    List<PieceNode> RestingOn(PieceNode under) =>
+        _footing.RestingOn(under, _pieces.Grid.Around(under.Piece.Pos, Mathf.Max(under.Footprint.X, under.Footprint.Y) + under.HeadingShift.Length()), _c.LayerInteractive);
 
     (Vec2 pos, double rot) Drawn(PieceNode n)
     {
@@ -308,7 +322,7 @@ sealed partial class Carry : IHeldPieces
                 continue;
             }
             _held.Remove(h);
-            foreach (var x in _held) if (x.Parent == h) x.Parent = null;
+            foreach (var x in _held) (x.Parent, x.Lead) = (x.Parent == h ? null : x.Parent, x.Lead == h ? null : x.Lead);
         }
         if (!changed) return;
         _heldNodes.Clear();
@@ -363,22 +377,26 @@ sealed partial class Carry : IHeldPieces
 
     public double RestingY(PieceNode n, Vec2 pos, double rot, double y) => _footing.Stored(n, pos, rot, y);
 
-    public double SeatedY(PieceNode n, Vec2 pos, double rot, HashSet<PieceNode> moving)
+    public double StoredAt(Vec2 p, double y) => _footing.StoredAt(p, y);
+
+    public List<Held> Standing(IEnumerable<PieceNode> nodes)
     {
-        var skip = moving;
-        var riders = new Queue<PieceNode>([n]);
-        while (riders.TryDequeue(out var under))
-            foreach (var r in RestingOn(under))
-            {
-                if (skip.Contains(r)) continue;
-                if (skip == moving) skip = new HashSet<PieceNode>(moving);
-                skip.Add(r);
-                riders.Enqueue(r);
-            }
-        return _footing.Stored(n, pos, rot, _footing.Rest(n, pos, rot, skip, slide: false).y, skip);
+        var standing = nodes.Select(n => new Held { Node = n, Layer = n.Layer, Id = n.Piece.Id, Offset = n.Piece.Pos, Rot = n.Piece.RotDeg }).ToList();
+        Riders.Seat(standing, _footing);
+        Riders.Join(standing, _footing);
+        return standing;
     }
 
-    public double StoredAt(Vec2 p, double y) => _footing.StoredAt(p, y);
+    public Landing<PieceNode> Landing(List<Held> standing)
+    {
+        var moving = standing.Select(h => h.Node).ToHashSet();
+        bool stacked = AnyRaised(moving);
+        foreach (var h in standing) if (stacked || h.Node.Piece.Attached.Count > 0) moving.UnionWith(Load(h.Node, stacked));
+        return new Landing<PieceNode>(_footing, standing, default, 0, moving);
+    }
+
+    public (double Ground, double Surface) Under(Vec2 middle, double rot, double wide, double deep, Vec2 at, string layer) =>
+        (_c.S.Ground.Under(middle, rot, wide, deep), SurfaceY(at, layer));
 
     void SettleDrop(List<Held> held)
     {
@@ -404,11 +422,9 @@ sealed partial class Carry : IHeldPieces
         if (moved.Count == 0) return;
         _c.Sound.LandMany(landed, drop / LiftHeight);
         var cmds = Landing<PieceNode>.ParentsFirst(moved, _c.S.View.Layer(moved[0].n.Layer));
-        var nodes = moved.Select(x => x.n).ToList();
-        var sticky = _sticking.Stickiness(nodes, moved, nodes.ToHashSet());
-        cmds.AddRange(sticky.cmds);
-        if (sticky.stuck > 0) _c.Say(sticky.stuck == 1 ? $"Stuck to {sticky.to}" : $"{sticky.stuck} pieces stuck to {sticky.to}");
-        else if (sticky.freed > 0) _c.Say("Dropped; no longer stuck");
+        var lifted = _sticking.LiftedOff(moved.Select(x => x.n).ToList(), moved);
+        cmds.AddRange(lifted);
+        if (lifted.Count > 0) _c.Say(NoLongerAttached);
         GD.Print($"[drop] {moved.Count} set down on what is under them, nothing shoved, {clock.ElapsedMilliseconds} ms");
         _c.DoAll(cmds);
     }
@@ -486,7 +502,7 @@ sealed partial class Carry : IHeldPieces
             ContactMonitor = true, MaxContactsReported = 16,
             Freeze = frozen, FreezeMode = RigidBody3D.FreezeModeEnum.Static,
         };
-        rb.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(n.Footprint.X * 0.98f, Mathf.Max(0.02f, n.Thickness), n.Footprint.Y * 0.98f) }, Position = n.HeadingShift });
+        rb.AddChild(Slab(n, Transform3D.Identity));
         return rb;
     }
 
@@ -539,14 +555,21 @@ sealed partial class Carry : IHeldPieces
         else SettleDrop(dice);
     }
 
+    readonly record struct Moving(PieceNode N, RigidBody3D B, Held? From, Transform3D On, bool Leads)
+    {
+        public Transform3D Slab => B.GlobalTransform * On;
+    }
+
     sealed class DropScene
     {
         public readonly Node3D World = new() { Name = "DropPhysics", TopLevel = true };
         public PhysicsMaterial Mat = null!;
-        public readonly List<(PieceNode n, RigidBody3D b, bool neighbour)> Sim = new();
+        public readonly List<Moving> Sim = new();
         readonly Dictionary<ulong, RigidBody3D> _byBody = new();
 
         public void Sleeper(RigidBody3D rb) => _byBody[rb.GetInstanceId()] = rb;
+
+        public bool AllTaken(RigidBody3D b) => Sim.Where(x => x.B == b).All(x => !GodotObject.IsInstanceValid(x.N) || x.N.Held);
 
         public void Strike(SlidingBody by, Node other)
         {
@@ -574,11 +597,11 @@ sealed partial class Carry : IHeldPieces
             var heldSet = held.Select(h => h.Node).ToHashSet();
             AddNeighbours(scene, layer, heldSet, ThrowReach.Along(held.Select(h => Coords.ToWorld(_cursor + h.Offset)).ToList(), velocity));
             AddThrown(scene, held, velocity, fling.Turn);
-            var start = scene.Sim.ToDictionary(x => x.n, x => (pos: x.n.Piece.Pos, rot: x.n.Piece.RotDeg, bodyY: x.b.GlobalPosition.Y));
+            var start = scene.Sim.ToDictionary(x => x.N, x => (pos: x.N.Piece.Pos, rot: x.N.Piece.RotDeg, bodyY: x.B.GlobalPosition.Y));
             var dropWatch = System.Diagnostics.Stopwatch.StartNew();
             int framesRun = await RunUntilSettled(scene, dropWatch, SettleMs(velocity));
             DoneSettling();
-            int taken = scene.Sim.Count(x => GodotObject.IsInstanceValid(x.n) && x.n.Held);
+            int taken = scene.Sim.Count(x => GodotObject.IsInstanceValid(x.N) && x.N.Held);
             GD.Print($"[drop] {held.Count} dropped, {scene.Sim.Count - held.Count} neighbours simulated, {taken} taken back into a hand, settled after {framesRun} physics frames in {dropWatch.ElapsedMilliseconds} ms");
             CommitThrow(scene, held, heldSet, start, layer);
         }
@@ -632,7 +655,7 @@ sealed partial class Carry : IHeldPieces
                 rb.GlobalTransform = new Transform3D(new Basis(Vector3.Up, n.Heading), n.SlabCentre);
                 rb.BodyEntered += other => scene.Strike(rb, other);
                 scene.Sleeper(rb);
-                scene.Sim.Add((n, rb, true));
+                scene.Sim.Add(new Moving(n, rb, null, Transform3D.Identity, true));
             }
             else
             {
@@ -646,16 +669,34 @@ sealed partial class Carry : IHeldPieces
 
     void AddThrown(DropScene scene, List<Held> held, Vector3 velocity, float turn)
     {
-        foreach (var h in held)
+        foreach (var whole in held.GroupBy(h => h.Whole))
         {
-            var rb = MakeBody(h.Node, scene.Mat, frozen: false);
+            var lead = whole.First();
+            var rb = MakeBody(lead.Node, scene.Mat, frozen: false);
+            var at = Stood(lead.Node);
+            foreach (var h in whole)
+            {
+                var on = at.AffineInverse() * Stood(h.Node);
+                if (h != lead) Add(rb, h.Node, on);
+                scene.Sim.Add(new Moving(h.Node, rb, h, on, h == lead));
+            }
             scene.World.AddChild(rb);
-            rb.GlobalTransform = new Transform3D(new Basis(Vector3.Up, h.Node.Heading), h.Node.SlabCentre);
+            rb.GlobalTransform = at;
             rb.BodyEntered += other => scene.Strike(rb, other);
             rb.LinearVelocity = velocity;
             rb.AngularVelocity = Vector3.Up * turn;
-            scene.Sim.Add((h.Node, rb, false));
         }
+    }
+
+    static Transform3D Stood(PieceNode n) => new(new Basis(Vector3.Up, n.Heading), n.SlabCentre);
+
+    static CollisionShape3D Slab(PieceNode n, Transform3D on) =>
+        new() { Shape = new BoxShape3D { Size = new Vector3(n.Footprint.X * 0.98f, Mathf.Max(0.02f, n.Thickness), n.Footprint.Y * 0.98f) }, Transform = on.TranslatedLocal(n.HeadingShift) };
+
+    static void Add(SlidingBody rb, PieceNode n, Transform3D on)
+    {
+        rb.AddChild(Slab(n, on));
+        rb.Mass += Heft.Of(n.Footprint.X, n.Footprint.Y, n.Thickness);
     }
 
     async Task<int> RunUntilSettled(DropScene scene, System.Diagnostics.Stopwatch dropWatch, int budgetMs)
@@ -669,13 +710,19 @@ sealed partial class Carry : IHeldPieces
             await _c.Scene.ToSignal(_c.Scene.GetTree(), SceneTree.SignalName.PhysicsFrame);
             bool still = true;
             float dt = (float)_c.Scene.GetPhysicsProcessDeltaTime();
-            foreach (var (n, b, _) in scene.Sim)
+            foreach (var moving in scene.Sim)
             {
+                var (n, b, slab) = (moving.N, moving.B, moving.Slab);
                 if (b.Freeze || !GodotObject.IsInstanceValid(n)) continue;
-                if (n.Held) { b.SetDeferred(RigidBody3D.PropertyName.Freeze, true); continue; }
-                n.Position = b.GlobalPosition - Vector3.Up * n.Thickness / 2 + Vector3.Up * n.LiftY;
-                n.Quaternion = n.PoseTurn(b.GlobalRotation.Y);
+                if (n.Held)
+                {
+                    if (scene.AllTaken(b)) b.SetDeferred(RigidBody3D.PropertyName.Freeze, true);
+                    continue;
+                }
+                n.Position = slab.Origin - Vector3.Up * n.Thickness / 2 + Vector3.Up * n.LiftY;
+                n.Quaternion = n.PoseTurn(slab.Basis.GetEuler().Y);
                 _c.Moving(n);
+                if (!moving.Leads) continue;
                 knocks.Frame(b, dt, jolt => _c.Sound.Knock(n, WorldShift.ToGlobal(b.GlobalPosition), jolt));
                 if (!b.Sleeping && b.LinearVelocity.Length() > 0.05f) still = false;
             }
@@ -689,29 +736,28 @@ sealed partial class Carry : IHeldPieces
     void CommitThrow(DropScene scene, List<Held> held, HashSet<PieceNode> heldSet, Dictionary<PieceNode, (Vec2 pos, double rot, float bodyY)> start, string layer)
     {
         var thrown = new List<Thrown<PieceNode>>();
-        foreach (var (n, b, neighbour) in scene.Sim)
+        foreach (var moving in scene.Sim)
         {
+            var (n, b, slab) = (moving.N, moving.B, moving.Slab);
             if (b.Freeze || !GodotObject.IsInstanceValid(n) || n.Held) continue;
-            var pos = Coords.FromWorld(b.GlobalPosition);
-            double rot = Table.Norm360(180 - Mathf.RadToDeg(b.GlobalRotation.Y));
+            var pos = Coords.FromWorld(slab.Origin);
+            double rot = Table.Norm360(180 - Mathf.RadToDeg(slab.Basis.GetEuler().Y));
             var s0 = start[n];
             if (n.Piece.NoTurn) rot = s0.rot;
-            if (neighbour && (pos - s0.pos).Length < 0.01 && Math.Abs(Mathf.Wrap((float)(rot - s0.rot), -180, 180)) < 0.3 && Math.Abs(b.GlobalPosition.Y - s0.bodyY) < Footing<PieceNode>.Settle)
+            if (moving.From == null && (pos - s0.pos).Length < 0.01 && Math.Abs(Mathf.Wrap((float)(rot - s0.rot), -180, 180)) < 0.3 && Math.Abs(slab.Origin.Y - s0.bodyY) < Footing<PieceNode>.Settle)
             {
                 n.Refresh(n.Piece);
                 continue;
             }
-            thrown.Add(new Thrown<PieceNode>(n, pos, rot, b.GlobalPosition.Y - n.Thickness / 2));
+            thrown.Add(new Thrown<PieceNode>(n, pos, rot, slab.Origin.Y - n.Thickness / 2, moving.From));
         }
         var moved = ThrowLanding.Land(_footing, thrown);
         foreach (var (n, m) in moved) SettleInto(n, m);
         var cmds = Landing<PieceNode>.ParentsFirst(moved, _c.S.View.Layer(layer));
         int pushed = moved.Count(x => !heldSet.Contains(x.n));
-        var sticky =
-            _sticking.Stickiness(held.Select(h => h.Node).Where(n => GodotObject.IsInstanceValid(n) && !n.Held).ToList(), moved, scene.Sim.Where(x => !x.b.Freeze).Select(x => x.n).ToHashSet());
-        cmds.AddRange(sticky.cmds);
-        if (sticky.stuck > 0) _c.Say(sticky.stuck == 1 ? $"Stuck to {sticky.to}" : $"{sticky.stuck} pieces stuck to {sticky.to}");
-        else if (sticky.freed > 0) _c.Say("Dropped; no longer stuck");
+        var lifted = _sticking.LiftedOff(held.Select(h => h.Node).Where(n => GodotObject.IsInstanceValid(n) && !n.Held).ToList(), moved);
+        cmds.AddRange(lifted);
+        if (lifted.Count > 0) _c.Say(NoLongerAttached);
         else if (pushed > 0) _c.Say($"Dropped; pushed {pushed} piece{(pushed > 1 ? "s" : "")}");
         _c.DoAll(cmds);
     }

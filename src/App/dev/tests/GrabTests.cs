@@ -177,20 +177,22 @@ static class GrabTests
             .Select(i => new PieceInstance { Id = "c" + i, Def = "x", Pos = new Vec2(10 + i % Across * 2, 10 + i / Across * 2) })));
         await r.Frames(3);
         var nodes = Enumerable.Range(0, Crowd).Select(i => t.Node("c" + i)).ToList();
-        var moving = nodes.ToHashSet();
-        t.Table.Hand.SeatedY(nodes[0], nodes[0].Piece.Pos, 180, moving);
+        double Seated(System.Collections.Generic.IEnumerable<PieceNode> moved)
+        {
+            var standing = t.Table.Hand.Standing(moved);
+            foreach (var h in standing) h.Offset += new Vec2(0.25, 0);
+            var landing = t.Table.Hand.Landing(standing);
+            return standing.Max(h => landing.Move(h).Y);
+        }
+        Seated(nodes.Take(1));
         long before = System.GC.GetAllocatedBytesForCurrentThread();
-        foreach (var n in nodes) t.Table.Hand.SeatedY(n, n.Piece.Pos + new Vec2(0.25, 0), 180, moving);
+        Seated(nodes);
         long each = (System.GC.GetAllocatedBytesForCurrentThread() - before) / Crowd;
         Check.That(each < SeatingAtMost, $"seating each of {Crowd} pieces moved together took {each / 1024} KB: the whole move was copied for every piece");
-        Check.Equal(Crowd, moving.Count, "the move is left as it was given");
 
         t.S.Do(new MovePiece { Layer = U, Id = "p1", Pos = nodes[0].Piece.Pos, Stack = 1, Y = OnTop });
         await r.Frames(5);
-        var alone = new System.Collections.Generic.HashSet<PieceNode> { nodes[0] };
-        double y = t.Table.Hand.SeatedY(nodes[0], nodes[0].Piece.Pos + new Vec2(0.25, 0), 180, alone);
-        Check.That(alone.Count == 1 && alone.Contains(nodes[0]), "a piece with another riding on it is seated without the rider joining the move it was given");
-        Check.Equal(0.0, y, "and it still rests on the ground, not on its own rider");
+        Check.Equal(0.0, Seated(nodes.Take(1)), "a piece with another riding on it rests on the ground, not on its own rider");
         Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
     }
 

@@ -171,13 +171,13 @@ public class HandTests
 
     public static TheoryData<string, Vec2, Vec2, string> DropCases => new()
     {
-        { "onto the base", new Vec2(0.3, 0.2), new Vec2(2.5, 0), "move blk 0.3,0.2 rot 200 y 0.30000001192092896\nmove loose 2.8,0.2 rot 90 y 0.30000001192092896\nmove mk 0.5,0.2 rot 210 y 0.4300000071525574\nattach blk to base\nattach loose to base\n2 pieces stuck to the base" },
-        { "half off the base", new Vec2(3.1, 0), new Vec2(-1, 0.4), "move blk 3.1,0 rot 200 y 0.30000001192092896\nmove loose 2.1,0.4 rot 90 y 0.30000001192092896\nmove mk 3.3000000000000003,0 rot 210 y 0.4300000071525574\nattach loose to base\nStuck to the base" },
-        { "on the bare table", new Vec2(9, 9), new Vec2(0.4, 0.3), "move blk 9,9 rot 200 y 0\nmove loose 9.4,9.3 rot 90 y 0\nmove mk 9.2,9 rot 210 y 0.12999999523162842\n" },
+        { "onto the base", new Vec2(0.3, 0.2), new Vec2(2.5, 0), "move blk 0.3,0.2 rot 200 y 0.30000001192092896\nmove loose 2.8,0.2 rot 90 y 0.30000001192092896\nmove mk 0.5,0.2 rot 210 y 0.4300000071525574" },
+        { "half off the base", new Vec2(3.1, 0), new Vec2(-1, 0.4), "move blk 3.1,0 rot 200 y 0.30000001192092896\nmove loose 2.1,0.4 rot 90 y 0.30000001192092896\nmove mk 3.3000000000000003,0 rot 210 y 0.4300000071525574" },
+        { "on the bare table", new Vec2(9, 9), new Vec2(0.4, 0.3), "move blk 9,9 rot 200 y 0\nmove loose 9.4,9.3 rot 90 y 0\nmove mk 9.2,9 rot 210 y 0.12999999523162842" },
     };
 
     [Theory, MemberData(nameof(DropCases))]
-    public void A_drop_sends_the_moves_and_attachments_it_always_has(string gesture, Vec2 cursor, Vec2 looseOffset, string expected)
+    public void A_drop_sends_its_moves_and_attaches_nothing(string gesture, Vec2 cursor, Vec2 looseOffset, string expected)
     {
         _ = gesture;
         var bigBlock = new FakePiece("base", 0, 0, 6, 6, thickness: 0.3f);
@@ -188,7 +188,7 @@ public class HandTests
         blk.Piece.Attached.Add("mk");
         var all = new List<FakePiece> { bigBlock, blk, mk, loose };
         var footing = new Footing<FakePiece>((_, _) => all, _ => false);
-        var sticking = new Sticking<FakePiece>(_ => all, (l, id) => all.FirstOrDefault(n => n.Layer == l && n.Piece.Id == id), l => all.Where(n => n.Layer == l).Select(n => n.Piece).ToList());
+        var sticking = new Sticking<FakePiece>((l, id) => all.FirstOrDefault(n => n.Layer == l && n.Piece.Id == id), l => all.Where(n => n.Layer == l).Select(n => n.Piece).ToList());
         var hb = new HeldPiece<FakePiece> { Node = blk, Layer = blk.Layer, Id = "blk", Offset = new Vec2(0, 0), Rot = 200 };
         var hm = new HeldPiece<FakePiece> { Node = mk, Layer = mk.Layer, Id = "mk", Offset = new Vec2(0.2, 0), Rot = 210, Lift = 0.13f, Parent = hb };
         var hl = new HeldPiece<FakePiece> { Node = loose, Layer = loose.Layer, Id = "loose", Offset = looseOffset, Rot = 90 };
@@ -197,11 +197,8 @@ public class HandTests
         var landing = new Landing<FakePiece>(footing, held, cursor, 64);
         var moved = held.Select(h => (h.Node, landing.Move(h))).ToList();
         var cmds = Landing<FakePiece>.ParentsFirst(moved, all.Select(n => n.Piece));
-        var nodes = moved.Select(x => x.Node).ToList();
-        var sticky = sticking.Stickiness(nodes, moved, nodes.ToHashSet());
-        cmds.AddRange(sticky.cmds);
-        var said = sticky.stuck > 0 ? (sticky.stuck == 1 ? $"Stuck to {sticky.to}" : $"{sticky.stuck} pieces stuck to {sticky.to}") : sticky.freed > 0 ? "Dropped; no longer stuck" : "";
-        Assert.Equal(expected, Describe(cmds) + "\n" + said);
+        cmds.AddRange(sticking.LiftedOff(moved.Select(x => x.Node).ToList(), moved));
+        Assert.Equal(expected, Describe(cmds));
     }
 
     [Fact]
@@ -212,16 +209,13 @@ public class HandTests
         blk.Piece.Attached.Add("flag");
         var all = new List<FakePiece> { blk, flag };
         var footing = new Footing<FakePiece>((_, _) => all, _ => false);
-        var sticking = new Sticking<FakePiece>(_ => all, (l, id) => all.FirstOrDefault(n => n.Piece.Id == id), _ => all.Select(n => n.Piece).ToList(), footing);
+        var sticking = new Sticking<FakePiece>((l, id) => all.FirstOrDefault(n => n.Piece.Id == id), _ => all.Select(n => n.Piece).ToList(), footing);
         var hb = new HeldPiece<FakePiece> { Node = blk, Layer = blk.Layer, Id = "blk", Rot = 180 };
         var hf = new HeldPiece<FakePiece> { Node = flag, Layer = flag.Layer, Id = "flag", Offset = new Vec2(3, 0), Rot = 180, Lift = 0.5f, Parent = hb };
         var held = new List<HeldPiece<FakePiece>> { hb, hf };
         var landing = new Landing<FakePiece>(footing, held, new Vec2(8, 8), 64);
         var moved = held.Select(h => (h.Node, landing.Move(h))).ToList();
-        var nodes = moved.Select(x => x.Node).ToList();
-        var (cmds, stuck, freed, _) = sticking.Stickiness(nodes, moved, nodes.ToHashSet());
-        Assert.Equal("", Describe(cmds));
-        Assert.Equal((0, 0), (stuck, freed));
+        Assert.Empty(sticking.LiftedOff(moved.Select(x => x.Node).ToList(), moved));
     }
 
     [Theory]
@@ -245,51 +239,40 @@ public class HandTests
         Assert.Equal((hf, (HeldPiece<FakePiece>?)null), (hd.Parent, hf.Parent));
     }
 
-    static (string cmds, int stuck) DropOn(List<FakePiece> all, FakePiece dropped)
+    static string DropOn(List<FakePiece> all, FakePiece dropped, Vec2 to, double y)
     {
-        var sticking = new Sticking<FakePiece>(_ => all, (l, id) => all.FirstOrDefault(n => n.Piece.Id == id), _ => all.Select(n => n.Piece).ToList());
-        var move = new MovePiece { Layer = dropped.Layer, Id = dropped.Piece.Id, Pos = dropped.Piece.Pos, RotDeg = dropped.Piece.RotDeg, Y = dropped.Piece.Y };
-        var (cmds, stuck, _, _) = sticking.Stickiness(new List<FakePiece> { dropped }, new List<(FakePiece, MovePiece)> { (dropped, move) }, new HashSet<FakePiece> { dropped });
-        return (Describe(cmds), stuck);
+        var sticking = new Sticking<FakePiece>((l, id) => all.FirstOrDefault(n => n.Piece.Id == id), _ => all.Select(n => n.Piece).ToList());
+        var move = new MovePiece { Layer = dropped.Layer, Id = dropped.Piece.Id, Pos = to, RotDeg = dropped.Piece.RotDeg, Y = y };
+        return Describe(sticking.LiftedOff(new List<FakePiece> { dropped }, new List<(FakePiece, MovePiece)> { (dropped, move) }));
     }
 
     [Fact]
-    public void A_piece_set_down_on_one_its_own_size_that_already_rides_another_rides_it_three_deep()
-    {
-        var a = new FakePiece("a", 0, 0, 3.771f, 0.5729f);
-        var b = new FakePiece("b", 0, 0, 3.7708f, 0.5728f, y: 0.13);
-        var c = new FakePiece("c", 0, 0, 3.771f, 0.5729f, y: 0.26);
-        a.Piece.Attached.Add("b");
-        Assert.Equal(("attach c to b", 1), DropOn(new List<FakePiece> { a, b, c }, c));
-    }
-
-    [Fact]
-    public void A_piece_set_down_on_a_smaller_one_or_on_one_it_carries_rides_neither()
+    public void An_attached_piece_shifted_about_on_its_carrier_stays_attached_even_when_it_is_the_larger()
     {
         var small = new FakePiece("small", 0, 0, 1, 1);
         var big = new FakePiece("big", 0, 0, 2, 1, y: 0.13);
-        Assert.Equal(("", 0), DropOn(new List<FakePiece> { small, big }, big));
-
-        var under = new FakePiece("under", 0, 0, 2, 1);
-        var over = new FakePiece("over", 0, 0, 2, 1, y: 0.13);
-        var top = new FakePiece("top", 0, 0, 2, 1, y: 0.26);
-        over.Piece.Attached.Add("under");
-        under.Piece.Attached.Add("top");
-        Assert.Equal(("", 0), DropOn(new List<FakePiece> { under, over, top }, over));
+        small.Piece.Attached.Add("big");
+        Assert.Equal("", DropOn(new List<FakePiece> { small, big }, big, new Vec2(0.2, 0), 0.13));
     }
 
     [Fact]
-    public void A_stuck_marker_dropped_on_the_bare_table_comes_loose()
+    public void An_attached_piece_set_down_on_another_one_lets_go_of_the_first_and_is_not_attached_to_the_second()
+    {
+        var blk = new FakePiece("blk", 0, 0, 2, 1);
+        var other = new FakePiece("other", 8, 8, 2, 1);
+        var mk = new FakePiece("mk", 0, 0, 0.4f, 0.4f, y: 0.13, thickness: 0.02f);
+        blk.Piece.Attached.Add("mk");
+        Assert.Equal("detach mk", DropOn(new List<FakePiece> { blk, other, mk }, mk, new Vec2(8, 8), 0.13));
+    }
+
+    [Fact]
+    public void An_attached_marker_dropped_on_the_bare_table_comes_loose()
     {
         var blk = new FakePiece("blk", 0, 0, 2, 1);
         var mk = new FakePiece("mk", 0, 0, 0.4f, 0.4f, y: 0.13, thickness: 0.02f);
         blk.Piece.Attached.Add("mk");
         var all = new List<FakePiece> { blk, mk };
-        var sticking = new Sticking<FakePiece>(_ => all, (l, id) => all.FirstOrDefault(n => n.Piece.Id == id), _ => all.Select(n => n.Piece).ToList());
-        var move = new MovePiece { Layer = mk.Layer, Id = "mk", Pos = new Vec2(8, 8), RotDeg = 0, Y = 0 };
-        var (cmds, stuck, freed, _) = sticking.Stickiness(new List<FakePiece> { mk }, new List<(FakePiece, MovePiece)> { (mk, move) }, new HashSet<FakePiece> { mk });
-        Assert.Equal("detach mk", Describe(cmds));
-        Assert.Equal((0, 1), (stuck, freed));
+        Assert.Equal("detach mk", DropOn(all, mk, new Vec2(8, 8), 0));
     }
 
     [Fact]

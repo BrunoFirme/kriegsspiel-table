@@ -20,14 +20,14 @@ public static class Formation
 
     public static void FormHeld<T>(List<HeldPiece<T>> held, int rows) where T : class, ITablePiece
     {
+        Riders.Part(held);
         var units = held.Where(h => h.Parent == null).ToList();
-        var before = units.ToDictionary(h => h, h => (h.Offset, h.Rot, h.Lift));
+        var before = units.ToDictionary(h => h, h => (h.Offset, h.Rot));
         var slots = Rows(units.Select(h => (h.Node, h.Offset)).ToList(), units[0].Rot, rows, new Vec2(0, 0));
         for (int i = 0; i < units.Count; i++)
         {
             units[i].Offset = slots[i];
             units[i].Rot = units[0].Rot;
-            units[i].Lift = 0;
         }
         Follow(held, before);
     }
@@ -36,7 +36,8 @@ public static class Formation
     {
         var units = held.Where(h => h.Parent == null).ToList();
         if (units.Count == 0) return;
-        var before = units.ToDictionary(h => h, h => (h.Offset, h.Rot, h.Lift));
+        Riders.Part(held);
+        var before = units.ToDictionary(h => h, h => (h.Offset, h.Rot));
         double baseRot = units[0].Rot;
         static (double hw, double hd) Half(T n) => (n.Footprint.X * 0.51, n.Footprint.Y * 0.51);
         double cell = 2 * units.Max(h => { var (hw, hd) = Half(h.Node); return Math.Sqrt(hw * hw + hd * hd); });
@@ -72,7 +73,6 @@ public static class Formation
             list.Add(best);
             h.Offset = best.At - h.Node.CentreOffset(rot);
             h.Rot = rot;
-            h.Lift = 0;
         }
         Follow(held, before);
     }
@@ -104,17 +104,15 @@ public static class Formation
         static double Dot(Vec2 a, Vec2 b) => a.X * b.X + a.Z * b.Z;
     }
 
-    static void Follow<T>(List<HeldPiece<T>> held, Dictionary<HeldPiece<T>, (Vec2 Offset, double Rot, float Lift)> before) where T : class
+    static void Follow<T>(List<HeldPiece<T>> held, Dictionary<HeldPiece<T>, (Vec2 Offset, double Rot)> before) where T : class
     {
-        foreach (var h in held.Where(h => h.Parent != null && before.ContainsKey(h.Parent)))
+        foreach (var h in held.Where(h => h.Parent != null))
         {
-            var (po, pr, pl) = before[h.Parent!];
-            var rel = h.Offset - po;
-            var d = h.Parent!.Rot - pr;
-            var rad = d * Math.PI / 180;
-            h.Offset = h.Parent.Offset + Turned(rel, rad);
-            h.Rot += d;
-            h.Lift += h.Parent.Lift - pl;
+            var root = h.Root;
+            if (!before.TryGetValue(root, out var was)) continue;
+            double turned = root.Rot - was.Rot;
+            h.Offset = root.Offset + Turned(h.Offset - was.Offset, turned * Math.PI / 180);
+            h.Rot += turned;
         }
     }
 

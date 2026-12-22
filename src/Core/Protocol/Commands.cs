@@ -260,6 +260,7 @@ public sealed class OrderPiece : LayerCommand
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? Speed { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? Pace { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Stop { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? With { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public TimedOrder? Order { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Vec2? Pos { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? RotDeg { get; set; }
@@ -270,7 +271,7 @@ public sealed class OrderPiece : LayerCommand
     public override Sender SentBy() => Sender.Umpire;
     public override bool OnUndoStack() => true;
     public override Shown ShownToObservers() => Shown.Addressee;
-    public override IEnumerable<(string Layer, string Id)> ZonePieces() => [(Layer, Id)];
+    public override IEnumerable<(string Layer, string Id)> ZonePieces() => (With ?? []).OfType<string>().Prepend(Id).Select(id => (Layer, id));
     public override IEnumerable<(string Layer, Vec2 Pos)> ZonePoints() =>
         (To ?? (Order is { Points.Count: > 0 } o ? [o.End] : Pos is { } p ? [p] : [])).Select(at => (Layer, at));
     public override IEnumerable<string> ScriptsToReload() => [];

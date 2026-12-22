@@ -75,13 +75,11 @@ public class PieceTreeTests
         var hill = new FakePiece("hill", 20, 0, 8, 8, thickness: 0.3f);
         hq.Piece.Attached.Add("squadron");
         var all = new List<FakePiece> { hq, squadron, hill };
-        var sticking = new Sticking<FakePiece>(_ => all, (l, id) => all.FirstOrDefault(n => n.Piece.Id == id), _ => all.Select(n => n.Piece).ToList());
+        var sticking = new Sticking<FakePiece>((l, id) => all.FirstOrDefault(n => n.Piece.Id == id), _ => all.Select(n => n.Piece).ToList());
         foreach (var (to, y) in new[] { (new Vec2(9, 9), 0.0), (new Vec2(20, 0), 0.3) })
         {
             var move = new MovePiece { Layer = U, Id = "squadron", Pos = to, Y = y };
-            var (cmds, stuck, freed, _) = sticking.Stickiness(new List<FakePiece> { squadron }, new List<(FakePiece, MovePiece)> { (squadron, move) }, new HashSet<FakePiece> { squadron });
-            Assert.Equal("", Describe(cmds));
-            Assert.Equal((0, 0), (stuck, freed));
+            Assert.Empty(sticking.LiftedOff(new List<FakePiece> { squadron }, new List<(FakePiece, MovePiece)> { (squadron, move) }));
         }
     }
 }
