@@ -48,6 +48,18 @@ public class ThrowLandingTests
     }
 
     [Fact]
+    public void A_piece_struck_by_a_flick_stays_on_its_own_level_under_what_overlaps_it()
+    {
+        var low = new FakePiece("low", 0, 0, 2, 2, thickness: 0.2f);
+        var struck = new FakePiece("struck", 0.2, 0, 2, 2, y: 0.2, thickness: 0.2f);
+        var over = new FakePiece("over", 0.6, 0, 2, 2, y: 0.4, thickness: 0.2f);
+        var table = new[] { low, struck, over };
+        var footing = new Footing<FakePiece>((_, _) => table, _ => false);
+        var (_, m) = Assert.Single(ThrowLanding.Land(footing, [new Thrown<FakePiece>(struck, new Vec2(0.21, 0), 180, 0.2, Struck: true)]));
+        Assert.Equal(0.2, m.Y, 3);
+    }
+
+    [Fact]
     public void A_piece_that_lands_on_one_pushed_in_the_same_flick_rides_it_where_it_was_pushed_to()
     {
         var pushed = new FakePiece("pushed", 0, 0, 4, 4, thickness: 0.3f);

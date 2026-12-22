@@ -10,7 +10,17 @@ sealed partial class SlidingBody : RigidBody3D
     float _turning, _struckTurning, _arm = LeastArm;
     bool _moved;
 
-    public Vector2 Foot { set => _arm = Mathf.Max(LeastArm, value.Length() * SpinArm); }
+    float _foot;
+
+    public Vector2 Foot { set => (_foot, _arm) = (value.Length(), Mathf.Max(LeastArm, value.Length() * SpinArm)); }
+
+    const float StirredBy = 0.02f;
+
+    public bool Stirs(SlidingBody other)
+    {
+        float passed = (_struckAt with { Y = 0 }).Length() * Mass / (Mass + other.Mass);
+        return passed * passed / (2 * Grip * Gravity * other.GravityScale) > StirredBy * other._foot;
+    }
 
     public override void _IntegrateForces(PhysicsDirectBodyState3D state)
     {

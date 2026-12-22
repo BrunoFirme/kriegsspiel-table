@@ -233,4 +233,82 @@ public class FallingTests
         Assert.Same(moves, falling.With(moves));
         Assert.True(looked <= Stacked * LooksAStackedPiece, $"{looked} looks round the table for {Stacked} stacked pieces and {Marching} moved ones");
     }
+
+    [Fact]
+    public void A_piece_carried_off_the_one_it_is_attached_to_comes_down_with_what_it_was_set_on()
+    {
+        var home = new FakePiece("home", 0, 0, 2, 2, thickness: 0.3f);
+        var taken = new FakePiece("taken", 0, 0, 1, 1, y: 0.3, thickness: 0.2f);
+        home.Piece.Attached.Add("taken");
+        var under = new FakePiece("under", 20, 0, 2, 2, thickness: 0.5f);
+        var over = new FakePiece("over", 20, 0, 2, 2, y: 0.5, thickness: 0.4f);
+        var onto = Move(taken, 20, 0);
+        onto.Y = 0.9;
+        var sent = On(home, taken, under, over).With(new Batch { Items = [new DeletePiece { Layer = Layers.Umpire, Id = "under" }, onto] });
+        var last = ((Batch)sent).Items.OfType<MovePiece>().Last(m => m.Id == "taken");
+        Assert.Equal(0.4, last.Y, 3);
+    }
+
+    [Fact]
+    public void One_piece_moved_on_a_table_of_stacks_looks_round_the_pieces_near_it_only()
+    {
+        const int Stacks = 400, Looks = 12;
+        var table = new List<FakePiece>();
+        for (int i = 0; i < Stacks; i++)
+        {
+            table.Add(new FakePiece("s" + i, i % 20 * 4.0, i / 20 * 4.0, 2, 2, thickness: 0.3f));
+            table.Add(new FakePiece("r" + i, i % 20 * 4.0, i / 20 * 4.0, 1, 1, y: 0.3));
+        }
+        int looked = 0;
+        var footing = new Footing<FakePiece>((_, _) => table, _ => false);
+        IEnumerable<FakePiece> Around(Vec2 at, double reach)
+        {
+            looked++;
+            return table;
+        }
+        var falling = new Falling<FakePiece>(footing, Around, (_, id) => table.FirstOrDefault(p => p.Piece.Id == id), _ => true, () => table.Where(p => p.Piece.Y > 0));
+        var sent = falling.With(new DeletePiece { Layer = Layers.Umpire, Id = "s210" });
+        Assert.Equal(["r210"], ((Batch)sent).Items.OfType<MovePiece>().Select(m => m.Id));
+        Assert.True(looked <= Looks, $"{looked} looks round a table of {Stacks} stacks for one piece taken away");
+    }
+
+    [Fact]
+    public void What_lies_on_a_piece_attached_to_one_that_comes_down_comes_down_with_it()
+    {
+        var foot = new FakePiece("foot", 0, 0, 1, 1, thickness: 0.4f);
+        var carrier = new FakePiece("carrier", 0, 0, 1, 1, y: 0.4, thickness: 0.3f);
+        var attached = new FakePiece("attached", 0.1, 0, 1, 1, y: 0.7, thickness: 0.3f);
+        var lies = new FakePiece("lies", 0.2, 0, 1, 1, y: 1, thickness: 0.3f);
+        carrier.Piece.Attached.Add("attached");
+        var sent = Assert.IsType<Batch>(On(foot, carrier, attached, lies).With(new MovePiece { Layer = Layers.Umpire, Id = "foot", Pos = new Vec2(9, 9), RotDeg = 180 }));
+        foot.Piece.NotSticky = true;
+        var stays = Assert.IsType<Batch>(On(foot, carrier, attached, lies).With(new MovePiece { Layer = Layers.Umpire, Id = "foot", Pos = new Vec2(9, 9), RotDeg = 180 }));
+        Assert.Equal(new[] { "carrier 9", "lies 9" }, sent.Items.Skip(1).OfType<MovePiece>().Select(m => $"{m.Id} {m.Pos.Z}").Distinct());
+        var down = stays.Items.Skip(1).OfType<MovePiece>().ToDictionary(m => m.Id, m => Math.Round(m.Y, 3));
+        Assert.Equal((0, 0.6), (down["carrier"], down["lies"]));
+    }
+
+    [Theory]
+    [InlineData(2, 0.6, 0.9)]
+    [InlineData(0.5, 0.15, 0.45)]
+    public void What_stands_on_a_piece_that_is_resized_stands_on_it_at_its_new_height(double by, double first, double second)
+    {
+        var under = new FakePiece("under", 0, 0, 4, 4, thickness: 0.3f);
+        FakePiece on = new("on", 0.2, 0, 1, 1, y: 0.3, thickness: 0.3f), above = new("above", 0.3, 0, 1, 1, y: 0.6, thickness: 0.3f), edge = new("edge", 1.8, 0, 1, 1, y: 0.3, thickness: 0.3f);
+        var sent = Assert.IsType<Batch>(On(under, on, above, edge).With(new SetScale { Layer = Layers.Umpire, Id = "under", Scale = by }));
+        var y = sent.Items.OfType<MovePiece>().GroupBy(m => m.Id).ToDictionary(g => g.Key, g => Math.Round(g.Last().Y, 3));
+        Assert.Equal((first, second), (y["on"], y["above"]));
+        Assert.Equal(by > 1 ? first : 0, y["edge"]);
+    }
+
+    [Fact]
+    public void A_piece_attached_to_one_that_is_deleted_comes_down_and_one_attached_to_a_resized_one_keeps_on_it()
+    {
+        var carrier = new FakePiece("carrier", 0, 0, 1, 1, thickness: 0.3f);
+        var attached = new FakePiece("attached", 0.1, 0, 1, 1, y: 0.3, thickness: 0.3f);
+        carrier.Piece.Attached.Add("attached");
+        MovePiece After(Command c) => Assert.IsType<Batch>(On(carrier, attached).With(c)).Items.OfType<MovePiece>().Last(m => m.Id == "attached");
+        Assert.Equal(0, After(new DeletePiece { Layer = Layers.Umpire, Id = "carrier" }).Y);
+        Assert.Equal(0.6, After(new SetScale { Layer = Layers.Umpire, Id = "carrier", Scale = 2 }).Y, 3);
+    }
 }

@@ -1,27 +1,20 @@
 using Godot;
+using KTable.Client.Hand;
 using KTable.Core.Model;
 
 namespace KTable.App;
 
 public partial class PieceNode
 {
-    float _tiltHalf;
-
     Basis OwnTilt => Piece.HasTilt ? Basis.FromEuler(new Vector3(Mathf.DegToRad((float)Piece.TiltX), 0, -Mathf.DegToRad((float)Piece.TiltZ))) : Basis.Identity;
 
     Basis PoseBasis(float yaw, float flip) => Basis.FromEuler(new Vector3(0, yaw, 0)) * OwnTilt * Basis.FromEuler(new Vector3(0, 0, flip));
 
     Basis PoseBasis(Vector3 pose) => PoseBasis(pose.Y, pose.Z);
 
-    (float Yaw, float Flip, double TiltX, double TiltZ, Basis Turned)? _turned;
+    readonly KeptTurn _turn = new();
 
-    Basis TurnOf(Vector3 pose)
-    {
-        if (_turned is { } was && was.Yaw == pose.Y && was.Flip == pose.Z && was.TiltX == Piece.TiltX && was.TiltZ == Piece.TiltZ) return was.Turned;
-        var turned = PoseBasis(pose).Orthonormalized();
-        _turned = (pose.Y, pose.Z, Piece.TiltX, Piece.TiltZ, turned);
-        return turned;
-    }
+    Basis TurnOf(Vector3 pose) => _turn.Of(Piece, pose, PoseBasis);
 
     public Quaternion PoseTurn(float yaw) => new(PoseBasis(PoseFromYaw(yaw)).Orthonormalized());
 
@@ -33,29 +26,7 @@ public partial class PieceNode
 
     Vector3 SlabMiddle => new(0, _thickness / 2, 0);
 
-    internal static float HalfRise(Basis b, Vector3 size)
-    {
-        float most = 0;
-        foreach (var x in new[] { -size.X / 2, size.X / 2 })
-            foreach (var y in new[] { -size.Y / 2, size.Y / 2 })
-                foreach (var z in new[] { -size.Z / 2, size.Z / 2 })
-                    most = Mathf.Max(most, Mathf.Abs((b * new Vector3(x, y, z)).Y));
-        return most;
-    }
-
-    internal static Vector2 HalfShadow(Basis b, Vector3 size)
-    {
-        float hx = 0, hz = 0;
-        foreach (var x in new[] { -size.X / 2, size.X / 2 })
-            foreach (var y in new[] { -size.Y / 2, size.Y / 2 })
-                foreach (var z in new[] { -size.Z / 2, size.Z / 2 })
-                {
-                    var p = b * new Vector3(x, y, z);
-                    hx = Mathf.Max(hx, Mathf.Abs(p.X));
-                    hz = Mathf.Max(hz, Mathf.Abs(p.Z));
-                }
-        return new Vector2(hx, hz);
-    }
+    float TiltHalf => TurnedBox.HalfRise(Transform.Basis, Slab);
 
     Vector3 Slab => new(Footprint.X, _thickness, Footprint.Y);
 
@@ -63,8 +34,7 @@ public partial class PieceNode
     {
         var own = PoseBasis(_poseYaw, _flipA);
         var b = ground * own;
-        _tiltHalf = HalfRise(b, Slab);
-        return new Transform3D(b, Coords.ToWorld(pos, baseY) + ground * (Vector3.Up * HalfRise(own, Slab)) - b * SlabMiddle);
+        return new Transform3D(b, Coords.ToWorld(pos, baseY) + ground * (Vector3.Up * TurnedBox.HalfRise(own, Slab)) - b * SlabMiddle);
     }
 
     public Transform3D RestBox => Piece.HasTilt ? new Transform3D(Basis.Orthonormalized(), Transform * SlabMiddle) : new Transform3D(new Basis(Vector3.Up, Heading), SlabCentre);
@@ -75,11 +45,50 @@ public partial class PieceNode
 
     public Vector3 MiddlePosition => Position + new Basis(Vector3.Up, Heading) * HeadingShift;
 
-    float TiltedTop => (Transform * SlabMiddle).Y + _tiltHalf;
+    float TiltedTop => (Transform * SlabMiddle).Y + TiltHalf;
 
-    bool InsideTilted(Vector2 local)
+    const double Unturned = 180;
+
+    bool InsideTilted(Slant lean, Vector2 local) => lean.Column(new Vec2(local.X, -local.Y)) != null;
+
+    Vector3 HungAt(Vec2 pos, float baseY, Basis shown) => Coords.ToWorld(pos, baseY + TurnedBox.HalfRise(shown, Slab)) - shown * SlabMiddle;
+
+    public void SlabTo(Vector3 middle, float yaw)
     {
-        var half = HalfShadow(OwnTilt * Basis.FromEuler(new Vector3(0, 0, _flipA)), Slab);
-        return Mathf.Abs(local.X) <= half.X && Mathf.Abs(local.Y) <= half.Y;
+        _shownElsewhere = true;
+        Quaternion = PoseTurn(yaw);
+        Position = Piece.HasTilt ? middle - Quaternion * SlabMiddle : middle + Vector3.Up * (LiftY - Thickness / 2);
+    }
+
+    public float SlabRise => Piece.HasTilt ? TiltHalf : Thickness / 2;
+}
+
+static class TurnedBox
+{
+    public static float HalfRise(Basis b, Vector3 size) => (Mathf.Abs(b.Column0.Y) * size.X + Mathf.Abs(b.Column1.Y) * size.Y + Mathf.Abs(b.Column2.Y) * size.Z) / 2;
+}
+
+sealed class KeptTurn
+{
+    (float Yaw, float Flip, double TiltX, double TiltZ, Basis Turned)? _kept;
+
+    public Basis Of(PieceInstance piece, Vector3 pose, System.Func<Vector3, Basis> turn)
+    {
+        if (_kept is { } was && was.Yaw == pose.Y && was.Flip == pose.Z && was.TiltX == piece.TiltX && was.TiltZ == piece.TiltZ) return was.Turned;
+        var turned = turn(pose).Orthonormalized();
+        _kept = (pose.Y, pose.Z, piece.TiltX, piece.TiltZ, turned);
+        return turned;
+    }
+}
+
+sealed class KeptLean
+{
+    (double Rot, double TiltX, double TiltZ, Vector3 Slab, Slant? Is)? _kept;
+
+    public Slant? Of(PieceInstance piece, double rotDeg, Vector3 slab)
+    {
+        if (_kept is not { } was || was.Rot != rotDeg || was.TiltX != piece.TiltX || was.TiltZ != piece.TiltZ || was.Slab != slab)
+            _kept = was = (rotDeg, piece.TiltX, piece.TiltZ, slab, Slant.Leaning(piece, rotDeg, new System.Numerics.Vector3(slab.X, slab.Y, slab.Z)));
+        return was.Is;
     }
 }

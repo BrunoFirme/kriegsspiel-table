@@ -82,13 +82,12 @@ static partial class TiltTests
     static void OnItsSide(GameState g) => g.Layers[U].Add(new PieceInstance { Id = "t1", Def = "tri", Pos = new Vec2(-4, 0), TiltZ = 90 });
 
     [NodeTest]
-    static Task A_turned_box_reaches_its_turned_corners_up_and_across(TestRunner r)
+    static Task A_turned_box_reaches_up_to_its_turned_corners(TestRunner r)
     {
         var side = Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2));
         var size = new Vector3(Across, Rise, 1);
 
-        Check.That(Mathf.IsEqualApprox(PieceNode.HalfRise(side, size), Across / 2), $"standing on its side it rises half its width: {PieceNode.HalfRise(side, size)}");
-        Check.That(PieceNode.HalfShadow(side, size).IsEqualApprox(new Vector2(Rise / 2, 0.5f)), $"and covers half its height across: {PieceNode.HalfShadow(side, size)}");
+        Check.That(Mathf.IsEqualApprox(TurnedBox.HalfRise(side, size), Across / 2), $"standing on its side it rises half its width: {TurnedBox.HalfRise(side, size)}");
         return Task.CompletedTask;
     }
 

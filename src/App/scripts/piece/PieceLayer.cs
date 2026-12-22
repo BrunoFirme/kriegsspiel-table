@@ -108,9 +108,11 @@ sealed class PieceLayer
     static void Grow(PieceNode n, float from)
     {
         n.Scale = Vector3.One * from;
+        n.Growing = true;
         var grow = n.CreateTween();
         grow.TweenProperty(n, Node3D.PropertyName.Scale.ToString(), Vector3.One, GrowSeconds).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
         if (n.Mark.Drawn) grow.Parallel().TweenMethod(Callable.From<float>(_ => n.Mark.Follows()), 0f, 1f, GrowSeconds);
+        grow.Chain().TweenCallback(Callable.From(() => n.Growing = false));
     }
 
     void Free(PieceNode n)
@@ -163,8 +165,13 @@ sealed class PieceLayer
 
     const float Gap = 0.03f, SupportAbove = 0.12f, SupportBelowPerSize = 0.35f;
 
+    KTable.Client.Hand.Footing<PieceNode>? _footing;
+
+    KTable.Client.Hand.Footing<PieceNode> Footing => _footing ??= new(Grid.Around, n => n.Placed, () => _c.S.Ground);
+
     Resting? Seat(PieceNode n, Vec2 pos, double rotDeg, double y, int stack)
     {
+        if (n.Leans(rotDeg) is { Stands: true }) return null;
         var ground = _c.S.Ground;
         bool lies = n.LiesDown && stack == 0;
         if ((!ground.Any && !lies && y <= 0) || n.IsDie || n.IsEffect || n.Ghost) return null;
@@ -176,6 +183,7 @@ sealed class PieceLayer
             if (HeldUp(n, pos, middle, y, out var rest)) return rest;
             var footing = KTable.Client.Hand.Footing<PieceNode>.Middle(n, pos, rotDeg).Select(q => Coords.ToWorld(q)).ToList();
             if (HeldUp(n, pos, footing, y, out rest)) return rest;
+            if (Footing.OnPieces(n, pos, rotDeg, y)) return null;
             if (OverOneInMotion(n, pos, middle) || OverOneInMotion(n, pos, footing)) return null;
             if ((Beneath(n, pos, middle, y, stack) ?? Beneath(n, pos, footing, y, stack)) is { } below)
                 return below.HasFloors ? null : new Resting(below.TopAt(Coords.ToWorld(pos)) + gap, below.Up);

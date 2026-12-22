@@ -55,11 +55,10 @@ public partial class PieceNode
         var b = PoseBasis(Pose(Piece.RotDeg));
         var at = Coords.ToWorld(Piece.Pos, (float)Piece.Y);
         if (!Piece.HasTilt) return new Transform3D(b, at + Vector3.Up * LiftY);
-        _tiltHalf = HalfRise(b, Slab);
-        return new Transform3D(b, at + Vector3.Up * _tiltHalf - b * SlabMiddle);
+        return new Transform3D(b, at + Vector3.Up * TurnedBox.HalfRise(b, Slab) - b * SlabMiddle);
     }
 
-    Vector3 LocalTop => Piece.HasTilt ? Transform * SlabMiddle + Vector3.Up * _tiltHalf : Transform * new Vector3(0, Piece.FaceDown ? 0 : _thickness, 0);
+    Vector3 LocalTop => Piece.HasTilt ? Transform * SlabMiddle + Vector3.Up * TiltHalf : Transform * new Vector3(0, Piece.FaceDown ? 0 : _thickness, 0);
 
     float PartsTop(float own)
     {

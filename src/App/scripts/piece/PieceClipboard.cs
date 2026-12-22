@@ -39,7 +39,7 @@ sealed class PieceClipboard
         var layer = nodes[0].Layer;
         var picked = nodes.Where(n => n.Layer == layer).ToHashSet();
         bool stacked = !cut && _hand.AnyRaised(picked);
-        var taken = picked.SelectMany(n => stacked ? _hand.Load(n, stacked).Prepend(n) : [n]).Distinct();
+        var taken = stacked ? picked.Concat(_hand.With(picked, stacked).Select(r => r.Piece)) : picked;
         var all = PieceCopy.WithContents(taken.Select(n => n.Piece), id => _c.S.View.Find(layer, id));
         Clippings.Hold(new Clipping
         {
@@ -65,34 +65,34 @@ sealed class PieceClipboard
     List<ClippedPiece> Clipped(List<PieceInstance> pieces, string layer)
     {
         var standing = _hand.Standing(pieces.Select(p => _pieces.NodeOf(layer, p.Id)).OfType<PieceNode>()).ToDictionary(h => h.Id);
-        var nodes = standing.Values.Select(h => h.Node).ToHashSet();
-        var several = standing.Values.Where(h => h.Parent == null).GroupBy(h => h.Whole).Where(g => g.Skip(1).Any()).Select(g => g.Key).ToHashSet();
         return pieces.ConvertAll(p =>
         {
             if (!standing.TryGetValue(p.Id, out var h)) return new ClippedPiece { Piece = p };
-            var clipped = new ClippedPiece { Piece = p, Foot = new Vec2(h.Node.Footprint.X, h.Node.Footprint.Y), Middle = h.Node.CentreOffset(p.RotDeg) };
-            if (h.Parent != null) (clipped.On, clipped.Above) = p.Y > 0 ? (h.Parent.Id, h.Lift) : (null, 0);
-            else if (several.Contains(h.Whole)) (clipped.With, clipped.Above) = (h.Whole.Id, h.Lift);
-            else if (p.Y > 0 && p.Y - _hand.SurfaceY(p.Pos, layer, skip: nodes) is > Footing<PieceNode>.Settle and var gap) clipped.Above = gap;
-            return clipped;
+            var n = h.Node;
+            return new ClippedPiece
+            {
+                Piece = p, Shape = new ClippedShape { Wide = n.Footprint.X, Deep = n.Footprint.Y, Thick = n.Thickness, Across = n.GroundCentre.X, Back = n.GroundCentre.Y, Outline = n.Shape },
+                Held = h.Parent is { } on ? new ClippedRest { On = on.Id, Lift = h.Lift } : null,
+                Rests = h.Stands.ConvertAll(s => new ClippedRest { On = s.On.Id, Lift = s.Lift }),
+            };
         });
     }
 
-    Dictionary<string, double> Heights(List<ClippedPiece> pieces, Func<ClippedPiece, Vec2> placed, string layer)
+    Dictionary<string, double> Heights(List<ClippedPiece> pieces, Vec2 by, string layer)
     {
-        var there = pieces.ToDictionary(p => p.Piece.Id);
-        var under = pieces.ToDictionary(p => p.Piece.Id, p => _hand.Under(placed(p) + (p.Middle ?? default), p.Piece.RotDeg, p.Foot?.X ?? 0, p.Foot?.Z ?? 0, placed(p), layer));
-        var rises = pieces.Where(p => p.With != null).GroupBy(p => p.With!).ToDictionary(g => g.Key, g => g.Max(p => under[p.Piece.Id].Surface - under[p.Piece.Id].Ground - p.Above));
-        var high = new Dictionary<string, double>();
-        double High(ClippedPiece p)
+        var held = pieces.ToDictionary(p => p.Piece.Id, p =>
         {
-            if (high.TryGetValue(p.Piece.Id, out var done)) return done;
-            var (ground, surface) = under[p.Piece.Id];
-            return high[p.Piece.Id] = p.On is { } on && there.TryGetValue(on, out var carrier) ? High(carrier) + p.Above
-                : p.With is { } with ? ground + Math.Max(0, rises[with] + p.Above)
-                : Math.Max(ground, surface) + p.Above;
+            var def = _c.S.Def(p.Piece.Def);
+            return new HeldPiece<StandIn> { Node = new StandIn(p, layer, def?.Kind == "model", def?.FollowsGround == true), Layer = layer, Id = p.Piece.Id, Offset = p.Piece.Pos + by, Rot = p.Piece.RotDeg };
+        });
+        foreach (var p in pieces)
+        {
+            var h = held[p.Piece.Id];
+            if (p.Held is { } holder && held.TryGetValue(holder.On, out var parent)) (h.Parent, h.Lift) = (parent, (float)holder.Lift);
+            foreach (var rest in p.Rests ?? []) if (held.TryGetValue(rest.On, out var on)) h.Stands.Add((on, (float)rest.Lift));
         }
-        return pieces.ToDictionary(p => p.Piece.Id, p => High(p) is var y && y < under[p.Piece.Id].Ground + Footing<PieceNode>.Settle ? 0 : y);
+        var landing = _hand.Landing(held.Values.ToList(), default);
+        return held.ToDictionary(h => h.Key, h => landing.Move(h.Value).Y);
     }
 
     public void Paste(Vec2 at)
@@ -137,7 +137,7 @@ sealed class PieceClipboard
         static string NewId() => "x-c" + Guid.NewGuid().ToString("N")[..10];
         var map = taken.ToDictionary(cp => cp.Piece.Id, _ => NewId());
         var cmds = new List<Command>();
-        var heights = Heights(taken, cp => at + (cp.Piece.Pos - clip.Center), layer);
+        var heights = Heights(taken, at - clip.Center, layer);
         foreach (var cp in taken)
         {
             var c = cp.Piece.Clone();

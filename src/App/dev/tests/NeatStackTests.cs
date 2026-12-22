@@ -21,7 +21,6 @@ static class NeatStackTests
     static IEnumerable<(string Name, List<PieceInstance> Pieces)> Stacks()
     {
         yield return ("a leaning tower", Enumerable.Range(0, 5).Select(i => At("s" + i, "block", i * 0.3, i * 0.3, i * 10)).ToList());
-        yield return ("a stack with gaps", Enumerable.Range(0, 4).Select(i => At("s" + i, "block", 0, i * 0.4)).ToList());
         yield return ("a bridge", [At("s0", "small", -1.2, 0), At("s1", "small", 1.2, 0), At("s2", "board", 0, 0.3), At("s3", "block", 0, 0.5)]);
         yield return ("a wall", [At("s0", "block", 0, 0), At("s1", "block", 1, 0), At("s2", "block", 2, 0), At("s3", "block", 0.5, 0.3), At("s4", "block", 1.5, 0.3), At("s5", "block", 1, 0.6)]);
     }
@@ -35,7 +34,13 @@ static class NeatStackTests
         Kind("board", 3, 0.2);
     }
 
-    static async Task EachStays(TestRunner r, string what, Func<OfflineTable, List<PieceInstance>, Task> move, bool copied = false)
+    static double Off(OfflineTable t, PieceInstance p)
+    {
+        var footing = new KTable.Client.Hand.Footing<PieceNode>(t.Table.Pieces.Grid.Around, _ => false, () => t.S.Ground);
+        return p.Y <= 0 ? 0 : p.Y - footing.Settled(t.Node(p.Id), p.Pos, p.RotDeg, p.Y, []);
+    }
+
+    static async Task EachStays(TestRunner r, string what, Func<OfflineTable, List<PieceInstance>, Task> move, bool copied = false, bool uneven = false)
     {
         foreach (var (name, laid) in Stacks())
         {
@@ -53,7 +58,7 @@ static class NeatStackTests
             {
                 var (at, off) = (now[p.Id], p.Pos - was.Pos);
                 var place = foot.Pos + KTable.Client.Hand.Formation.Turned(off, turned);
-                Check.That((at.Pos - place).Length < Near && Math.Abs(at.Y - foot.Y - p.Y) < Level, $"{name} {what}: {p.Id} is at {at.Pos} y {at.Y:0.00} for {place} y {foot.Y + p.Y:0.00}");
+                Check.That((at.Pos - place).Length < Near && (uneven ? Math.Abs(Off(t, at)) < Level : Math.Abs(at.Y - foot.Y - p.Y) < Level), $"{name} {what}: {p.Id} is at {at.Pos} y {at.Y:0.00} for {place} y {foot.Y + p.Y:0.00}");
                 Check.That(Math.Abs(Mathf.Wrap((float)(at.RotDeg - p.RotDeg - foot.RotDeg + was.RotDeg), -180, 180)) < 0.5, $"{name} {what}: {p.Id} keeps its turn, {at.RotDeg:0.0}");
             }
             Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
@@ -94,7 +99,7 @@ static class NeatStackTests
 
     [NodeTest]
     static Task A_stack_turned_in_the_hand_and_set_down_partly_on_another_piece_stays_as_it_was(TestRunner r) =>
-        EachStays(r, "turned and set down on another", (t, laid) => Carry(r, t, laid, OverAnother, turn: 90));
+        EachStays(r, "turned and set down on another", (t, laid) => Carry(r, t, laid, OverAnother, turn: 90), uneven: true);
 
     [NodeTest]
     static Task A_picked_stack_turned_with_the_wheel_and_nudged_stays_as_it_was(TestRunner r) => EachStays(r, "turned and nudged", async (t, laid) =>
@@ -117,5 +122,41 @@ static class NeatStackTests
         await r.Frames(3);
         t.Table.Clip.Paste(OverAnother);
         await r.Frames(3);
-    }, copied: true);
+    }, copied: true, uneven: true);
+
+    [NodeTest]
+    static async Task The_upper_part_of_a_stack_put_somewhere_with_another_piece_comes_down_to_what_is_there(TestRunner r)
+    {
+        var laid = Enumerable.Range(0, 4).Select(i => At("s" + i, "block", i * 0.1, i * 0.3)).Append(At("loose", "block", 5, 0)).ToList();
+        foreach (var way in new[] { "carried", "nudged", "pasted" })
+        {
+            var t = OfflineTable.Make(r, pieces: 0, prepare: Kinds, arrange: g => g.Layers[U] = laid.Select(p => p.Clone()).ToList());
+            await r.Frames(3);
+            t.Table.Selection.Set(["loose", "s2", "s3"]);
+            if (way == "carried")
+            {
+                t.Table.Hand.Start(default);
+                t.Table.Hand.Move(To);
+                await r.Seconds(0.25);
+                t.Table.Hand.Drop();
+            }
+            else if (way == "nudged")
+            {
+                t.Table.Poses.Nudge(To);
+                t.Table.Poses.Flush();
+            }
+            else
+            {
+                t.Table.Clip.Copy();
+                t.Table.Clip.Paste(To);
+            }
+            await r.Frames(3);
+            var now = laid.ToDictionary(p => p.Id, p => Math.Round(t.S.View.Layers[U].Last(x => x.Label == p.Id).Y, 2));
+            Check.Equal("0 0 0.3", FormattableString.Invariant($"{now["loose"]} {now["s2"]} {now["s3"]}"), $"{way}: the pieces taken without what they stood on");
+            Check.Equal("0 0.3", FormattableString.Invariant($"{now["s0"]} {now["s1"]}"), $"{way}: the ones left behind");
+            Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+            t.Table.QueueFree();
+            await r.Frames(2);
+        }
+    }
 }

@@ -17,7 +17,7 @@ public class ClippingsTests
         From = "Feud at Boggs Creek",
         Packs = new() { "user.blocks" },
         Center = new Vec2(2, 3),
-        Pieces = new() { new ClippedPiece { Piece = new PieceInstance { Id = "p1", Def = def, Pos = new Vec2(2, 3) }, Above = 0.5 } },
+        Pieces = new() { new ClippedPiece { Piece = new PieceInstance { Id = "p1", Def = def, Pos = new Vec2(2, 3) }, Rests = [new ClippedRest { On = "p0", Lift = 0.5 }] } },
     };
 
     [Fact]
@@ -31,7 +31,7 @@ public class ClippingsTests
         Assert.Equal(new[] { "user.blocks" }, back.Packs);
         Assert.Equal(new Vec2(2, 3), back.Center);
         Assert.Equal("user.blocks.foot", back.Pieces.Single().Piece.Def);
-        Assert.Equal(0.5, back.Pieces.Single().Above);
+        Assert.Equal(0.5, back.Pieces.Single().Rests!.Single().Lift);
     }
 
     [Fact]

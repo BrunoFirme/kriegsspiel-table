@@ -117,9 +117,9 @@ sealed class AvatarSolids
     Solid Made(PieceNode node, ulong mesh, Vector3 size)
     {
         var body = new StaticBody3D { CollisionLayer = Layer, CollisionMask = 0 };
+        if (Where(node) is { } at) body.Transform = _space.In(at);
         _root.AddChild(body);
         var solid = new Solid { Body = body, Node = node, Mesh = mesh, Size = size };
-        if (Where(node) is { } at) body.GlobalTransform = _space.In(at);
         if (!node.ShowsModel)
         {
             if (size.X > 0 && size.Y > 0 && size.Z > 0) body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });

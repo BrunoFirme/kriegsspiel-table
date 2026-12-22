@@ -18,20 +18,29 @@ public partial class PieceNode : ITablePiece
     (int Frame, float Reach) _reached;
     float ITablePiece.SurfaceReach => SurfaceReaches.ThisFrame(this, _model, ref _reached);
 
+    readonly KeptLean _lean = new();
+
+    public Slant? Leans(double rotDeg) => Piece.HasTilt && !IsDie && !IsEffect ? _lean.Of(Piece, rotDeg, Slab) : null;
+
+    public float? RiseAt(Vec2 point, Vec2 at, double rotDeg)
+    {
+        if (Leans(rotDeg) is { } lean) return lean.Column(point - MiddleAt(at, rotDeg)) is { } through ? through.High + lean.Rise : null;
+        float bottom = Position.Y - LiftY - PartsBelow;
+        if (!ShowsModel || IsDie) return ContainsAt(point, at, rotDeg) ? (TopY - bottom) / (Piece.HasTilt ? Scale.Y : 1) : null;
+        var local = Coords.ToLocal(point, at, rotDeg);
+        return (SurfaceAt(Position + new Basis(Vector3.Up, Heading) * new Vector3(local.X * Scale.X, 0, local.Y * Scale.Z)) - bottom) / Scale.Y;
+    }
+
     public float? SurfaceAt(Vector3 world)
     {
         if (IsEffect || Ghost) return null;
-        if (ShowsModel && !IsDie && _model is { Mesh: { } mesh } model && IsInstanceValid(model) && model.IsInsideTree())
+        if (Piece.HasTilt && Leans(180 - Mathf.RadToDeg(Heading)) is { } lean)
         {
-            var grid = MeshTops.Of(mesh);
-            if (grid != null)
-            {
-                var xf = model.TableTransform();
-                var local = xf.AffineInverse() * new Vector3(world.X, xf.Origin.Y, world.Z);
-                if (grid.At(local.X, local.Z) is not { } h) return null;
-                return (xf * new Vector3(local.X, h, local.Z)).Y;
-            }
+            var middle = Transform * SlabMiddle;
+            return lean.Column(Coords.FromWorld(world - middle)) is { } through ? middle.Y + through.High : null;
         }
+        if (ShowsModel && !IsDie && _model is { Mesh: { } mesh } model && IsInstanceValid(model) && model.IsInsideTree() && MeshTops.Of(mesh) is { } grid)
+            return MeshTops.TopAt(grid, model.TableTransform(), world);
         return Contains(Coords.FromWorld(world)) ? TopAt(world) : null;
     }
 
@@ -106,6 +115,12 @@ static class MeshTops
     public static void Warm(Mesh mesh) => Reading(mesh);
 
     public static HeightGrid? Of(Mesh mesh) => Reading(mesh).Result.Grid;
+
+    public static float? TopAt(HeightGrid grid, Transform3D model, Vector3 world)
+    {
+        var local = model.AffineInverse() * new Vector3(world.X, model.Origin.Y, world.Z);
+        return grid.At(local.X, local.Z) is { } h ? (model * new Vector3(local.X, h, local.Z)).Y : null;
+    }
 
     public static HeightGrid? Known(Mesh mesh) => Reading(mesh) is { IsCompleted: true } done ? done.Result.Grid : null;
 

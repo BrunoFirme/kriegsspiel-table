@@ -541,7 +541,7 @@ public partial class Table : Node3D
             bool life = S.View.Layers.Values.Any(l => l.Any(p => S.Store.Def(p.Def)?.Tags.Contains(PieceDef.LifeSizeTag) == true));
             Rig.MinDistance = life ? CameraRig.LifeSizeMinDistance : CameraRig.Closest(S.View.Calibration.UnitsPerMeter ?? 0);
         }
-        Suspension.Tick(delta, Walk.Ride is { } own ? Avatars.Rides().Append(own) : Avatars.Rides());
+        Suspension.Tick(delta, (Walk.Ride is { } own ? Avatars.Rides().Append(own) : Avatars.Rides()).Where(n => !Hand.OnOthers(n)));
         Glide(delta);
         Walk.Tick(delta);
         if (Walk.Walking) Avatars.Show(AvatarFigures.Self, "", Walk.Pose, Walk.Colour, snap: true, hidden: !Walk.ShowsSelf, speed: Walk.Speed * Walk.Height);

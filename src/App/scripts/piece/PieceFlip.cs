@@ -26,6 +26,11 @@ public partial class PieceNode
         ShowFarSide();
     }
     public bool Placed => Held || _settling > 0;
+    public bool Flung { get; set; }
+    public bool Away => Held || Flung;
+    bool _shownElsewhere;
+    public bool AtRest => !Placed && !_flipping && !_shownElsewhere && !GlideShown && !Growing;
+    public bool Growing { get; set; }
     int _flipGen;
     StandardMaterial3D? _backMat;
 
@@ -41,7 +46,7 @@ public partial class PieceNode
         if (!_flipping) _flipA = Piece.FaceDown ? Mathf.Pi : 0;
         return new Vector3(0, _poseYaw, _flipA);
     }
-    public Vector3 SlabCentre => Position - Vector3.Up * LiftY + Vector3.Up * _thickness / 2;
+    public Vector3 SlabCentre => Piece.HasTilt ? Transform * SlabMiddle : Position - Vector3.Up * LiftY + Vector3.Up * _thickness / 2;
 
     StandardMaterial3D BackMat(bool scissor, bool oneSided = false) => _backMat ??= BackPrint(scissor, oneSided);
 

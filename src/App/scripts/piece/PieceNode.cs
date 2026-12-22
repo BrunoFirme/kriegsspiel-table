@@ -312,6 +312,7 @@ public partial class PieceNode : Node3D
     {
         if (IsPart) { Transform = PartRest(); return; }
         var (baseY, up, onGround) = RestAt(pos, rotDeg, y, stack);
+        _shownElsewhere = y > 0 && !Piece.Flies && up.IsEqualApprox(Vector3.Up) && Mathf.Abs(baseY - BaseAt(pos, rotDeg, y, stack)) > ShownWhereItIs;
         var euler = Pose(rotDeg);
         _tilt = TiltTo(up);
         baseY += PartsBelow;
@@ -326,9 +327,12 @@ public partial class PieceNode : Node3D
         return new Quaternion((TiltTo(up) * PoseBasis(Coords.Yaw(rotDeg), Piece.FaceDown ? Mathf.Pi : 0)).Orthonormalized());
     }
 
-    float GroundUnder(Vec2 pos, double rotDeg) => _s.Ground is { Any: true } g ? (float)g.Under(MiddleAt(pos, rotDeg), rotDeg, Footprint.X, Footprint.Y) : 0;
+    const float ShownWhereItIs = 0.07f;
 
-    public float RestY => BaseY(Piece) - Clearance(FeltGap);
+    float GroundUnder(Vec2 pos, double rotDeg) => _s.Ground is { Any: true } g ? (float)KTable.Client.Hand.TablePieces.GroundUnder(this, g, pos, rotDeg) : 0;
+
+    public float OffTheFelt => Clearance(FeltGap);
+    public float RestY => BaseY(Piece) - OffTheFelt;
 
     public void Resettle()
     {
@@ -634,10 +638,12 @@ public partial class PieceNode : Node3D
     public bool Preview(Vec2 pos, double rotDeg, double scale, float? y = null)
     {
         _tilt = Basis.Identity;
-        var at = Coords.ToWorld(pos, (y ?? RestAt(pos, rotDeg, Piece.Y, Piece.Stack).Y + Clearance(HeldAbove)) + LiftY + PartsBelow);
+        _shownElsewhere = true;
+        float baseY = (y ?? RestAt(pos, rotDeg, Piece.Y, Piece.Stack).Y + Clearance(HeldAbove)) + PartsBelow;
         var turned = TurnOf(Pose(rotDeg));
         var size = Stretch.Shown * (float)(scale / Math.Max(1e-6, Stretch.Built.Scale));
-        var to = new Transform3D(turned.Column0 * size.X, turned.Column1 * size.Y, turned.Column2 * size.Z, at);
+        var shown = new Basis(turned.Column0 * size.X, turned.Column1 * size.Y, turned.Column2 * size.Z);
+        var to = new Transform3D(shown, Piece.HasTilt ? HungAt(pos, baseY, shown) : Coords.ToWorld(pos, baseY + LiftY));
         var was = Transform;
         if (was == to) return false;
         Transform = to;
@@ -708,7 +714,7 @@ public partial class PieceNode : Node3D
     bool ContainsLocal(Vector2 l)
     {
         l -= GroundCentre;
-        if (Piece.HasTilt) return InsideTilted(l);
+        if (Leans(Unturned) is { } lean) return InsideTilted(lean, l);
         if (!KTable.Client.Geometry.PieceShapes.Inside(Shape, Footprint.X, Footprint.Y, new System.Numerics.Vector2(l.X, l.Y))) return false;
         switch (Shape)
         {

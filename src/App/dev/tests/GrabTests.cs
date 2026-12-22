@@ -181,8 +181,8 @@ static class GrabTests
         {
             var standing = t.Table.Hand.Standing(moved);
             foreach (var h in standing) h.Offset += new Vec2(0.25, 0);
-            var landing = t.Table.Hand.Landing(standing);
-            return standing.Max(h => landing.Move(h).Y);
+            var landing = t.Table.Hand.Landing(standing, n => n);
+            return standing.Max(h => landing.Move(h.Layer, h.Id).Y);
         }
         Seated(nodes.Take(1));
         long before = System.GC.GetAllocatedBytesForCurrentThread();

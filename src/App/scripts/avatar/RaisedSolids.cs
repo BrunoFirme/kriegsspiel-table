@@ -53,10 +53,9 @@ sealed class RaisedSolids
             if (built && !now || piece.Mesh?.GetFaces() is not { Length: >= 3 } faces) continue;
             var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
             shape.SetFaces(faces);
-            var body = new StaticBody3D { CollisionLayer = AvatarSolids.Layer, CollisionMask = 0 };
-            _root.AddChild(body);
+            var body = new StaticBody3D { CollisionLayer = AvatarSolids.Layer, CollisionMask = 0, Transform = _space.In(new Transform3D(Basis.Identity, piece.Position)) };
             body.AddChild(new CollisionShape3D { Shape = shape });
-            body.GlobalTransform = _space.In(new Transform3D(Basis.Identity, piece.Position));
+            _root.AddChild(body);
             _made[id] = (piece, body);
             seen.Add(id);
             built = true;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using KTable.Client;
+using KTable.Client.Hand;
 using KTable.Client.Prefs;
 using KTable.Core.Model;
 
@@ -96,6 +97,7 @@ sealed class Walker
     double _sinceHeld = double.PositiveInfinity;
     PieceNode? _ride, _under;
     (string Layer, string Id)? _rideKey;
+    (Vec2 Pos, double Rot, double Y) _rideKept;
     string? _sizedBy;
     float _bodyShare;
     Transform3D _rideWas;
@@ -309,7 +311,7 @@ sealed class Walker
         _written.Clear();
         if (_solids != null) _solids.Ignore = pieceId;
         if (pieceId == null || _c.S.View.Find(Layers.Umpire, pieceId) is not { } p || (p.Pos - Coords.FromWorld(_at)).Length > Height) return;
-        (_sentPos, _sentRot, _commitIn) = (p.Pos, p.RotDeg, 0);
+        (_sentPos, _sentRot, _sentY, _commitIn) = (p.Pos, p.RotDeg, p.Y, 0);
         Wrote(p.Pos, p.RotDeg);
     }
 
@@ -411,7 +413,8 @@ sealed class Walker
         _at = at;
         _solids?.Look(_at, now: true);
         _raised?.Look(_at, now: true);
-        _at.Y = Mathf.Max(Ground(_at), FloorUnder(Height * StepShare) ?? float.MinValue);
+        float ground = Ground(_at), step = Height * StepShare;
+        _at.Y = Mathf.Max(ground, FloorUnder(step) ?? (at.Y > ground + step ? at.Y : ground));
         _before = _at;
         _bodyWas = _bodyNow = Centre(_at);
         _resync = true;
@@ -839,11 +842,21 @@ sealed class Walker
         var p = own.Piece;
         if (_written.Any(w => Same(p.Pos, w.Pos, p.RotDeg, w.Rot))) return;
         if (_caughtPos is { } caught && Same(p.Pos, caught, p.RotDeg, _caughtRot)) return;
-        (_caughtPos, _caughtRot, _sentPos, _sentRot) = (p.Pos, p.RotDeg, p.Pos, p.RotDeg);
+        bool rode = RodeAlong(p);
+        (_caughtPos, _caughtRot, _sentPos, _sentRot, _sentY) = (p.Pos, p.RotDeg, p.Pos, p.RotDeg, p.Y);
         Wrote(p.Pos, p.RotDeg);
+        if (rode) return;
         var at = Coords.ToWorld(p.Pos);
         MoveTo(at with { Y = p.Y > 0 ? (float)p.Y : Ground(at) });
         Face(AvatarBody.YawOf(p.RotDeg));
+    }
+
+    bool RodeAlong(PieceInstance p)
+    {
+        if (!Rides(out _) || _sentPos is not { } from) return false;
+        var by = _ride!.Piece;
+        double turned = by.RotDeg - _rideKept.Rot;
+        return Same(p.Pos, Riders.Along(from, _rideKept.Pos, by.Pos, turned), p.RotDeg, _sentRot + turned) && Math.Abs(p.Y - _sentY - (by.Y - _rideKept.Y)) < Height * LiftedShare;
     }
 
     void Commit(PieceNode own, double delta)
@@ -853,7 +866,7 @@ sealed class Walker
         var pos = Coords.FromWorld(_at);
         double rot = AvatarBody.RotOf(Facing);
         float lift = _at.Y - Ground(_at);
-        double y = lift > Height * LiftedShare ? _at.Y : 0;
+        double y = lift > Height * LiftedShare ? _at.Y - own.OffTheFelt : 0;
         if (_sentPos is { } sent && Same(pos, sent, rot, _sentRot) && Math.Abs(y - _sentY) < Height * LiftedShare) return;
         (_sentPos, _sentRot, _sentY) = (pos, rot, y);
         Wrote(pos, rot);
@@ -1134,6 +1147,7 @@ sealed class Walker
         }
         if (!Rides(out var now)) return;
         if (_ride != was) _yawSeen = YawOf(now);
+        _rideKept = (_ride!.Piece.Pos, _ride.Piece.RotDeg, _ride.Piece.Y);
         _rideWas = now;
         var inside = _rideWas.AffineInverse();
         _rideAt = inside * _at;

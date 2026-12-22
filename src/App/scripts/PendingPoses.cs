@@ -14,8 +14,9 @@ interface IHeldPieces
     void Rotate(double deg);
     bool AnyRaised(ICollection<PieceNode>? besides = null);
     List<HeldPiece<PieceNode>> Standing(IEnumerable<PieceNode> nodes);
-    Landing<PieceNode> Landing(List<HeldPiece<PieceNode>> standing);
-    List<PieceNode> Load(PieceNode n, bool stacked);
+    Landing<PieceNode, ITablePiece> Landing(List<HeldPiece<PieceNode>> standing, Func<PieceNode, ITablePiece> form);
+    List<(PieceNode Piece, PieceNode Under)> With(IReadOnlyCollection<PieceNode> nodes, bool stacked);
+    double TurnedY(PieceNode n, double rot, HashSet<PieceNode> with);
 }
 
 interface IKnobDrag
@@ -42,6 +43,7 @@ sealed class PendingPoses
     readonly Dictionary<(string layer, string id), (Vec2 pos, double rot, double scale)> _pending = new();
     readonly Dictionary<(string layer, string id), (SetScale To, Godot.Vector3 Shown)> _stretched = new();
     readonly Dictionary<PieceNode, List<PieceNode>> _loads = new();
+    readonly Dictionary<PieceNode, double> _standsOver = new();
     bool? _stacked;
     double _timer = -1;
 
@@ -65,11 +67,11 @@ sealed class PendingPoses
     {
         foreach (var (n, pos, rot, scale) in all) _pending[(n.Layer, n.Piece.Id)] = (pos, n.Piece.NoTurn ? n.Piece.RotDeg : rot, scale);
         _stacked ??= _hand.AnyRaised(all.Select(x => x.Node).ToHashSet());
+        FindLoads(all.Select(x => x.Node));
         foreach (var (n, _, _, _) in all)
         {
             var to = Current(n);
-            n.Preview(to.pos, to.rot, to.scale);
-            ShowLoad(n, to.pos, to.rot);
+            Show(n, to);
         }
         _timer = delay;
     }
@@ -84,18 +86,41 @@ sealed class PendingPoses
     {
         if (_wholes.Count > 0 && _wholesOf.SequenceEqual(nodes)) return _wholes;
         _wholesOf = nodes;
-        return _wholes = _hand.Standing(nodes).GroupBy(h => h.Whole).Select(g => g.ToList()).ToList();
+        _wholes = _hand.Standing(nodes).GroupBy(h => h.Whole).Select(g => g.ToList()).ToList();
+        foreach (var whole in _wholes.Where(g => g.Count > 1))
+        {
+            double low = whole.Min(h => h.Node.RestY);
+            foreach (var h in whole.Where(h => h.Node.Piece.Y > 0)) _standsOver[h.Node] = h.Node.RestY - low;
+        }
+        return _wholes;
     }
 
-    List<PieceNode> LoadOf(PieceNode n) => _loads.TryGetValue(n, out var load) ? load : _loads[n] = _stacked == true || n.Piece.Attached.Count > 0 ? _hand.Load(n, _stacked == true) : [];
+    void FindLoads(IEnumerable<PieceNode> nodes)
+    {
+        var more = nodes.Where(n => !_loads.ContainsKey(n)).ToList();
+        if (more.Count == 0) return;
+        foreach (var n in more) _loads[n] = [];
+        if (_stacked != true && !_loads.Keys.Any(n => n.Piece.Attached.Count > 0)) return;
+        foreach (var load in _loads.Values) load.Clear();
+        var root = _loads.Keys.ToDictionary(n => n);
+        foreach (var (n, under) in _hand.With(_loads.Keys, _stacked == true)) _loads[root[n] = root[under]].Add(n);
+    }
 
-    void ShowLoad(PieceNode n, Vec2 pos, double rot)
+    void Show(PieceNode n, (Vec2 pos, double rot, double scale) to)
+    {
+        double by = to.scale / n.Piece.Scale;
+        float? raised = Math.Abs(by - 1) > SameGrowth && _standsOver.TryGetValue(n, out double over) ? n.RidingY(to.pos, to.rot, n.Piece.Y + over * (by - 1)) : null;
+        n.Preview(to.pos, to.rot, to.scale, raised);
+        ShowLoad(n, to.pos, to.rot, n.Thickness * (float)(by - 1));
+    }
+
+    void ShowLoad(PieceNode n, Vec2 pos, double rot, float grew)
     {
         var (from, turned) = (n.Piece.Pos, rot - n.Piece.RotDeg);
-        foreach (var r in LoadOf(n))
+        foreach (var r in _loads.GetValueOrDefault(n) ?? [])
         {
             if (!Godot.GodotObject.IsInstanceValid(r) || r.Placed || _pending.ContainsKey((r.Layer, r.Piece.Id))) continue;
-            r.Preview(Riders.Along(r.Piece.Pos, from, pos, turned), r.Piece.NoTurn ? r.Piece.RotDeg : r.Piece.RotDeg + turned, r.Piece.Scale);
+            r.Preview(Riders.Along(r.Piece.Pos, from, pos, turned), r.Piece.NoTurn ? r.Piece.RotDeg : r.Piece.RotDeg + turned, r.Piece.Scale, r.RestY + grew);
         }
     }
 
@@ -104,8 +129,7 @@ sealed class PendingPoses
         foreach (var ((layer, id), t) in _pending)
             if (_pieces.NodeOf(layer, id) is { } pn && !pn.Placed)
             {
-                pn.Preview(t.pos, t.rot, t.scale);
-                ShowLoad(pn, t.pos, t.rot);
+                Show(pn, t);
             }
         foreach (var ((layer, id), t) in _stretched)
             if (_pieces.NodeOf(layer, id) is { } pn && !pn.Placed) pn.Stretch.Preview(pn, t.Shown);
@@ -170,8 +194,29 @@ sealed class PendingPoses
     public void ScaleSmooth(double factor)
     {
         if (_hand.Holding) { _c.Say("Put the pieces down to resize them"); return; }
-        Set(_selection.Movable, c => (c.pos, c.rot, Math.Clamp(c.scale * factor, MinScale, MaxScale)));
+        Resize(_selection.Movable, was => was * factor);
     }
+
+    void Resize(IEnumerable<PieceNode> nodes, Func<double, double> to, double? rot = null)
+    {
+        var sized = new List<(PieceNode, Vec2, double, double)>();
+        foreach (var whole in WholesOf(nodes.ToList()))
+        {
+            var poses = whole.ConvertAll(h => Current(h.Node));
+            var scales = poses.ConvertAll(p => Math.Clamp(to(p.scale), MinScale, MaxScale));
+            double by = scales[0] / poses[0].scale;
+            bool asOne = whole.Count > 1 && poses.Select((p, i) => scales[i] / p.scale).All(f => Math.Abs(f - by) < SameGrowth);
+            var middle = new Vec2(poses.Average(p => p.pos.X), poses.Average(p => p.pos.Z));
+            for (int i = 0; i < whole.Count; i++)
+            {
+                var off = poses[i].pos - middle;
+                sized.Add((whole[i].Node, asOne ? middle + new Vec2(off.X * by, off.Z * by) : poses[i].pos, rot ?? poses[i].rot, scales[i]));
+            }
+        }
+        Set(sized);
+    }
+
+    const double SameGrowth = 1e-6;
 
     public (Vec2 Centre, double Rot, double Scale)? SelectionPose()
     {
@@ -202,35 +247,10 @@ sealed class PendingPoses
         return new SetScale { Layer = n.Layer, Id = n.Piece.Id, Scale = scale, Wide = wide, Deep = far, Tall = high };
     }
 
-    const float RiderReach = 0.12f;
-
-    IEnumerable<Command> WithRiders(PieceNode n, SetScale to)
-    {
-        yield return to;
-        if (to.Tall is not { } tall) yield break;
-        double grows = tall / n.Piece.TallBy - 1;
-        var rises = new Dictionary<PieceNode, double> { [n] = 0 };
-        var carriers = new List<PieceNode> { n };
-        for (int i = 0; i < carriers.Count; i++)
-        {
-            var under = carriers[i];
-            foreach (var o in _pieces.Nodes)
-            {
-                if (rises.ContainsKey(o) || o.Layer != n.Layer || o.Piece.Y <= 0 || o.Piece.Flies || !under.Contains(o.Piece.Pos)) continue;
-                if (under.SurfaceAt(Coords.ToWorld(o.Piece.Pos)) is not { } top || Math.Abs(o.RestY - top) > RiderReach) continue;
-                rises[o] = under == n ? (top - n.Position.Y + n.LiftY) * grows : rises[under];
-                carriers.Add(o);
-            }
-        }
-        foreach (var o in carriers.Skip(1))
-            if (Math.Abs(rises[o]) > 1e-9)
-                yield return new MovePiece { Layer = o.Layer, Id = o.Piece.Id, Pos = o.Piece.Pos, RotDeg = o.Piece.RotDeg, Stack = o.Piece.Stack, Y = Math.Max(0, o.Piece.Y + rises[o]) };
-    }
-
     public void StretchSelectionTo(double? across, double? deep, double? tall = null)
     {
         Flush();
-        _c.DoAll(_selection.Handled.SelectMany(n => WithRiders(n, Stretched(n, n.Piece.Scale, across, deep, tall))).ToList());
+        _c.DoAll(_selection.Handled.Select(n => (Command)Stretched(n, n.Piece.Scale, across, deep, tall)).ToList());
     }
 
     public void Stretch(PieceNode n, double? across, double? deep, double? tall, double delay = 0.35)
@@ -246,33 +266,42 @@ sealed class PendingPoses
 
     public void SetSelectionTransform(double? rot, double? scale)
     {
-        Set(_selection.Handled, c => (c.pos, rot ?? c.rot, scale is { } sc ? Math.Clamp(sc, MinScale, MaxScale) : c.scale));
+        if (scale is { } sc) Resize(_selection.Handled, _ => sc, rot);
+        else Set(_selection.Handled, c => (c.pos, rot ?? c.rot, c.scale));
     }
+
+    SetScale? Sized(PieceNode n) =>
+        _pending.TryGetValue((n.Layer, n.Piece.Id), out var to) && Math.Abs(to.scale - n.Piece.Scale) > SameGrowth && !_stretched.ContainsKey((n.Layer, n.Piece.Id))
+            ? new SetScale { Scale = to.scale } : null;
 
     public void Flush()
     {
         _timer = -1;
         _loads.Clear();
+        _standsOver.Clear();
         _wholes = [];
         _stacked = null;
         if (_pending.Count == 0 && _stretched.Count == 0) return;
         var cmds = new List<Command>();
         var standing = _hand.Standing(_pending.Keys.Select(k => _pieces.NodeOf(k.layer, k.id)).OfType<PieceNode>()).ToDictionary(h => (h.Layer, h.Id));
         foreach (var (key, h) in standing) (h.Offset, h.Rot) = (_pending[key].pos, _pending[key].rot);
-        var landing = _hand.Landing(standing.Values.ToList());
+        var landing = _hand.Landing(standing.Values.ToList(), n => Sized(n) is { } to ? Reshaped.Sized(n, to) : n);
+        var alone = standing.Values.GroupBy(h => h.Whole).Where(g => !g.Skip(1).Any()).Select(g => g.Key).ToHashSet();
+        var turning = standing.Values.Select(h => h.Node).ToHashSet();
         var parents = PieceTree.Parents(_pending.Keys.Select(k => k.layer).Distinct().SelectMany(_c.S.View.Layer));
         foreach (var ((layer, id), t) in _pending.OrderBy(x => PieceTree.Depth(parents, x.Key.id)))
         {
             var p = _c.S.View.Find(layer, id);
             if (p == null) continue;
             bool moved = (t.pos - p.Pos).Length > 1e-6;
-            if (moved || Math.Abs(Table.Norm360(t.rot) - p.RotDeg) > 1e-6)
+            bool turned = Math.Abs(Table.Norm360(t.rot) - p.RotDeg) > 1e-6, resized = !_stretched.ContainsKey((layer, id)) && Math.Abs(t.scale - p.Scale) > 1e-6;
+            bool stacked = standing.TryGetValue((layer, id), out var h) && !alone.Contains(h);
+            if (moved || turned || resized && stacked)
             {
-                double y = moved && !p.Flies && standing.TryGetValue((layer, id), out var h) ? landing.Move(h).Y : p.Y;
+                double y = p.Flies || h == null ? p.Y : moved || stacked ? landing.Move(layer, id).Y : _hand.TurnedY(h.Node, t.rot, turning);
                 cmds.Add(new MovePiece { Layer = layer, Id = id, Pos = t.pos, RotDeg = Table.Norm360(t.rot), Stack = p.Stack, Y = y });
             }
-            if (Math.Abs(t.scale - p.Scale) > 1e-6 && !_stretched.ContainsKey((layer, id)))
-                cmds.Add(new KTable.Core.Protocol.SetScale { Layer = layer, Id = id, Scale = t.scale });
+            if (resized) cmds.Add(new SetScale { Layer = layer, Id = id, Scale = t.scale });
         }
         foreach (var (key, (to, _)) in _stretched)
         {
@@ -282,7 +311,7 @@ sealed class PendingPoses
             to.Scale = _pending.TryGetValue(key, out var posed) ? posed.scale : p.Scale;
             static bool Same(double a, double b) => Math.Abs(a - b) < 1e-9;
             if (Same(to.Scale, p.Scale) && Same(to.Wide ?? p.WideBy, p.WideBy) && Same(to.Deep ?? p.DeepBy, p.DeepBy) && Same(to.Tall ?? p.TallBy, p.TallBy)) continue;
-            cmds.AddRange(WithRiders(n, to));
+            cmds.Add(to);
         }
         _stretched.Clear();
         _pending.Clear();

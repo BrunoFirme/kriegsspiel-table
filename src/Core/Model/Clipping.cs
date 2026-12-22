@@ -1,13 +1,27 @@
 namespace KTable.Core.Model;
 
+public sealed class ClippedShape
+{
+    public double Wide { get; set; } = 1;
+    public double Deep { get; set; } = 1;
+    public double Thick { get; set; }
+    public double Across { get; set; }
+    public double Back { get; set; }
+    public string Outline { get; set; } = "box";
+}
+
+public sealed class ClippedRest
+{
+    public string On { get; set; } = "";
+    public double Lift { get; set; }
+}
+
 public sealed class ClippedPiece
 {
     public PieceInstance Piece { get; set; } = new();
-    public double Above { get; set; }
-    public string? On { get; set; }
-    public string? With { get; set; }
-    public Vec2? Foot { get; set; }
-    public Vec2? Middle { get; set; }
+    public ClippedShape? Shape { get; set; }
+    public ClippedRest? Held { get; set; }
+    public List<ClippedRest>? Rests { get; set; }
 }
 
 public sealed class Clipping
