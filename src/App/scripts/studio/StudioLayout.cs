@@ -93,6 +93,8 @@ public partial class PieceStudio
         _centre.AddChild(_zoomPill);
         _empty = BuildEmpty();
         _centre.AddChild(_empty);
+        EffectHandles = new EffectHandles(this) { Name = "EffectHandles" };
+        _centre.AddChild(EffectHandles);
     }
 
     void BuildRight()
@@ -198,6 +200,7 @@ public partial class PieceStudio
         if (Markers.Active) Markers.Watch(delta);
         Driver.Follow();
         InPlace?.Follow();
+        EffectTime.Tick(delta);
         Top.Tick();
     }
 

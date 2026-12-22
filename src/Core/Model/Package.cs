@@ -387,6 +387,7 @@ public sealed class EffectDef : IJsonOnDeserialized
     void IJsonOnDeserialized.OnDeserialized()
     {
         if (Kind == LayersKind) Layers ??= new();
+        FormerLayers.Upgrade(this);
         if (!_formerLingers) return;
         _formerLingers = false;
         if (Density != 0) return;

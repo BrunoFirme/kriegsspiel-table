@@ -29,6 +29,28 @@ public static partial class EffectFx
     }
 
     const float SightSizes = 1500;
+    const int MostPaced = 512;
+
+    public static float Rate { get; private set; } = 1;
+
+    public static string? Previewed;
+    public static int PreviewBuilt;
+    static readonly List<Emitter> Paced = new();
+
+    public static float PhaseOf(PieceInstance piece)
+    {
+        if (piece.Def != Previewed) return (piece.Id.Aggregate(17u, (h, c) => h * 31 + c) % 1000) / 1000f;
+        PreviewBuilt++;
+        return 0;
+    }
+
+    public static void SetRate(float rate)
+    {
+        if (Mathf.IsEqualApprox(rate, Rate)) return;
+        Rate = rate;
+        Paced.RemoveAll(m => !GodotObject.IsInstanceValid(m.Node));
+        foreach (var m in Paced) m.Node.SpeedScale = m.Speed * Rate;
+    }
 
     public static List<Emitter> Build(Node3D host, EffectDef e, float w, float h, float phase, Texture2D? own, bool lifeSize = false, bool playing = false)
     {
@@ -49,14 +71,16 @@ public static partial class EffectFx
         }
         if (plan.Light is { } light) host.AddChild(Light(light));
         made.AddRange(shots);
-        foreach (var v in plan.Volleys) made.AddRange(Volley(host, v, plan.TrailSpan, plan.Rise));
-        foreach (var b in plan.Beams) Beam(host, b, phase);
-        foreach (var s in plan.Shells) Shell(host, s, phase);
+        foreach (var v in plan.Volleys) made.AddRange(Volley(host, v, own, plan.TrailSpan, plan.Rise));
+        foreach (var b in plan.Lines) Line(host, b, phase);
+        foreach (var s in plan.Surfaces) Surface(host, s, phase);
         float sight = lifeSize ? Mathf.Max(w, h) * SightSizes : 0;
+        if (Paced.Count > MostPaced) Paced.RemoveAll(m => !GodotObject.IsInstanceValid(m.Node));
         foreach (var m in made)
         {
             m.Speed = plan.Speed;
-            m.Node.SpeedScale = m.Speed;
+            m.Node.SpeedScale = m.Speed * Rate;
+            Paced.Add(m);
             m.Node.VisibilityRangeEnd = sight;
         }
         return made;
@@ -70,7 +94,7 @@ public static partial class EffectFx
         var light = new EffectLight
         {
             LightColor = C(l.Color), OmniRange = l.Range, OmniAttenuation = l.Attenuation, ShadowEnabled = false,
-            Position = G(l.Position), Base = l.Base, Mode = l.Mode, Phase = l.Phase, Speed = l.Speed,
+            Position = G(l.Position), Base = l.Base, Mode = l.Mode, Phase = l.Phase, Speed = l.Speed, Flicker = l.Flicker, Life = l.Life,
         };
         if (l.Every is { } every) light.Every = every;
         return light;
@@ -159,6 +183,8 @@ public static partial class EffectFx
         return CrossMeshes[size] = st.Commit();
     }
 
+    const float RingInner = 0.9f;
+
     static bool Upright(EffectLayer l) => l.Sprite is "puff" or "flame" && !l.Picture;
 
     static Emitter Emit(Node3D host, EffectLayer l, Texture2D? own, float span, float rise, float preprocess)
@@ -196,6 +222,19 @@ public static partial class EffectFx
             pm.EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Points;
             pm.EmissionPointTexture = ImageTexture.CreateFromImage(img);
             pm.EmissionPointCount = pts.Length;
+        }
+        if (l.Shape == ParticlesDef.Ball)
+        {
+            pm.EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere;
+            pm.EmissionSphereRadius = Mathf.Max(l.Box.X, Mathf.Max(l.Box.Y, l.Box.Z));
+        }
+        if (l.Shape == ParticlesDef.Ring)
+        {
+            pm.EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring;
+            pm.EmissionRingAxis = Vector3.Up;
+            pm.EmissionRingRadius = Mathf.Max(l.Box.X, l.Box.Z);
+            pm.EmissionRingInnerRadius = pm.EmissionRingRadius * RingInner;
+            pm.EmissionRingHeight = l.Box.Y * 2;
         }
         if (l.Cross != System.Numerics.Vector2.Zero)
         {
@@ -723,19 +762,38 @@ public partial class EffectLight : OmniLight3D
 {
     public float Base = 1;
     public int Mode;
-    public float Every = 5, Phase, Speed = 1;
+    public float Every = 5, Phase, Speed = 1, Flicker;
+    public LayerLife? Life;
+    Color _own;
     double _t;
 
-    public override void _Ready() { _t = Phase; LightEnergy = Mode == 2 ? 0 : Base; }
+    public override void _Ready()
+    {
+        _t = Phase;
+        _own = LightColor;
+        LightEnergy = Mode == 2 ? 0 : Base;
+        if (Life != null) Shine();
+        SetProcess(Life == null ? Mode != 0 : Flicker > 0 || !Life.Still);
+    }
+
+    float Unsteady() => Mathf.Sin((float)_t * 13.1f) * 0.5f + Mathf.Sin((float)_t * 7.3f + 1.7f) * 0.35f + Mathf.Sin((float)_t * 23.7f) * 0.15f;
+
+    void Shine()
+    {
+        var now = Life!.At(_t);
+        LightEnergy = Base * now.Shown * (1 - Flicker * (0.18f - 0.14f * Unsteady()));
+        LightColor = new Color(_own.R * now.Tint.R, _own.G * now.Tint.G, _own.B * now.Tint.B);
+        Visible = now.Shown > 0;
+    }
 
     public override void _Process(double delta)
     {
-        _t += delta * Speed;
+        _t += delta * Speed * EffectFx.Rate;
+        if (Life != null) { Shine(); return; }
         switch (Mode)
         {
             case 1:
-                float f = Mathf.Sin((float)_t * 13.1f) * 0.5f + Mathf.Sin((float)_t * 7.3f + 1.7f) * 0.35f + Mathf.Sin((float)_t * 23.7f) * 0.15f;
-                LightEnergy = Base * (0.82f + 0.14f * f);
+                LightEnergy = Base * (0.82f + 0.14f * Unsteady());
                 break;
             case 2:
                 float since = (float)(_t % Every);
@@ -777,7 +835,7 @@ public partial class EffectLamps : Node3D
 
     public override void _Process(double delta)
     {
-        _t += delta;
+        _t += delta * EffectFx.Rate;
         foreach (var (g, seed) in _glows)
         {
             float t = (float)_t;
@@ -807,7 +865,7 @@ public partial class EffectProjectiles : Node3D
 
     public override void _Process(double delta)
     {
-        _t += delta * Speed;
+        _t += delta * Speed * EffectFx.Rate;
         foreach (var s in Shots) Place(s, (float)((_t + s.Phase * Every) % Every));
     }
 

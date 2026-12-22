@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using KTable.Client.Agent;
 using KTable.Client.Effects;
@@ -11,7 +12,7 @@ namespace KTable.App;
 
 static class StudioAgentEffects
 {
-    const string LayersHelp = "layers gives the effect its own layers in place of a kind's recipe (the kind becomes layers): how_to with topic effects lists the layer types and their fields.";
+    const string LayersHelp = "layers gives the effect its own layers in place of a kind's recipe (the kind becomes layers): how_to with topic effects lists the blocks, their fields and the starting points.";
 
     static readonly string KindList = string.Join(", ", EffectKinds.Kinds.Select(k => k.Id));
 
@@ -28,7 +29,39 @@ static class StudioAgentEffects
             new Arg("volley", "string", "together or rolling"), new Arg("layers", Args.Objects, "the effect's own layers, replacing the list (the kind becomes layers)")),
         a => change(a, "set the effect", (s, d) => Task.FromResult(Set(s, d, a))));
 
-    static List<EffectLayerDef>? Layers(JsonElement a, out string? problem)
+    static readonly string StartList = string.Join(", ", EffectStarts.All.Select(s => s.Id));
+
+    static JsonNode? Started(JsonNode? given, Size2 size, ref string? problem)
+    {
+        if (given is not JsonObject layer) return given?.DeepClone();
+        var asked = (JsonObject)layer.DeepClone();
+        if (asked["flight"] is JsonObject flight && flight["layers"] is JsonArray carried)
+        {
+            var inside = new JsonArray();
+            foreach (var c in carried) inside.Add(Started(c, size, ref problem));
+            flight["layers"] = inside;
+        }
+        if (asked["start"] is not { } named) return asked;
+        asked.Remove("start");
+        if (named.GetValueKind() != JsonValueKind.String || EffectStarts.Find(named.GetValue<string>()) is not { } start)
+        {
+            problem ??= "start is one of " + StartList + ".";
+            return asked;
+        }
+        var whole = JsonNode.Parse(KTable.Core.Json.Serialize(new EffectDef { Kind = EffectDef.LayersKind, Layers = new() { EffectStarts.Made(start, size) } }))!;
+        var made = (JsonObject)whole["layers"]![0]!.DeepClone();
+        Over(made, asked);
+        return made;
+    }
+
+    static void Over(JsonObject onto, JsonObject given)
+    {
+        foreach (var (name, value) in given.ToList())
+            if (value is JsonObject inner && onto[name] is JsonObject held) Over(held, inner);
+            else onto[name] = value?.DeepClone();
+    }
+
+    static List<EffectLayerDef>? Layers(JsonElement a, Size2 size, out string? problem)
     {
         problem = null;
         if (!a.TryGetProperty("layers", out var given) || given.ValueKind != JsonValueKind.Array) return null;
@@ -39,7 +72,15 @@ static class StudioAgentEffects
         }
         try
         {
-            var layers = KTable.Core.Json.Deserialize<EffectDef>("{\"layers\":" + given.GetRawText() + "}").Layers ?? new();
+            string? unknown = null;
+            var asked = new JsonArray();
+            foreach (var l in JsonNode.Parse(given.GetRawText())!.AsArray()) asked.Add(Started(l, size, ref unknown));
+            if (unknown != null)
+            {
+                problem = unknown;
+                return null;
+            }
+            var layers = KTable.Core.Json.Deserialize<EffectDef>("{\"layers\":" + asked.ToJsonString() + "}").Layers ?? new();
             problem = LayeredEffect.Problem(layers);
             return layers;
         }
@@ -60,7 +101,7 @@ static class StudioAgentEffects
 
     static ToolResult Set(PieceStudio s, PieceDef d, JsonElement a)
     {
-        var layers = Layers(a, out var problem);
+        var layers = Layers(a, d.Effect?.MadeAt ?? d.Size, out var problem);
         if (problem != null) return ToolResult.Fail(problem);
         var kind = layers != null ? EffectDef.LayersKind : a.Str("kind");
         if (kind != null && !EffectKinds.Kinds.Any(k => k.Id == kind)) return ToolResult.Fail("kind is one of " + KindList);

@@ -93,7 +93,7 @@ public sealed class GroundFit
     {
         foreach (var child in _n.GetChildren())
         {
-            if (child is not (GpuParticles3D or Light3D or EffectBeam or EffectShell or EffectVolley) || child is not Node3D part) continue;
+            if (child is not (GpuParticles3D or Light3D or EffectLine or EffectSurface or EffectVolley) || child is not Node3D part) continue;
             if (!_effectHeights.TryGetValue(part, out float flat)) _effectHeights[part] = flat = part.Position.Y;
             float rise = ground == null ? 0 : (float)(ground.DrawnAt(Coords.FromWorld(_n.Transform * (part.Position with { Y = 0 }))) - level);
             part.Position = part.Position with { Y = flat + rise };

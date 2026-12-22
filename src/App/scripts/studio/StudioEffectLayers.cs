@@ -3,31 +3,53 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Godot;
+using KTable.Client.Effects;
 using KTable.Core.Model;
 
 namespace KTable.App;
 
 internal sealed class EffectPick
 {
-    public const string Tail = "tail", Trail = "trail", Landing = "landing";
-
     public string Def = "";
     public int Layer = -1;
-    public string Part = "";
-    public int At = -1;
+    public int Child = -1;
 
-    public bool Is(int layer, string part, int at) => Layer == layer && Part == part && At == at;
+    public bool Is(int layer, int child) => Layer == layer && Child == child;
+}
+
+internal sealed partial class EffectBar : Control
+{
+    const float Track = 0.3f, Solid = 0.55f, PickedSolid = 0.85f;
+    const int Tall = 9, Least = 2;
+
+    public LayerBar Bar;
+    public float Every = 5;
+    public bool Picked;
+
+    public override void _Draw()
+    {
+        float w = Size.X, h = Mathf.Min(Size.Y, Ui.Px(Tall)), y = (Size.Y - h) / 2, every = Mathf.Max(Every, 0.01f);
+        DrawRect(new Rect2(0, y, w, h), new Color(0, 0, 0, Track));
+        float from = Bar.From / every * w, to = Mathf.Max(Bar.To / every * w, from + Ui.Px(Least)), tail = Bar.Tail / every * w;
+        var ink = Ui.Ink with { A = Picked ? PickedSolid : Solid };
+        DrawRect(new Rect2(from, y, Mathf.Min(to, w) - from, h), ink);
+        if (tail <= to + 1) return;
+        var clear = ink with { A = 0 };
+        DrawPolygon(new[] { new Vector2(to, y), new Vector2(tail, y), new Vector2(tail, y + h), new Vector2(to, y + h) }, new[] { ink, clear, clear, ink });
+    }
 }
 
 internal sealed class EffectLayersPanel
 {
-    const int RowTall = 24, EyeWide = 24, Indent = 16;
+    const int RowTall = 24, EyeWide = 24, Indent = 16, BarWide = 92, TypeWide = 58, RulerTall = 18;
+    const int TileWide = 70, TileTall = 62, TilePicture = 36, TilesToARow = 4;
     const float Picked = 0.13f, Resting = 0.03f;
-    internal const string TopLine = "Layers draw in the order listed · lengths are map units at the piece's size: X across, Y up, Z from the back to the front · Play shows the layers marked Played only";
+    internal const string TopLine = "Drag the picked layer's dots in the view, Shift raises them · lengths are map units at the piece's size: X across, Y up, Z back to front · " +
+        "a row's bar is when it shows; click the ruler to stop there · Play shows the layers marked Played only";
 
     static readonly (string Type, string Name)[] Types =
     {
-        (EffectLayerDef.ParticlesType, "Particles"), (EffectLayerDef.ShotsType, "Shots"), (EffectLayerDef.BeamType, "Beam"), (EffectLayerDef.ShellType, "Shell"), (EffectLayerDef.LightType, "Light"),
+        (EffectLayerDef.ParticlesType, "Particles"), (EffectLayerDef.LineType, "Line"), (EffectLayerDef.SurfaceType, "Surface"), (EffectLayerDef.LightType, "Light"), (EffectLayerDef.FlightType, "Flight"),
     };
 
     readonly PieceStudio _s;
@@ -43,71 +65,118 @@ internal sealed class EffectLayersPanel
 
     internal static string TypeName(string type) => Types.FirstOrDefault(t => t.Type == type).Name ?? type;
 
+    static string Shown(EffectLayerDef l) => l.Name.Length > 0 ? l.Name : TypeName(l.Type);
+
     void Edit(Action<EffectDef> change, bool rebuild = false) => _s.Apply(x => { if (x.Effect is { } fx) change(fx); }, list: rebuild, inspector: rebuild, what: "the effect's layers");
+
+    static List<EffectLayerDef>? Carried(List<EffectLayerDef> layers, int layer) => layer >= 0 && layer < layers.Count ? layers[layer].Flight?.Layers : null;
 
     public void Build(VBoxContainer page, PieceDef d, EffectDef e)
     {
         var layers = e.Layers ?? new List<EffectLayerDef>();
-        if (_pick.Def != d.Id) (_pick.Def, _pick.Layer, _pick.Part, _pick.At) = (d.Id, layers.Count > 0 ? 0 : -1, "", -1);
-        if (_pick.Layer >= layers.Count || _pick.Layer < 0 && layers.Count > 0) (_pick.Layer, _pick.Part, _pick.At) = (Math.Min(Math.Max(_pick.Layer, 0), layers.Count - 1), "", -1);
-        if (_pick.Layer >= 0 && _pick.Part != "" && (layers[_pick.Layer].Shots is not { } held || _pick.At < 0 || _pick.At >= Parts(held, _pick.Part))) (_pick.Part, _pick.At) = ("", -1);
+        if (_pick.Def != d.Id) (_pick.Def, _pick.Layer, _pick.Child) = (d.Id, layers.Count > 0 ? 0 : -1, -1);
+        if (_pick.Layer >= layers.Count || _pick.Layer < 0 && layers.Count > 0) (_pick.Layer, _pick.Child) = (Math.Min(Math.Max(_pick.Layer, 0), layers.Count - 1), -1);
+        if (_pick.Child >= 0 && (Carried(layers, _pick.Layer) is not { } held || _pick.Child >= held.Count)) _pick.Child = -1;
+        float every = (float)LayeredEffect.Every(e);
         var p = _i.Section(page, "Layers", count: layers.Count > 0 ? layers.Count.ToString(CultureInfo.InvariantCulture) : null);
         var list = new VBoxContainer();
         list.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Hair));
+        if (layers.Count > 0) list.AddChild(Ruler(every));
         for (int n = 0; n < layers.Count; n++)
         {
             var l = layers[n];
             int at = n;
-            list.AddChild(Row(l.Name.Length > 0 ? l.Name : TypeName(l.Type), TypeName(l.Type), 0, at, "", -1, !l.Hidden, on => Edit(x => x.Layers![at].Hidden = !on, rebuild: true)));
-            if (l.Shots is not { } shots) continue;
-            for (int k = 0; k < shots.Tails.Count; k++) list.AddChild(Row("Tail " + (k + 1), "Tail", 1, at, EffectPick.Tail, k, null, null));
-            for (int k = 0; k < shots.Trail.Count; k++) list.AddChild(Row("Trail " + (k + 1), "Particles", 1, at, EffectPick.Trail, k, null, null));
-            for (int k = 0; k < shots.Landing.Count; k++) list.AddChild(Row("Landing " + (k + 1), "Particles", 1, at, EffectPick.Landing, k, null, null));
+            list.AddChild(Row(l, null, every, at, -1, on => Edit(x => x.Layers![at].Hidden = !on, rebuild: true)));
+            if (l.Flight is not { } flight) continue;
+            for (int k = 0; k < flight.Layers.Count; k++)
+            {
+                int child = k;
+                list.AddChild(Row(flight.Layers[k], l, every, at, child, on => Edit(x => x.Layers![at].Flight!.Layers[child].Hidden = !on, rebuild: true)));
+            }
         }
         if (layers.Count == 0) list.AddChild(Ui.Hint("No layers"));
         p.AddChild(list);
-        p.AddChild(Buttons(layers));
+        p.AddChild(Buttons(layers, e.MadeAt ?? d.Size));
         if (_pick.Layer < 0 || _pick.Layer >= layers.Count) return;
-        var picked = layers[_pick.Layer];
-        if (_pick.Part == "") Layer(page, picked);
-        else if (picked.Shots is { } s) Part(page, s);
+        var picked = _pick.Child >= 0 ? layers[_pick.Layer].Flight!.Layers[_pick.Child] : layers[_pick.Layer];
+        EffectLayerForms.Build(_i, page, picked, _pick.Child >= 0, (change, rebuild) => Edit(x => change(Now(x)), rebuild));
     }
 
-    Control Row(string name, string kind, int depth, int layer, string part, int at, bool? shown, Action<bool>? show)
+    EffectLayerDef Now(EffectDef x) => _pick.Child >= 0 ? x.Layers![_pick.Layer].Flight!.Layers[_pick.Child] : x.Layers![_pick.Layer];
+
+    static PanelContainer Strip(Color fill)
     {
-        bool on = _pick.Is(layer, part, at);
-        var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
-        panel.AddThemeStyleboxOverride("panel", Ui.Box(new Color(1, 1, 1, on ? Picked : Resting), 3, 4, 2));
+        var panel = new PanelContainer();
+        panel.AddThemeStyleboxOverride("panel", Ui.Box(fill, 3, 4, 2));
+        return panel;
+    }
+
+    Control Ruler(float every)
+    {
+        var panel = Strip(Colors.Transparent);
+        panel.MouseFilter = Control.MouseFilterEnum.Ignore;
+        var row = new HBoxContainer { CustomMinimumSize = Ui.Px(0, RulerTall) };
+        row.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Tight));
+        var time = _s.EffectTime;
+        var hold = new Button { Flat = true, CustomMinimumSize = Ui.Px(EyeWide, RulerTall), FocusMode = Control.FocusModeEnum.None, TooltipText = "Pause or play the effect" };
+        var mark = new EffectHold { Playing = !time.Paused, MouseFilter = Control.MouseFilterEnum.Ignore };
+        mark.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        hold.AddChild(mark);
+        hold.Pressed += () =>
+        {
+            time.Toggle();
+            mark.Playing = !time.Paused;
+            mark.QueueRedraw();
+        };
+        row.AddChild(hold);
+        row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        row.AddChild(new EffectRuler { Time = time, Every = every, CustomMinimumSize = Ui.Px(BarWide, RulerTall) });
+        row.AddChild(new Control { CustomMinimumSize = Ui.Px(TypeWide, 0) });
+        panel.AddChild(row);
+        return panel;
+    }
+
+    Control Row(EffectLayerDef l, EffectLayerDef? carrier, float every, int layer, int child, Action<bool> show)
+    {
+        bool on = _pick.Is(layer, child), visible = !l.Hidden;
+        var panel = Strip(new Color(1, 1, 1, on ? Picked : Resting));
+        panel.MouseFilter = Control.MouseFilterEnum.Stop;
         var row = new HBoxContainer { CustomMinimumSize = Ui.Px(0, RowTall) };
         row.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Tight));
         panel.AddChild(row);
-        if (depth > 0) row.AddChild(new Control { CustomMinimumSize = Ui.Px(Indent * depth, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
-        if (shown is { } visible && show != null)
-        {
-            var eye = new Button { Flat = true, CustomMinimumSize = Ui.Px(EyeWide, RowTall), FocusMode = Control.FocusModeEnum.None, TooltipText = visible ? "Shown: click to hide" : "Hidden: click to show" };
-            eye.AddChild(new StudioIcon { Kind = visible ? "eye" : "eye-off", Color = visible ? Ui.Ink : Ui.Muted });
-            eye.Pressed += () => show(!visible);
-            row.AddChild(eye);
-        }
+        if (carrier != null) row.AddChild(new Control { CustomMinimumSize = Ui.Px(Indent, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
+        var eye = new Button { Flat = true, CustomMinimumSize = Ui.Px(EyeWide, RowTall), FocusMode = Control.FocusModeEnum.None, TooltipText = visible ? "Shown: click to hide" : "Hidden: click to show" };
+        eye.AddChild(new StudioIcon { Kind = visible ? "eye" : "eye-off", Color = visible ? Ui.Ink : Ui.Muted });
+        eye.Pressed += () => show(!visible);
+        row.AddChild(eye);
         var label = new Label
         {
-            Text = name, ClipText = true, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore,
+            Text = Shown(l), ClipText = true, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        if (shown == false) label.Modulate = Ui.Muted;
+        if (!visible) label.Modulate = Ui.Muted;
         row.AddChild(label);
-        row.AddChild(new Label { Text = kind, Modulate = Ui.Muted, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore });
+        row.AddChild(new EffectBar
+        {
+            Bar = LayeredEffect.Bar(l, carrier, every), Every = every, Picked = on, CustomMinimumSize = Ui.Px(BarWide, RowTall), MouseFilter = Control.MouseFilterEnum.Ignore,
+            Modulate = visible ? Colors.White : Ui.Muted,
+        });
+        row.AddChild(new Label
+        {
+            Text = TypeName(l.Type), Modulate = Ui.Muted, HorizontalAlignment = HorizontalAlignment.Right, CustomMinimumSize = Ui.Px(TypeWide, 0),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
         panel.GuiInput += ev =>
         {
             if (ev is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
             panel.AcceptEvent();
             if (on) return;
-            (_pick.Layer, _pick.Part, _pick.At) = (layer, part, at);
+            (_pick.Layer, _pick.Child) = (layer, child);
             _s.RebuildInspector();
         };
         return panel;
     }
 
-    Control Buttons(List<EffectLayerDef> layers)
+    Control Buttons(List<EffectLayerDef> layers, Size2 size)
     {
         var ops = new HBoxContainer();
         ops.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Tight));
@@ -122,148 +191,135 @@ internal sealed class EffectLayersPanel
             ops.AddChild(b);
             return b;
         }
-        bool any = _pick.Layer >= 0 && _pick.Layer < layers.Count, whole = any && _pick.Part == "";
-        var shots = any ? layers[_pick.Layer].Shots : null;
-        var menu = new PopupMenu();
-        foreach (var (type, name) in Types) menu.AddItem(name);
-        if (shots != null)
-        {
-            menu.AddSeparator();
-            menu.AddItem("Tail of the shots");
-            menu.AddItem("Particles along the flight");
-            menu.AddItem("Particles where they land");
-        }
-        menu.IndexPressed += index => Add(layers, (int)index);
-        var add = Icon("plus", "A new layer", () => { });
-        add.AddChild(menu);
-        add.Pressed += () => menu.Popup(new Rect2I((Vector2I)(add.GlobalPosition + new Vector2(0, add.Size.Y)), Vector2I.Zero));
+        bool any = _pick.Layer >= 0 && _pick.Layer < layers.Count, whole = any && _pick.Child < 0;
+        int beside = whole ? layers.Count : any ? layers[_pick.Layer].Flight!.Layers.Count : 0, at = whole ? _pick.Layer : _pick.Child;
+        Button add = null!;
+        add = Icon("plus", "A new layer", () => Offer(add, layers, size));
         Icon("dup", "Duplicate", Duplicate, any);
-        Icon("up", "Up one", () => Move(-1), any && (whole ? _pick.Layer > 0 : _pick.At > 0));
-        Icon("down", "Down one", () => Move(1), any && (whole ? _pick.Layer < layers.Count - 1 : _pick.At < Parts(shots!, _pick.Part) - 1));
+        Icon("up", "Up one", () => Move(-1), any && at > 0);
+        Icon("down", "Down one", () => Move(1), any && at < beside - 1);
         Icon("trash", "Delete the layer", Delete, any);
         return ops;
     }
 
-    static int Parts(ShotsDef s, string part) => part switch { EffectPick.Tail => s.Tails.Count, EffectPick.Trail => s.Trail.Count, EffectPick.Landing => s.Landing.Count, _ => 0 };
-
-    void Add(List<EffectLayerDef> layers, int index)
+    void Offer(Button from, List<EffectLayerDef> layers, Size2 size)
     {
-        int layer = _pick.Layer;
-        if (index < Types.Length)
+        var pop = new PopupPanel();
+        var box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Tight));
+        pop.AddChild(box);
+        CheckBox? inside = null;
+        if (_pick.Layer >= 0 && _pick.Layer < layers.Count && layers[_pick.Layer].Flight != null)
         {
-            var (type, name) = Types[index];
-            int at = layer < 0 ? layers.Count : layer + 1;
-            string fresh = Fresh(layers, name);
-            (_pick.Layer, _pick.Part, _pick.At) = (at, "", -1);
-            Edit(x => x.Layers!.Insert(Math.Min(at, x.Layers.Count), Fitted(EffectLayerDef.Of(type, fresh), x.MadeAt)), rebuild: true);
-            return;
+            inside = new CheckBox { Text = "Inside " + Shown(layers[_pick.Layer]), ButtonPressed = true, TooltipText = "Carried by the flight; a flight itself goes beside it" };
+            box.AddChild(inside);
         }
-        string part = (index - Types.Length - 1) switch { 0 => EffectPick.Tail, 1 => EffectPick.Trail, _ => EffectPick.Landing };
-        int count = Parts(layers[layer].Shots!, part);
-        (_pick.Part, _pick.At) = (part, count);
+        foreach (var (type, title) in Types)
+        {
+            var head = new Label { Text = title.ToUpperInvariant() };
+            head.AddThemeFontSizeOverride("font_size", Ui.Px(11));
+            head.AddThemeColorOverride("font_color", Ui.Muted);
+            head.AddThemeFontOverride("font", Ui.SansStrong());
+            box.AddChild(head);
+            var grid = new GridContainer { Columns = TilesToARow };
+            grid.AddThemeConstantOverride("h_separation", Ui.Px(Ui.Gap.Tight));
+            grid.AddThemeConstantOverride("v_separation", Ui.Px(Ui.Gap.Tight));
+            foreach (var start in EffectStarts.All.Where(s => s.Type == type))
+                grid.AddChild(Tile(start, () =>
+                {
+                    bool within = inside is { ButtonPressed: true };
+                    pop.Hide();
+                    Add(start, size, within, layers);
+                }));
+            box.AddChild(grid);
+        }
+        pop.PopupHide += pop.QueueFree;
+        from.AddChild(pop);
+        pop.Popup(new Rect2I((Vector2I)(from.GlobalPosition + new Vector2(0, from.Size.Y)), Vector2I.Zero));
+    }
+
+    static Button Tile(EffectStart start, Action press)
+    {
+        var b = new Button { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = Ui.Px(TileWide, TileTall) };
+        var stack = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        stack.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect, Control.LayoutPresetMode.Minsize, 3);
+        stack.AddThemeConstantOverride("separation", Ui.Gap.None);
+        stack.AddChild(new TextureRect
+        {
+            Texture = EffectFx.Icon(new EffectDef { Kind = EffectDef.LayersKind, Layers = new() { start.Make() } }), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, CustomMinimumSize = Ui.Px(0, TilePicture), SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
+        var name = new Label { Text = start.Name, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        name.AddThemeFontSizeOverride("font_size", Ui.Px(11));
+        stack.AddChild(name);
+        b.AddChild(stack);
+        b.Pressed += press;
+        return b;
+    }
+
+    static string Fresh(IEnumerable<EffectLayerDef> beside, string name)
+    {
+        var taken = beside.Select(l => l.Name).ToHashSet();
+        if (!taken.Contains(name)) return name;
+        for (int n = 2; ; n++) if (!taken.Contains(name + " " + n)) return name + " " + n;
+    }
+
+    void Add(EffectStart start, Size2 size, bool inside, List<EffectLayerDef> layers)
+    {
+        int layer = _pick.Layer, child = _pick.Child;
+        var carrier = inside && start.Type != EffectLayerDef.FlightType ? Carried(layers, layer) : null;
+        int at = carrier != null ? Math.Min(child < 0 ? carrier.Count : child + 1, carrier.Count) : Math.Min(layer < 0 ? layers.Count : layer + 1, layers.Count);
+        (_pick.Layer, _pick.Child) = carrier != null ? (layer, at) : (at, -1);
         Edit(x =>
         {
-            var s = x.Layers![layer].Shots!;
-            if (part == EffectPick.Tail) s.Tails.Add(new TailDef());
-            else (part == EffectPick.Trail ? s.Trail : s.Landing).Add(new ParticlesDef { Amount = 8, Life = 1 });
+            var made = EffectStarts.Made(start, x.MadeAt ?? size);
+            var beside = carrier != null ? x.Layers![layer].Flight!.Layers : x.Layers!;
+            if (carrier != null && made.Particles != null) made.Shown ??= EffectLayerDef.Behind;
+            if (carrier != null && made.Surface != null) made.Shown ??= EffectLayerDef.WhereItLands;
+            if (carrier != null && made.Line != null) (made.Shown, made.Lasts) = (EffectLayerDef.Behind, made.Lasts > 0 ? made.Lasts : 1);
+            made.Name = Fresh(beside, made.Name);
+            beside.Insert(Math.Min(at, beside.Count), made);
         }, rebuild: true);
-    }
-
-    static string Fresh(List<EffectLayerDef> layers, string name)
-    {
-        if (layers.All(l => l.Name != name)) return name;
-        for (int n = 2; ; n++) if (layers.All(l => l.Name != name + " " + n)) return name + " " + n;
-    }
-
-    static EffectLayerDef Fitted(EffectLayerDef l, Size2? size)
-    {
-        if (size is not { W: > 0, H: > 0 } s) return l;
-        double half = s.H / 2, small = Math.Min(s.W, s.H);
-        if (l.Beam is { } b) (b.From, b.To, b.Width) = (new Vec3(0, b.From.Y, half), new Vec3(0, b.To.Y, -half), Math.Max(small * 0.5, 0.05));
-        if (l.Shell is { } shell) shell.Size = new Vec3(s.W, small * 0.5, s.H);
-        if (l.Shots is { } shots) (shots.From, shots.ToBox) = (new Vec3(0, small * 0.75, 0), new Vec3(s.W / 2, 0, s.H / 2));
-        if (l.Particles is { } p) (p.Box, p.SizeMin, p.SizeMax, p.SpeedMax) = (new Vec3(s.W / 2, 0, s.H / 2), small * 0.15, small * 0.3, small * 0.2);
-        if (l.Light is { } light) (light.At, light.Range) = (new Vec3(0, small * 0.5, 0), small * 2);
-        return l;
     }
 
     void Duplicate()
     {
-        int layer = _pick.Layer, at = _pick.At;
-        string part = _pick.Part;
-        if (part == "") _pick.Layer = layer + 1;
-        else _pick.At = at + 1;
+        int layer = _pick.Layer, child = _pick.Child;
+        if (child < 0) _pick.Layer = layer + 1;
+        else _pick.Child = child + 1;
         Edit(x =>
         {
-            var layers = x.Layers!;
-            if (part == "")
-            {
-                var copy = layers[layer].Clone();
-                copy.Name = Fresh(layers, layers[layer].Name);
-                layers.Insert(layer + 1, copy);
-                return;
-            }
-            var s = layers[layer].Shots!;
-            if (part == EffectPick.Tail) s.Tails.Insert(at + 1, s.Tails[at].Clone());
-            else { var them = part == EffectPick.Trail ? s.Trail : s.Landing; them.Insert(at + 1, them[at].Clone()); }
+            var beside = child < 0 ? x.Layers! : x.Layers![layer].Flight!.Layers;
+            int at = child < 0 ? layer : child;
+            var copy = beside[at].Clone();
+            copy.Name = Fresh(beside, beside[at].Name);
+            beside.Insert(at + 1, copy);
         }, rebuild: true);
     }
 
     void Move(int by)
     {
-        int layer = _pick.Layer, at = _pick.At;
-        string part = _pick.Part;
-        if (part == "") _pick.Layer = layer + by;
-        else _pick.At = at + by;
-        static void Swap<T>(List<T> list, int a, int b) => (list[a], list[b]) = (list[b], list[a]);
+        int layer = _pick.Layer, child = _pick.Child;
+        if (child < 0) _pick.Layer = layer + by;
+        else _pick.Child = child + by;
         Edit(x =>
         {
-            var layers = x.Layers!;
-            if (part == "") { Swap(layers, layer, layer + by); return; }
-            var s = layers[layer].Shots!;
-            if (part == EffectPick.Tail) Swap(s.Tails, at, at + by);
-            else Swap(part == EffectPick.Trail ? s.Trail : s.Landing, at, at + by);
+            var beside = child < 0 ? x.Layers! : x.Layers![layer].Flight!.Layers;
+            int at = child < 0 ? layer : child;
+            (beside[at], beside[at + by]) = (beside[at + by], beside[at]);
         }, rebuild: true);
     }
 
     void Delete()
     {
-        int layer = _pick.Layer, at = _pick.At;
-        string part = _pick.Part;
-        if (part == "") _pick.Layer = Math.Max(layer - 1, 0);
-        else (_pick.Part, _pick.At) = ("", -1);
+        int layer = _pick.Layer, child = _pick.Child;
+        if (child < 0) _pick.Layer = Math.Max(layer - 1, 0);
+        else _pick.Child = -1;
         Edit(x =>
         {
-            var layers = x.Layers!;
-            if (part == "") { layers.RemoveAt(layer); return; }
-            var s = layers[layer].Shots!;
-            if (part == EffectPick.Tail) s.Tails.RemoveAt(at);
-            else (part == EffectPick.Trail ? s.Trail : s.Landing).RemoveAt(at);
+            if (child < 0) x.Layers!.RemoveAt(layer);
+            else x.Layers![layer].Flight!.Layers.RemoveAt(child);
         }, rebuild: true);
-    }
-
-    EffectLayerDef Now(EffectDef x) => x.Layers![_pick.Layer];
-
-    void Layer(VBoxContainer page, EffectLayerDef l)
-    {
-        var rows = new EffectRows(_i.Section(page, "Layer"));
-        rows.Words("Name", l.Name, v => Edit(x => Now(x).Name = v, rebuild: true));
-        rows.Tick("Played only", "Shown only while the effect is played once, as Play on its right-click menu does", l.OnPlay, v => Edit(x => Now(x).OnPlay = v));
-        rows.Done();
-        if (l.Particles is { } p) EffectLayerForms.Particles(_i, page, p, change => Edit(x => change(Now(x).Particles!)));
-        else if (l.Shots is { } s) EffectLayerForms.Shots(_i, page, s, change => Edit(x => change(Now(x).Shots!)));
-        else if (l.Beam is { } b) EffectLayerForms.Beam(_i, page, b, change => Edit(x => change(Now(x).Beam!)));
-        else if (l.Shell is { } shell) EffectLayerForms.Shell(_i, page, shell, change => Edit(x => change(Now(x).Shell!)));
-        else if (l.Light is { } light) EffectLayerForms.Light(_i, page, light, change => Edit(x => change(Now(x).Light!)));
-    }
-
-    void Part(VBoxContainer page, ShotsDef s)
-    {
-        int at = _pick.At;
-        string part = _pick.Part;
-        if (at < 0 || at >= Parts(s, part)) return;
-        static List<ParticlesDef> Fed(ShotsDef shots, string which) => which == EffectPick.Trail ? shots.Trail : shots.Landing;
-        if (part == EffectPick.Tail) EffectLayerForms.Tail(_i, page, s.Tails[at], change => Edit(x => change(Now(x).Shots!.Tails[at])));
-        else EffectLayerForms.Particles(_i, page, Fed(s, part)[at], change => Edit(x => change(Fed(Now(x).Shots!, part)[at])), fed: true);
     }
 }

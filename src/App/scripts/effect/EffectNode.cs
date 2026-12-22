@@ -32,7 +32,7 @@ public partial class PieceNode
             own = _s.Assets.Texture(pack.Id, a.File, _ => { if (IsInstanceValid(this) && Def == key && !_built) Rebuild(); }, maxSize: 512);
             _built = own != null;
         }
-        float phase = (Piece.Id.Aggregate(17u, (h, c) => h * 31 + c) % 1000) / 1000f;
+        float phase = EffectFx.PhaseOf(Piece);
         _smokeAirBuilt = EffectFx.SmokeAirNow;
         _builtEffectOff = Piece.EffectOff;
         _builtSmoke = Piece.Smoke;

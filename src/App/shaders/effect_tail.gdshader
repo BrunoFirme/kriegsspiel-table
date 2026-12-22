@@ -5,11 +5,15 @@ uniform float cycle = 0.0;
 uniform float seconds = 1.0;
 uniform float width = 0.1;
 uniform float widens = 0.0;
-uniform vec4 colour : source_color = vec4(1.0, 0.91, 0.75, 1.0);
+uniform sampler2D across_look : source_color, filter_linear, repeat_disable;
+uniform int pattern = 0;
+uniform float strength = 0.0;
+uniform float pattern_size = 1.0;
+uniform float run = 0.0;
 uniform vec3 shade = vec3(1.0);
 uniform float glow = 1.0;
+uniform float body = 0.0;
 uniform float wavy = 0.0;
-uniform float ragged = 0.0;
 uniform float rise = 0.0;
 uniform vec3 wind = vec3(0.0);
 uniform float arc = 0.0;
@@ -92,12 +96,23 @@ void vertex() {
 }
 
 void fragment() {
-	float edge = 1.0 - smoothstep(0.15, 1.0, abs(across));
+	vec4 look = texture(across_look, vec2(clamp(abs(across), 0.0, 1.0), 0.5));
 	float left = clamp(1.0 - aged, 0.0, 1.0);
 	float fade = left * sqrt(left) * smoothstep(0.0, 0.02, aged + 0.02);
-	float grain = noise(vec2(along * 5.0, lane * 3.0 + across * 1.5)) * 0.65 + noise(vec2(along * 13.0, lane)) * 0.35;
-	float torn = mix(1.0, smoothstep(ragged * (0.25 + 0.6 * aged), 1.0, grain + 0.35), ragged);
-	float shown = clamp(edge * fade * torn * colour.a, 0.0, 1.0);
-	ALBEDO = colour.rgb * mix(shade, vec3(1.0), glow) * shown;
-	ALPHA = shown * (1.0 - glow);
+	float mark = 1.0;
+	float drift = TIME * run;
+	float far = along / max(pattern_size, 0.001);
+	if (pattern == 1) {
+		float wisps = noise(vec2(far * 1.3 - drift * 2.2, abs(across) * 2.0 + lane)) * 0.6 + noise(vec2(far * 4.1 - drift * 5.0, lane + 7.3)) * 0.4;
+		mark = mix(1.0, 0.45 + 1.1 * wisps, strength);
+	} else if (pattern == 2) {
+		float grain = noise(vec2(far * 5.0, lane * 3.0 + across * 1.5)) * 0.65 + noise(vec2(far * 13.0, lane)) * 0.35;
+		mark = mix(1.0, smoothstep(strength * (0.25 + 0.6 * aged), 1.0, grain + 0.35), strength);
+	} else if (pattern == 3) {
+		float gap = fract(far - drift);
+		mark = 1.0 - strength * smoothstep(0.42, 0.5, gap) * (1.0 - smoothstep(0.92, 1.0, gap));
+	}
+	float shown = clamp(fade * mark * look.a, 0.0, 1.0);
+	ALBEDO = look.rgb * shown * (body * shade + glow);
+	ALPHA = shown * body;
 }

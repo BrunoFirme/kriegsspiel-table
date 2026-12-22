@@ -38,17 +38,25 @@ static class AgentGuide
                    "studio_steps drives the studio's own tools as a person would. A pack's name, authors and description: studio_set_pack. A standard pack is copied from, never changed: studio_duplicate_piece."),
         ("effects", "An effect of its own layers: studio_new_effect with kind layers, then studio_set_effect with layers, the whole list, drawn in the order given; studio_read_piece gives them back. " +
                     "Lengths are map units at the piece's size and scale with it: x across, y up, z from the back (+) to the front (-); points are {x, y, z}; colours #rrggbb or #rrggbbaa; " +
-                    "every is the seconds of one round. A layer is {name, hidden, onPlay (shown only while the effect is played once), and one of: " +
-                    "particles {sprite puff|mist|dust|flame|flash|spark|streak|drop|picture, add (adds light), lit (not darkened by the table's light), tinted (takes the effect's colour), amount, life, " +
-                    "burst 0-1 (all at once, each round), offset 0-1 (how far into the round), at, box (half sizes), dir, spread, flat, speedMin, speedMax, gravity (+ up), damp, sizeMin, sizeMax, " +
-                    "grow [{at, size}], colours [{at, colour}], spin, turb, drift (wind), soft, stretchWidth, stretchLength (a streak along its flight), lying, smoke cold|hot}; " +
-                    "shots {count, from, fromBox, to, toBox, flight (seconds), flightVaries, arc, drop (1 straight, 2 as a fall), ease (1 steady, more slows as it goes), stagger 0-1, wobble, headSize, " +
-                    "headColour, headLight (range), flash, flashColour, burns (seconds the landing layers keep going), " +
-                    "tails [{seconds, width, widens, colour, glow 0-1, lit, wavy, ragged, rise, drift}], trail [particles], landing [particles]}; " +
-                    "beam {from, to, width, core 0-1, colour, coreColour, glow, body 0-1 (how solid over a bright ground), flicker, haze, run, fadeIn, fadeOut, widen, on (seconds lit each round, 0 always), " +
-                    "light (range), tinted}; " +
-                    "shell {shape dome|ball|box, at, size, colour, fill, rim, rimWidth, ripple, rippleSize, rippleSpeed, glow, flash (seconds: a flash that fades each round), light (range), tinted}; " +
-                    "light {at, colour, range, energy, mode steady|flicker|pulse}}. Look at it with studio_view_piece and correct it until it matches what was asked."),
+                    "every is the seconds of one round. A layer is {name, hidden, onPlay (shown only while the effect is played once), " +
+                    "start (begin it from a starting point and give only what differs: " + string.Join(", ", KTable.Client.Effects.EffectStarts.All.Select(s => s.Id)) + "), " +
+                    "its time: starts and lasts (seconds within the round; lasts 0 is the whole round), fadeIn, fadeOut; " +
+                    "its change as it ages: colours [{at, colour}], grows [{at, size}] (a particle over its life, the rest over the time they show), turns (degrees a second), tinted (takes the effect's colour); " +
+                    "and one block: " +
+                    "particles {sprite puff|mist|dust|flame|flash|spark|streak|drop|picture, add (adds light), lit (not darkened by the table's light), amount, life, shape ball|ring (a box when left out), " +
+                    "at, box (half sizes), dir, spread, flat, " +
+                    "speedMin, speedMax, gravity (+ up), damp, sizeMin, sizeMax, turb, drift (wind), soft, stretchWidth, stretchLength (a streak along its flight), lying, smoke cold|hot}, " +
+                    "whose lasts is how long it gives them off (short for a burst); " +
+                    "line {from, to, path bowed|jagged|wavy (straight when left out), bend (how far it strays), bends (how many), strikes (times a second a jagged line strikes anew), width, widens, " +
+                    "across [{at, colour}] from its middle (0) to its edge (1), along streaks|torn|dashes, strength, patternSize (the length of one mark), run, flicker, glow, " +
+                    "body 0-1 (how much it covers), lit, softStart, softEnd, light (range)}; " +
+                    "surface {shape dome|ball|box|disc|column|cone|wall, at, size, facing and lean (degrees), colour, fill, rim, rimWidth, fade 0-1 (thins towards its top), " +
+                    "pattern threads|bands|cells|clouds, strength, patternSize, patternSpeed, glow, light (range)}: a disc lies on the ground, and with no fill and a thin rim it is a ring; " +
+                    "light {at, colour, range, energy, flicker 0-1}; " +
+                    "flight {count, from, fromBox, to, toBox, varies, arc, drop (1 straight, 2 as a fall), ease (1 steady, more slows as it goes), stagger 0-1, wobble, " +
+                    "layers [what each one carries: particles with shown head|behind|lands|starts (given off in less time than they last, amount is how many in all), " +
+                    "lines left behind for lasts seconds (also wavy, rise, drift), surfaces with shown head|lands|starts for lasts seconds, a light that follows them]}, " +
+                    "whose lasts is the seconds of flight}. Look at it with studio_view_piece and correct it until it matches what was asked."),
         ("figures", "For a 3D figure: studio_import_models (a model file), then studio_model_view from each side, studio_model_paint (whole, by material or by a box) and studio_model_decal; " +
                     "studio_model_add_part builds from shapes or a model file, also onto a block, where it sits centred on top, each shape matte or metal; studio_model_batch builds many parts in one go; studio_model_measure checks the gaps. " +
                     "A stand of figures is one figure kind and a base kind that carries it several times: studio_set_parts with {kind, count, ranks}."),

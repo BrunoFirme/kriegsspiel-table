@@ -43,6 +43,7 @@ public sealed class EffectLayer
     public Vector2 Dash;
     public float Slide;
     public float Hangs;
+    public string? Shape;
 
     public EffectLayer Copy() => (EffectLayer)MemberwiseClone();
 }
@@ -56,6 +57,8 @@ public sealed class EffectLightSpec
     public int Mode;
     public float? Every;
     public float Phase, Speed = 1;
+    public float Flicker;
+    public LayerLife? Life;
 }
 
 public sealed record LampsSpec(Vector3[] At, float Size, Rgba Color, int Lights, float Range, float Energy, float Speed);
@@ -87,8 +90,8 @@ public sealed class EffectPlan
     public ProjectilesSpec? Projectiles;
     public EffectLightSpec? Light;
     public readonly List<VolleySpec> Volleys = new();
-    public readonly List<BeamSpec> Beams = new();
-    public readonly List<ShellSpec> Shells = new();
+    public readonly List<LineSpec> Lines = new();
+    public readonly List<SurfaceSpec> Surfaces = new();
     public float Span, Rise;
     public float TrailSpan;
     public double Speed = 1;

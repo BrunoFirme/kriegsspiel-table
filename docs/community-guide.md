@@ -163,11 +163,22 @@ Every change saves at once and layers reopen as you left them; **Ctrl+Z** takes 
 or setting.
 
 An effect has an **Effect** tab in place of Layers: its **Kind**, and how much, how high, how large and how fast it
-plays. The kind **Layers** makes an effect of its own layers, drawn in the order listed: **Particles**, **Shots**
-(things that fly and land, with tails and particles of their own), **Beam**, **Shell** and **Light**. Lengths are map
-units at the piece's size and grow with a placed piece: X across, Y up, Z from the back to the front. **Every** is the
-seconds of one round. A layer marked **Played only** shows while the effect is played once, by **Play** on its
-right-click menu or a script's `play_effect`: a shield's hit, a gun's flash.
+plays. The kind **Layers** makes an effect of its own layers, drawn in the order listed. **+** starts a layer from a
+picture of what it will be (smoke, fire, a beam, lightning, a dome, a ring, things that fall) and each is then changed
+as wanted. A layer is one of five things: **Particles** (many small pictures given off from a box, a ball or a ring),
+a **Line** (a strip of light or smoke between two points: straight, bowed, jagged or wavy, plain or in streaks or
+dashes), a **Surface** (a see-through dome, ball, box, disc, column, cone or wall with marks moving over it), a
+**Light**, or a **Flight**, which carries the layers put inside it from one place to another: each says where it is
+**Shown**, at the head, behind it, where it lands or where it starts.
+
+Every layer says the same three things the same way. **Place**: where it is, in map units at the piece's size, which
+grow with a placed piece: X across, Y up, Z from the back to the front. The picked layer's dots are in the view: drag
+one to move it, with Shift to raise or lower it. **Time**: when it **Starts** and how long it **Lasts** within the
+round, with **Fade in** and **Fade out**; **Every** is the seconds of one round, and the bar on a layer's row shows
+when it is there. The button over the bars pauses the effect, and a click on the ruler stops it at that moment.
+**Change**: its **Colours** and how it **Grows** as it ages, and how fast it **Turns**. A layer marked **Played only**
+shows while the effect is played once, by **Play** on its right-click menu or a script's `play_effect`: a shield's hit,
+a gun's flash.
 
 In a game, an umpire's packs upload to the host when their pieces are placed. Limits: pictures and models only,
 25 MB a file, 300 MB a pack, 2 GB a person a sitting. A pack already on the host changes only when its author

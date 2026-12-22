@@ -56,6 +56,8 @@ public partial class PieceStudio : CanvasLayer
     internal PrintPlacer Prints { get; }
     internal Inspector Inspector { get; }
     internal EffectPick EffectPick { get; } = new();
+    internal EffectTime EffectTime { get; }
+    internal EffectHandles? EffectHandles { get; private set; }
     internal ScriptTab Script { get; }
     internal StudioLayersPanel LayerPanel { get; }
     internal ToolPanel ToolPanel { get; }
@@ -83,6 +85,7 @@ public partial class PieceStudio : CanvasLayer
         Framer = new PieceFramer(this);
         Menu = new StudioMenu(this);
         Driver = new BodyDriver(this);
+        EffectTime = new EffectTime(this);
     }
 
     internal PackageStore Store => _store;
@@ -113,6 +116,7 @@ public partial class PieceStudio : CanvasLayer
         _gone = true;
         if (T != null)
         {
+            EffectTime.Leave();
             T.Preview.Follow(null);
             Driver.LetGo();
         }
