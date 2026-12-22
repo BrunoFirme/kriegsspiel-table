@@ -163,7 +163,7 @@ internal sealed class StudioLayersPanel
         };
         row.AddChild(eye);
         var lk = new Button { Flat = true, CustomMinimumSize = Ui.Px(22, 24), FocusMode = Control.FocusModeEnum.None, TooltipText = l.Locked ? "Locked: nothing can change it. Click to unlock" : "Click to lock it against changes" };
-        lk.AddChild(new StudioIcon { Kind = l.Locked ? "lock" : "unlock", Color = l.Locked ? Ui.Ink : Ui.Faint });
+        lk.AddChild(new StudioIcon { Kind = l.Locked ? "lock" : "lock-open", Color = l.Locked ? Ui.Ink : Ui.Faint });
         lk.Pressed += () =>
         {
             l.Locked = !l.Locked;

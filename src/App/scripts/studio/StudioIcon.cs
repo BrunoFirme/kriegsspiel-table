@@ -152,18 +152,6 @@ public partial class StudioIcon : ToolIcon
                 L(2.5f, 6, 17.5f, 14, 1.2f);
                 L(17.5f, 6, 2.5f, 14, 1.2f);
                 break;
-            case "lock":
-            case "unlock":
-                DrawArc(P(10, 8.5f), 3.6f * k, Kind == "lock" ? Mathf.Pi : Mathf.Pi * 1.15f, Kind == "lock" ? Mathf.Tau : Mathf.Tau * 1.02f, 16, c, 1.6f * k, true);
-                if (Kind == "lock") { L(6.4f, 8.5f, 6.4f, 10, 1.6f); L(13.6f, 8.5f, 13.6f, 10, 1.6f); }
-                DrawRect(new Rect2(P(5, 10), new Vector2(10, 7.5f) * k), Kind == "lock" ? c : new Color(c, 0.5f));
-                break;
-            case "pin":
-                L(11.5f, 2.5f, 17.5f, 8.5f, 2.6f);
-                L(13.5f, 6.5f, 8.5f, 11.5f, 5);
-                L(4, 9, 11, 16, 2.4f);
-                L(7.2f, 12.8f, 2.5f, 17.5f, 1.8f);
-                break;
             case "part":
                 DrawEllipseArc(P(10, 5), 6 * k, 2.2f * k, 0, Mathf.Tau, 24, c, 1.4f * k, true);
                 L(4, 5, 4, 15, 1.4f);
@@ -187,19 +175,6 @@ public partial class StudioIcon : ToolIcon
             case "down":
                 Fill(10, 16, 16, 8, 4, 8);
                 L(10, 9, 10, 3, 2);
-                break;
-            case "plus":
-                L(10, 3.5f, 10, 16.5f, 2);
-                L(3.5f, 10, 16.5f, 10, 2);
-                break;
-            case "trash":
-                L(4, 5.5f, 16, 5.5f, 1.6f);
-                L(8, 5.5f, 8.5f, 3.2f, 1.4f);
-                L(12, 5.5f, 11.5f, 3.2f, 1.4f);
-                L(8.5f, 3.2f, 11.5f, 3.2f, 1.4f);
-                Poly(false, 5.5f, 5.5f, 6.6f, 17, 13.4f, 17, 14.5f, 5.5f);
-                L(8.6f, 8.5f, 8.8f, 14.5f, 1.1f);
-                L(11.4f, 8.5f, 11.2f, 14.5f, 1.1f);
                 break;
             case "dup":
                 Poly(true, 3, 7, 13, 7, 13, 17, 3, 17);

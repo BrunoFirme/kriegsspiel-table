@@ -42,7 +42,7 @@ sealed class ToolStrip : HudPart
         new("ruler", 2, "Ruler", "ruler"), new("range", 2, "Ranging"),
         new("paint", 3, "Draw"), new("decals", 3, "Decals"),
         new("sighting", 4, "POV capture", "sighting"), new("capture", 4, "Capture", "capture"),
-        new("2d", 5, "3D table", "map2d"), new("text", 5, "Plates behind labels", "labelPlates"), new("frame", 5, "Frame the map", "frame"), new("compass", 5, "Compass"),
+        new("2d", 5, View3dName, "map2d"), new("text", 5, "Plates behind labels", "labelPlates"), new("frame", 5, "Frame the map", "frame"), new("compass", 5, "Compass"),
         new("undo", 7, "Undo", "undo"), new("redo", 7, "Redo", "redo"), new("log", 7, LogPanel.Title, Fixed: true),
         new("zoom", 8, "Zoom"),
     };
@@ -194,6 +194,8 @@ sealed class ToolStrip : HudPart
         foreach (var (tool, b) in ToolButtons) b.ButtonPressed = T.Tool == tool;
     }
 
+    public const string View3d = "text:3D", View3dName = "3D table", View3dTip = "On: the table in three dimensions. Off: the map read flat from above.";
+
     public void SyncViewButton() { if (Btn2d != null && T != null) Btn2d.SetPressedNoSignal(!T.Rig.TopDown); }
 
     public void SyncToggles()
@@ -310,7 +312,7 @@ sealed class ToolStrip : HudPart
             case "dice": return PanelToggle("dice", "dice", title, "Pick the dice and roll; every umpire sees the result");
             case "2d":
             {
-                var b = Icon("text:3D", title, "On: the table in three dimensions. Off: the map read flat from above.");
+                var b = Icon(View3d, title, View3dTip);
                 b.ToggleMode = true;
                 b.ButtonPressed = T != null && !T.Rig.TopDown;
                 b.Pressed += () => { T!.Rig.ToggleTopDown(); SyncViewButton(); };

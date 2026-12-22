@@ -78,7 +78,7 @@ sealed class MapPage : HudPart
         row.AddChild(b);
         var locked = sh.Locked;
         var lk = Ui.Bare(new Button { CustomMinimumSize = Ui.Px(28, 0), FocusMode = Control.FocusModeEnum.None, TooltipText = locked ? "Locked: only the Turn / resize tool moves it · click to free it" : "Free · click to lock it in place" });
-        lk.AddChild(new StudioIcon { Kind = locked ? "lock" : "unlock", Color = locked ? Ui.Ink : Ui.Faint });
+        lk.AddChild(new StudioIcon { Kind = locked ? "lock" : "lock-open", Color = locked ? Ui.Ink : Ui.Faint });
         lk.Pressed += () => S.Do(new LockSheet { Id = id, Locked = !locked });
         row.AddChild(lk);
         row.AddChild(Eye(sh));

@@ -290,8 +290,10 @@ internal sealed class StudioToolStrip
         _toolBtns["select"] = Ui.Marked(sel);
         _toolBtns["ruler"] = Ui.Marked(StripBtn("ruler", "Ruler   (M)", () => T.SetTool(T.Tool == Tool.Ruler ? Tool.Select : Tool.Ruler), true));
         _box.AddChild(new HSeparator());
-        var b3 = StripBtn("3d", "3D view   (F2)", () => { T.Rig.ToggleTopDown(); }, true, !T.Rig.TopDown);
-        b3.Pressed += () => b3.SetPressedNoSignal(!T.Rig.TopDown);
+        var b3 = StripBtn(ToolStrip.View3d, $"{ToolStrip.View3dName}   (F2)\n{ToolStrip.View3dTip}", T.Rig.ToggleTopDown, true, !T.Rig.TopDown);
+        void InStep() { if (GodotObject.IsInstanceValid(b3)) b3.SetPressedNoSignal(!T.Rig.TopDown); }
+        T.Rig.ViewChanged += InStep;
+        b3.TreeExiting += () => T.Rig.ViewChanged -= InStep;
         StripBtn("frame", "Frame all pieces   (Home)", _s.Paper.FrameAll);
         StripBtn("pieces", "Compare sizes\nSet down a piece from another pack beside these, not part of this pack", _s.Paper.AskReference);
         T.ToolChanged -= SyncTableTools;

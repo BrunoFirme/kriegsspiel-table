@@ -100,6 +100,14 @@ public partial class ToolIcon : Control
         DrawArc(P(10, 10), Iris * _k, 0, Mathf.Tau, 28, _c, _w, antialiased: true);
     }
 
+    void Pin()
+    {
+        Line(11.5f, 2.5f, 17.5f, 8.5f, 2.6f);
+        Line(13.5f, 6.5f, 8.5f, 11.5f, 5);
+        Line(4, 9, 11, 16, 2.4f);
+        Line(7.2f, 12.8f, 2.5f, 17.5f, 1.8f);
+    }
+
     public override void _Draw()
     {
         _k = Mathf.Clamp(Mathf.Min(Size.X, Size.Y) / 30f, 0.6f, 2.5f);
@@ -306,8 +314,7 @@ public partial class ToolIcon : Control
                 Eye();
                 break;
             case "pin":
-                DrawColoredPolygon(new[] { P(6.5f, 2.5f), P(13.5f, 2.5f), P(13.5f, 4.5f), P(12.2f, 4.5f), P(12.8f, 10f), P(15f, 12.2f), P(5f, 12.2f), P(7.2f, 10f), P(7.8f, 4.5f), P(6.5f, 4.5f) }, _c);
-                Line(10f, 12.2f, 10f, 18f, 1.4f);
+                Pin();
                 break;
             case "eye-off":
                 Eye();
