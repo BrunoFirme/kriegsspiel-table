@@ -61,6 +61,45 @@ static class FlickTests
         Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
     }
 
+    static async Task<(double Aside, double Back, double Turned, double Seconds)> Slide(TestRunner r, OfflineTable t, string id, Vec2 release, double effort)
+    {
+        var (from, _) = await Flick(r, t, id, release, effort);
+        var node = t.Node(id);
+        Vector3 start = node.Position, was = start;
+        float far = start.X, yaw = node.Quaternion.GetEuler().Y;
+        double aside = 0, back = 0, turned = 0;
+        int ticks = 0;
+        while ((t.S.View.Find(U, id)!.Pos - from).Length < 1e-6 && ticks < LongestWait * Engine.PhysicsTicksPerSecond)
+        {
+            await r.ToSignal(r.GetTree(), SceneTree.SignalName.PhysicsFrame);
+            ticks++;
+            (was, float now) = (node.Position, node.Quaternion.GetEuler().Y);
+            far = Mathf.Max(far, was.X);
+            aside = System.Math.Max(aside, Mathf.Abs(was.Z - start.Z));
+            back = System.Math.Max(back, far - was.X);
+            turned += Mathf.RadToDeg(Mathf.Abs(Mathf.AngleDifference(yaw, now)));
+            yaw = now;
+        }
+        return (aside, back, turned, (double)ticks / Engine.PhysicsTicksPerSecond);
+    }
+
+    [NodeTest]
+    static async Task A_block_thrown_straight_slides_straight_and_comes_to_rest(TestRunner r)
+    {
+        const double Off = 0.05, Turn = 3, HardestRest = 1.6;
+        var t = OfflineTable.Make(r, pieces: 1);
+        await r.Frames(3);
+        foreach (var (effort, z) in new[] { (2.5, 0.0), (6, 20) })
+        {
+            var (aside, back, turned, seconds) = await Slide(r, t, "p1", new Vec2(0, z), effort);
+            GD.Print($"[flick] at {effort} it strayed {aside:0.00}, slid back {back:0.00}, turned {turned:0} degrees, rested after {seconds:0.00} s");
+            Check.That(aside < Off && back < Off, $"thrown at {effort} it keeps its line and never slides back: {aside} aside, {back} back");
+            Check.That(turned < Turn, $"and lands without being spun: {turned} degrees");
+            Check.That(seconds < HardestRest, $"and rests by itself, not when its time is up: {seconds} s");
+        }
+        Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
+    }
+
     [NodeTest]
     static async Task A_hard_flick_throws_a_die_farther_than_a_gentle_one(TestRunner r)
     {
@@ -105,6 +144,14 @@ static class FlickTests
         double moved = (t.S.View.Find(U, "struck")!.Pos - new Vec2(Ahead, 0)).Length;
         Check.Equal(0, t.Errors.Count, string.Join("; ", t.Errors));
         return moved;
+    }
+
+    [NodeTest]
+    static async Task A_block_hit_head_on_by_its_like_is_sent_along_and_does_not_stop_it_as_a_wall(TestRunner r)
+    {
+        double sent = await Shoved(r, "light", "light");
+        GD.Print($"[flick] a block hit by its like went {sent:0.00}");
+        Check.That(sent > 1, $"the struck block takes its share of the blow: {sent}");
     }
 
     [NodeTest]

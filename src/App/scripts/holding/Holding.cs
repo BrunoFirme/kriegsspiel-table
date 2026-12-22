@@ -466,7 +466,7 @@ sealed partial class Carry : IHeldPieces
     public const int ShoveAtMost = 48;
 
     public const int SettleBudgetMs = 1200;
-    const int SettleFrames = 150, LongestSettleMs = 3000;
+    const int SettleFrames = 150, LongestSettleMs = 3000, FirstFrames = 8, QuietFrames = 3;
     const float SettleMsPerSpeed = 30, AirDrag = 0.2f;
 
     static int SettleMs(Vector3 fling) => Math.Min(LongestSettleMs, SettleBudgetMs + (int)(ThrowReach.Flat(fling).Length() * SettleMsPerSpeed));
@@ -477,11 +477,11 @@ sealed partial class Carry : IHeldPieces
         return s.CanTouch(n.Layer, n.Piece);
     }
 
-    static RigidBody3D MakeBody(PieceNode n, PhysicsMaterial mat, bool frozen)
+    static SlidingBody MakeBody(PieceNode n, PhysicsMaterial mat, bool frozen)
     {
-        var rb = new RigidBody3D
+        var rb = new SlidingBody
         {
-            Mass = Heft.Of(n.Footprint.X, n.Footprint.Y, n.Thickness), GravityScale = 5, LinearDamp = AirDrag, AngularDamp = 5, PhysicsMaterialOverride = mat,
+            Mass = Heft.Of(n.Footprint.X, n.Footprint.Y, n.Thickness), Foot = n.Footprint, GravityScale = 5, LinearDamp = AirDrag, AngularDamp = 5, PhysicsMaterialOverride = mat,
             AxisLockAngularX = true, AxisLockAngularZ = true, ContinuousCd = true, CanSleep = true,
             ContactMonitor = true, MaxContactsReported = 16,
             Freeze = frozen, FreezeMode = RigidBody3D.FreezeModeEnum.Static,
@@ -548,9 +548,11 @@ sealed partial class Carry : IHeldPieces
 
         public void Sleeper(RigidBody3D rb) => _byBody[rb.GetInstanceId()] = rb;
 
-        public void Wake(Node other)
+        public void Strike(SlidingBody by, Node other)
         {
-            if (other is RigidBody3D rb && rb.Freeze && _byBody.ContainsKey(rb.GetInstanceId())) rb.SetDeferred(RigidBody3D.PropertyName.Freeze, false);
+            if (other is not RigidBody3D rb || !rb.Freeze || !_byBody.Remove(rb.GetInstanceId())) return;
+            rb.SetDeferred(RigidBody3D.PropertyName.Freeze, false);
+            by.StrikeAgain();
         }
     }
 
@@ -567,7 +569,7 @@ sealed partial class Carry : IHeldPieces
             var velocity = OnTable(fling.Velocity);
             var (groundAt, groundSpan) = ThrowReach.Ground(Coords.ToWorld(_cursor), velocity, TerrainCollider.Span);
             TerrainCollider.AddGround(world, _c.S.Ground, groundAt, groundSpan);
-            scene.Mat = new PhysicsMaterial { Friction = 0.8f, Bounce = 0f };
+            scene.Mat = new PhysicsMaterial { Friction = 0f, Bounce = 0f };
             var layer = held[0].Node.Layer;
             var heldSet = held.Select(h => h.Node).ToHashSet();
             AddNeighbours(scene, layer, heldSet, ThrowReach.Along(held.Select(h => Coords.ToWorld(_cursor + h.Offset)).ToList(), velocity));
@@ -628,7 +630,7 @@ sealed partial class Carry : IHeldPieces
                 var rb = MakeBody(n, mat, frozen: true);
                 world.AddChild(rb);
                 rb.GlobalTransform = new Transform3D(new Basis(Vector3.Up, n.Heading), n.SlabCentre);
-                rb.BodyEntered += scene.Wake;
+                rb.BodyEntered += other => scene.Strike(rb, other);
                 scene.Sleeper(rb);
                 scene.Sim.Add((n, rb, true));
             }
@@ -649,7 +651,7 @@ sealed partial class Carry : IHeldPieces
             var rb = MakeBody(h.Node, scene.Mat, frozen: false);
             scene.World.AddChild(rb);
             rb.GlobalTransform = new Transform3D(new Basis(Vector3.Up, h.Node.Heading), h.Node.SlabCentre);
-            rb.BodyEntered += scene.Wake;
+            rb.BodyEntered += other => scene.Strike(rb, other);
             rb.LinearVelocity = velocity;
             rb.AngularVelocity = Vector3.Up * turn;
             scene.Sim.Add((h.Node, rb, false));
@@ -658,14 +660,14 @@ sealed partial class Carry : IHeldPieces
 
     async Task<int> RunUntilSettled(DropScene scene, System.Diagnostics.Stopwatch dropWatch, int budgetMs)
     {
-        int framesRun = 0;
+        int framesRun = 0, quiet = 0;
         var knocks = new Knocks();
         int most = SettleFrames * budgetMs / SettleBudgetMs;
         for (int frame = 0; frame < most; frame++)
         {
             framesRun = frame + 1;
             await _c.Scene.ToSignal(_c.Scene.GetTree(), SceneTree.SignalName.PhysicsFrame);
-            bool settled = frame > 8;
+            bool still = true;
             float dt = (float)_c.Scene.GetPhysicsProcessDeltaTime();
             foreach (var (n, b, _) in scene.Sim)
             {
@@ -675,9 +677,10 @@ sealed partial class Carry : IHeldPieces
                 n.Quaternion = n.PoseTurn(b.GlobalRotation.Y);
                 _c.Moving(n);
                 knocks.Frame(b, dt, jolt => _c.Sound.Knock(n, WorldShift.ToGlobal(b.GlobalPosition), jolt));
-                if (!b.Sleeping && b.LinearVelocity.Length() > 0.05f) settled = false;
+                if (!b.Sleeping && b.LinearVelocity.Length() > 0.05f) still = false;
             }
-            if (settled) break;
+            quiet = still ? quiet + 1 : 0;
+            if (frame > FirstFrames && quiet >= QuietFrames) break;
             if (dropWatch.ElapsedMilliseconds > budgetMs) break;
         }
         return framesRun;
