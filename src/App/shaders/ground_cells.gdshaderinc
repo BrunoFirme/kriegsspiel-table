@@ -34,6 +34,12 @@ int kind_of(vec2 cell) {
 	return int(texel_of(cell).r);
 }
 
+int held_of(vec2 cell, out float hold) {
+	vec4 texel = texelFetch(kinds, clamp(ivec2(cell), ivec2(0), ivec2(cells) - 1), 0);
+	hold = texel.a > 0.0 ? texel.a : 1.0;
+	return int(round(texel.r * 255.0));
+}
+
 float steps_at(vec2 at) {
 	return textureLod(edges, clamp(at / cells, vec2(0.0), vec2(1.0)), 0.0).r;
 }
@@ -61,15 +67,8 @@ vec4 edge_shares(float past) {
 	return exp(-EDGE_REACH * EDGE_REACH * EDGE_FALL) * (exp(inside) - 1.0 - inside);
 }
 
-vec2 edge_point(vec2 uv) {
-	vec2 q = uv * cells;
-	vec2 g = q - 0.5;
-	if (ground_style != MODERN) g += (vec2(noise(q * 0.9 + 9.1), noise(q * 0.9 + vec2(2.7, 7.4))) - 0.5) * EDGE_HAND;
-	return g;
-}
-
 vec3 texel_for(vec2 uv, int kind) {
-	vec2 g = edge_point(uv);
+	vec2 g = uv * cells - 0.5;
 	vec2 base = floor(g);
 	vec4 across = edge_shares(g.x - base.x);
 	vec4 down = edge_shares(g.y - base.y);
@@ -97,7 +96,7 @@ vec3 texel_for(vec2 uv, int kind) {
 }
 
 int kind_at(vec2 uv, out float border, out float margin, out int beside) {
-	vec2 g = edge_point(uv);
+	vec2 g = uv * cells - 0.5;
 	vec2 base = floor(g);
 	vec4 across = edge_shares(g.x - base.x);
 	vec4 down = edge_shares(g.y - base.y);
@@ -105,8 +104,9 @@ int kind_at(vec2 uv, out float border, out float margin, out int beside) {
 	for (int k = 0; k < KINDS; k++) score[k] = 0.0;
 	for (int j = -1; j <= 2; j++) {
 		for (int i = -1; i <= 2; i++) {
-			vec2 c = base + vec2(float(i), float(j));
-			score[clamp(kind_of(c), 0, KINDS - 1)] += across[i + 1] * down[j + 1];
+			float hold;
+			int k = held_of(base + vec2(float(i), float(j)), hold);
+			score[clamp(k, 0, KINDS - 1)] += across[i + 1] * down[j + 1] * hold;
 		}
 	}
 	int best = 0;
@@ -120,6 +120,6 @@ int kind_at(vec2 uv, out float border, out float margin, out int beside) {
 		if (k != best && score[k] > next) { next = score[k]; beside = k; }
 	}
 	margin = (most - next) / max(most + next, 1e-4);
-	border = distance_at((g + 0.5) / cells);
+	border = distance_at(uv);
 	return best;
 }

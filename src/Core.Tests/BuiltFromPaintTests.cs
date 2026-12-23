@@ -108,8 +108,20 @@ public class BuiltFromPaintTests
 
     static void Brushed(ReliefGrid g, params Spot[] cells) => Brushed(g, BrushCells, cells);
 
-    static void Brushed(ReliefGrid g, double brushCells, params Spot[] cells) =>
-        ReliefBrush.Stroke(g, cells.Select(c => (c.X / (g.Cols - 1), c.Y / (g.Rows - 1))).ToList(), brushCells, new Brush(BrushMode.Paint, 0, 1, GroundKinds.Road, Detail: GroundKinds.Levels(100, 0)));
+    static void Brushed(ReliefGrid g, double brushCells, params Spot[] cells)
+    {
+        const double Painted = 0.85, Apart = 0.35, LeastApart = 0.5;
+        double apart = Math.Max(LeastApart, brushCells * Apart);
+        for (int i = 1; i < cells.Length; i++)
+            for (int k = 0, steps = Math.Max(1, (int)Math.Ceiling((cells[i] - cells[i - 1]).Length / apart)); k <= steps; k++)
+            {
+                var at = cells[i - 1] + (cells[i] - cells[i - 1]) * (k / (double)steps);
+                for (int y = Math.Max(0, (int)(at.Y - brushCells)); y <= Math.Min(g.Rows - 1, at.Y + brushCells); y++)
+                    for (int x = Math.Max(0, (int)(at.X - brushCells)); x <= Math.Min(g.Cols - 1, at.X + brushCells); x++)
+                        if ((new Spot(x, y) - at).Length <= Painted * brushCells)
+                            (g.Kind[y * g.Cols + x], g.Detail[y * g.Cols + x]) = (GroundKinds.Laid(g.Kind[y * g.Cols + x], GroundKinds.Road), GroundKinds.Levels(100, 0));
+            }
+    }
 
     static List<List<Spot>> Traced(ReliefGrid g) =>
         BuiltFromPaint.Convert(g, Site(g), "s").Things.Where(t => t.Kind == BuiltKinds.Road).SelectMany(t => t.Parts).Where(p => p.Kind == PartKinds.Line)

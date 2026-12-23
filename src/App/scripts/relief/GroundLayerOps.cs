@@ -55,7 +55,7 @@ sealed class GroundLayerOps
                 foreach (var (def, grid) in sheets)
                 {
                     var g = grid!.Copy();
-                    if (clear != null) Bare(g.Cells(clear));
+                    if (clear != null) g.Cells(clear).Clear();
                     g.Settle(order, fold);
                     var (sha, _) = ReliefImport.Save(g, root);
                     if (sha != def.Relief) changed.Add((def, sha, g));
@@ -68,13 +68,6 @@ sealed class GroundLayerOps
                 Callable.From(() => _say("The ground could not be saved: " + why)).CallDeferred();
             }
         });
-    }
-
-    static void Bare(GroundCells cells)
-    {
-        Array.Clear(cells.Kind);
-        Array.Clear(cells.Salt);
-        Array.Clear(cells.Detail);
     }
 
     void Send(Command? edit, List<(SheetDef Def, string Sha, ReliefGrid Grid)> changed)

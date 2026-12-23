@@ -186,13 +186,15 @@ static class GizmoPanelTests
         await r.Frames(3);
         Check.That(!Switch(h, "m").Disabled && Switch(h, "u").ButtonPressed, "with a scale it can, and the numbers stay in table units until it is");
         Check.Equal("u u u ° ° °  u u u", Suffixes(h), "table units");
+        Check.Equal(3, Beside(h).Split(" × ").Length, "beside the switch its size is read across, deep and tall: " + Beside(h));
+        Check.Equal(h.S.View.Calibration.DescribeSize(1, 1, null, Fields(h)[9].Value).Split(" × ")[2], Beside(h).Split(" × ")[2], "the height in metres is Size Z's");
         var was = h.Table.Pieces.NodeOf(U, "p1")!.Footprint;
         Switch(h, "m").EmitSignal(BaseButton.SignalName.Pressed);
         await r.Frames(3);
         Check.Equal("m m m ° ° °  m m m", Suffixes(h), "every length is in metres, turns and the size against its kind are not");
         Check.That(Switch(h, "m").ButtonPressed && !Switch(h, "u").ButtonPressed, "the switch shows which");
         Check.That(Math.Abs(Fields(h)[0].Value - 1.23456 * MetresToTheUnit) < 0.06 && Math.Abs(Fields(h)[7].Value - was.X * MetresToTheUnit) < 0.06, $"where it stands and its side: {Fields(h)[0].Value}, {Fields(h)[7].Value}");
-        Check.That(Beside(h).EndsWith(" u", StringComparison.Ordinal), "and its size in table units is read beside the switch: " + Beside(h));
+        Check.That(Beside(h).EndsWith(" u", StringComparison.Ordinal) && Beside(h).Split(" × ").Length == 3, "and its size in table units is read beside the switch: " + Beside(h));
         Check.That(Math.Abs(Piece(h, "p1").Pos.X - 1.23456) < Near, "switching moves nothing");
         int undos = h.S.MyUndoable.Count;
         Fields(h)[0].Value = 125;

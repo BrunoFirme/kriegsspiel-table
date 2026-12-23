@@ -29,7 +29,7 @@ sealed class RaisedChanges
                 int i = y * grid.Cols + x, b = row + x / BlockCells;
                 ulong h = blocks[b];
                 h = (h ^ (uint)BitConverter.SingleToInt32Bits(grid.H[i])) * Prime;
-                h = (h ^ (ulong)(grid.Kind[i] | grid.Detail[i] << 8 | grid.Salt[i] << 16)) * Prime;
+                h = (h ^ (uint)(grid.Kind[i] | grid.Detail[i] << 8 | grid.Salt[i] << 16 | grid.Hold[i] << 24)) * Prime;
                 blocks[b] = h;
             }
         }

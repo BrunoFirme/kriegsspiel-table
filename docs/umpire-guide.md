@@ -153,7 +153,7 @@ the ground), its **Turn**, **Tilt X** and **Tilt Y**, how far it leans forward o
 stands it level, as for a piece that came in tilted from a module), its **Size**, and its **Size X**, **Size Y** and **Size Z**, each apart, to
 make a piece or an effect wider, deeper or taller than its own shape (smoke over an area, a longer wall, a higher
 tower). Once the map has a scale, the switch under them puts every place, height and side in table units (**u**) or in the
-scenario's measure (metres, yards, paces, whichever is picked), to read and to type; the piece's size in the other one shows beside it.
+scenario's measure (metres, yards, paces, whichever is picked), to read and to type; the piece's size in the other one, X × Y × Z, shows beside it.
 With a map sheet picked the window takes the
 sheet's **X**, **Y**, **Turn**, **Size X** and **Size Y**, and with a name picked its **X**, **Y**, **Turn** and **Size**
 (see Draw).

@@ -116,6 +116,13 @@ public class CalibrationTests
     public void A_sheets_size_reads_in_the_scenarios_measure(string units, string expected)
         => Assert.Equal(expected, Cal(units).DescribeSize(60, 40));
 
+    [Theory]
+    [InlineData("m", 4, "3,000 × 2,000 × 200 m")]
+    [InlineData("m", 0.075, "3,000 × 2,000 × 3.75 m")]
+    [InlineData("km", 4, "3.00 × 2.00 × 0.2 km")]
+    public void A_pieces_size_reads_its_height_last_and_a_low_one_to_the_hundredth(string units, double tall, string expected)
+        => Assert.Equal(expected, Cal(units).DescribeSize(60, 40, null, tall));
+
     [Fact]
     public void Without_a_scale_a_sheets_size_stays_in_table_units()
         => Assert.Equal("60 × 40.5 u", new Calibration { Units = "yd" }.DescribeSize(60, 40.5));

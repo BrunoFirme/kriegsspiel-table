@@ -184,7 +184,6 @@ const vec3 STAFF_PAPER = vec3(0.773, 0.757, 0.671);
 const float STAFF_WASH_FROM = 0.5;
 const float STAFF_WASH_FULL = 0.78;
 const float STAFF_WASH_LIFT = 0.55;
-const float EDGE_HAND = 0.2;
 const float EDGE_FALL = 1.0;
 const float EDGE_REACH = 2.0;
 const int EDGE_CELLS = 16;

@@ -160,6 +160,7 @@ sealed class ReliefTool
         if (!Open(target)) return;
         _salt = RollSalt();
         if (Filling) { Fill(g); return; }
+        if (Painting) Refine([]);
         _last = line && _end is { } e && e.Sheet == target.Id ? e.At : null;
         if (!Timed) { Dab(g); return; }
         if (_last is { } from) Spread(from, g, LineSeconds * ReliefBrush.Dabs(_draft!, Uv(from), Uv(g), Radius));
@@ -428,9 +429,9 @@ sealed class ReliefTool
             return;
         }
         if (SheetOf(id) is not { } target) { DropPreview(); return; }
-        if (!Refines(target) && Hand(target, ShapeKey(target, outline))) return;
+        if (!Refines(target, outline) && Hand(target, ShapeKey(target, outline))) return;
         if (!Open(target)) { DropPreview(); return; }
-        if (Banding) Refine();
+        if (Painting) Refine(outline);
         if (Routing && !Forms(Cfg.ReliefMode) && _c.S.View.Calibration.UnitsPerMeter is not > 0) _c.Say(GroundKinds.NeedsScale + ".");
         Lay(Laid(_draft!, _sheet!, outline));
     }
@@ -453,14 +454,35 @@ sealed class ReliefTool
     double BandCells(SheetDef sheet, ReliefGrid draft) =>
         Cfg.ReliefBand / 2 * (_c.S.View.Calibration.UnitsPerMeter ?? 0) / (Ground.FullWidth(sheet) / Math.Max(1, draft.Cols - 1));
 
-    bool Refines(SheetDef sheet) =>
-        Banding && (_c.S.Relief.Under(sheet) ?? Blank(sheet)) is var g && g.CanBeFiner() && BandCells(sheet, g) < ReliefBrush.LeastBandCells;
-
-    void Refine()
+    double HalfCells(SheetDef sheet, ReliefGrid g, List<Vec2> outline)
     {
-        int times = ReliefBrush.TimesFiner(_draft!, BandCells(_sheet!, _draft!));
+        double cell = Ground.FullWidth(sheet) / Math.Max(1, g.Cols - 1);
+        if (Banding) return BandCells(sheet, g);
+        if (outline.Count < 2 || Routing) return ReliefBrush.HalfPainted(Math.Clamp(Cfg.ReliefBrush, SmallestBrush, LargestBrush) / cell);
+        double area = 0, round = 0;
+        for (int i = 0, j = outline.Count - 1; i < outline.Count; j = i++)
+        {
+            area += outline[j].X * outline[i].Z - outline[i].X * outline[j].Z;
+            round += (outline[i] - outline[j]).Length;
+        }
+        return round <= 0 ? 0 : Math.Abs(area) / 2 / round / cell;
+    }
+
+    bool Refines(SheetDef sheet, List<Vec2> outline) =>
+        Painting && (_c.S.Relief.Under(sheet) ?? Blank(sheet)) is var g && ReliefBrush.TimesFiner(g, HalfCells(sheet, g, outline)) > 1;
+
+    public static ReliefGrid FineFor(SheetDef sheet, ReliefGrid grid, double radius)
+    {
+        double cell = Ground.FullWidth(sheet) / Math.Max(1, grid.Cols - 1);
+        int times = ReliefBrush.TimesFiner(grid, ReliefBrush.HalfPainted(radius) / cell);
+        return times == 1 ? grid : grid.Finer(times);
+    }
+
+    void Refine(List<Vec2> outline)
+    {
+        int times = ReliefBrush.TimesFiner(_draft!, HalfCells(_sheet!, _draft!, outline));
         if (times == 1) return;
-        _draft = _draft!.Finer(times, edgesAsDrawn: true);
+        _draft = _draft!.Finer(times);
         _c.S.Relief.Aim(_draft);
     }
 

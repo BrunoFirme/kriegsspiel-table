@@ -171,6 +171,7 @@ sealed partial class AgentTableTools
         var grid = existing?.Copy() ?? ReliefGrid.Flat(Ground.FullWidth(target), target.Size.H / Math.Max(1e-6, c.H));
         var uv = pts.Select(p => Ground.Uv(target, p)).Where(x => x != null).Select(x => x!.Value).ToList();
         if (uv.Count == 0 && shape.Length == 0) return ToolResult.Fail($"No point lies on {target.Name}.");
+        if (mode.StartsWith("paint:", StringComparison.Ordinal) && !fill && shape.Length == 0) grid = ReliefTool.FineFor(target, grid, radius);
         double cell = Ground.FullWidth(target) / Math.Max(1, grid.Cols - 1);
         string ran = "";
         var tip = (a.Str("tip") ?? ReliefBrush.Tips[0]).Trim().ToLowerInvariant();

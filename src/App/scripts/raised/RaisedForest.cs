@@ -59,6 +59,13 @@ static class RaisedForest
     static bool Wood(ReliefGrid grid, int x, int y) =>
         grid.Kind[Mathf.Clamp(y, 0, grid.Rows - 1) * grid.Cols + Mathf.Clamp(x, 0, grid.Cols - 1)] == GroundKinds.Wood;
 
+    static float Closed(ReliefGrid grid, int x, int y)
+    {
+        int at = Mathf.Clamp(y, 0, grid.Rows - 1) * grid.Cols + Mathf.Clamp(x, 0, grid.Cols - 1);
+        float held = (float)GroundHold.Share(grid.Hold[at]) * 0.5f;
+        return grid.Kind[at] == GroundKinds.Wood ? 0.5f + held : 0.5f - held;
+    }
+
     const int Bare = -1, Mixed = -2;
 
     static bool Alike(ReliefGrid grid, int a, int b) => grid.Salt[a] == grid.Salt[b] && grid.Detail[a] == grid.Detail[b];
@@ -103,7 +110,7 @@ static class RaisedForest
         float x = (float)(u * grid.Cols - 0.5), y = (float)(v * grid.Rows - 0.5);
         int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
         float fx = x - x0, fy = y - y0;
-        float W(int dx, int dy) => Wood(grid, x0 + dx, y0 + dy) ? 1 : 0;
+        float W(int dx, int dy) => Closed(grid, x0 + dx, y0 + dy);
         return Mathf.Lerp(Mathf.Lerp(W(0, 0), W(1, 0), fx), Mathf.Lerp(W(0, 1), W(1, 1), fx), fy);
     }
 

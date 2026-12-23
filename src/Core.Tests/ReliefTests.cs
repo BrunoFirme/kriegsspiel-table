@@ -664,7 +664,7 @@ public class ReliefTests : IDisposable
         for (int y = 20; y < 30; y++)
             for (int x = 20; x < 30; x++) g.Kind[y * 64 + x] = x == 24 ? GroundKinds.Road : GroundKinds.Town;
         g.Kind[5 * 64 + 5] = GroundKinds.Water;
-        var fields = GroundEdges.Derive(g.Cols, g.Rows, g.Kind);
+        var fields = GroundEdges.Derive(g.Cols, g.Rows, g.Kind, g.Hold);
         int At(int x, int y, int channel) => fields[(y * 64 + x) * GroundEdges.Channels + channel];
         Assert.True(At(10, 5, 1) > At(6, 5, 1) && At(6, 5, 1) > 0, "the water field grows away from the water");
         Assert.Equal(GroundEdges.Distances(g)[25 * 64 + 25], At(25, 25, 0));
@@ -787,6 +787,31 @@ public class ReliefTests : IDisposable
         var sea = new ReliefGrid(9, 9);
         ReliefBrush.Stroke(sea, [(0, 0.5), (1, 0.5)], 1.6, new Brush(BrushMode.Paint, 0, 1, GroundKinds.Water, Detail: GroundKinds.SeaLevels));
         Assert.All(sea.Detail, d => Assert.Equal(0, GroundKinds.FlowOf(d)));
+    }
+
+    [Theory]
+    [InlineData(0.1, 0.2, 0.9, 0.7)]
+    [InlineData(0.9, 0.7, 0.1, 0.2)]
+    public void A_river_cut_into_level_ground_runs_one_way_from_the_first_end_drawn_to_the_last(double u0, double v0, double u1, double v1)
+    {
+        const double Width = 150, UnitsPerMetre = 0.0314;
+        const int Cells = 1025;
+        var g = new ReliefGrid(Cells, Cells);
+        Array.Fill(g.Kind, GroundKinds.Earth);
+        ReliefBrush.Band(g, [(u0, v0), (u1, v1)], 4.5, new Brush(BrushMode.Paint, 0, 1, GroundKinds.Water));
+        var cut = Earthworks.Shaped(g, [], Width, Width, UnitsPerMetre, Width);
+        Assert.True(cut.H.Max() - cut.H.Min() > 0);
+        var flow = GroundStreams.Flow(cut.Cols, cut.Rows, cut.H, GroundStreams.Waters(cut), Width / (Cells - 1) / UnitsPerMetre, Width / UnitsPerMetre, cut.Lies);
+        double toward = Math.Atan2(v1 - v0, u1 - u0);
+        var runs = Enumerable.Range(0, flow.Current.Length).Where(i => flow.Current[i] > GroundStreams.Still && Near(i)).ToList();
+        Assert.NotEmpty(runs);
+        Assert.All(runs, i => Assert.True(Math.Cos(flow.Heading[i] * 2 * Math.PI / GroundStreams.Headings - toward) > 0.9));
+
+        bool Near(int i)
+        {
+            double along = ((i % Cells / (Cells - 1.0) - u0) * (u1 - u0) + (i / Cells / (Cells - 1.0) - v0) * (v1 - v0)) / ((u1 - u0) * (u1 - u0) + (v1 - v0) * (v1 - v0));
+            return along is > 0.05 and < 0.95;
+        }
     }
 
     [Fact]
@@ -920,14 +945,14 @@ public class ReliefTests : IDisposable
     public void Edges_derived_in_a_window_match_the_whole_grid_around_the_box()
     {
         var g = Country();
-        var fields = GroundEdges.Derive(g.Cols, g.Rows, g.Kind);
+        var fields = GroundEdges.Derive(g.Cols, g.Rows, g.Kind, g.Hold);
         var box = new CellBox(70, 50, 95, 70);
         var changed = (byte[])g.Kind.Clone();
         for (int y = box.Y0; y <= box.Y1; y++)
             for (int x = box.X0; x <= box.X1; x++) changed[y * g.Cols + x] = GroundKinds.Water;
-        var wholeFields = GroundEdges.Derive(g.Cols, g.Rows, changed);
+        var wholeFields = GroundEdges.Derive(g.Cols, g.Rows, changed, g.Hold);
         var windowFields = (byte[])fields.Clone();
-        GroundEdges.Derive(g.Cols, g.Rows, changed, box, windowFields);
+        GroundEdges.Derive(g.Cols, g.Rows, changed, g.Hold, box, windowFields);
         var touched = box.Grow(GroundEdges.Reach).Clip(g.Cols, g.Rows);
         for (int y = touched.Y0; y <= touched.Y1; y++)
             for (int x = touched.X0; x <= touched.X1; x++)
@@ -955,18 +980,16 @@ public class ReliefTests : IDisposable
     {
         var g = new ReliefGrid(5, 3);
         for (int i = 0; i < g.H.Length; i++) g.H[i] = i * 0.01f;
-        g.Kind[7] = GroundKinds.Water;
-        g.Salt[7] = 9;
-        g.Detail[7] = 0x5A;
+        foreach (int i in new[] { 6, 7, 11, 12 }) (g.Kind[i], g.Salt[i], g.Detail[i]) = (GroundKinds.Water, 9, 0x5A);
         var fine = g.Finer();
         Assert.Equal((9, 5), (fine.Cols, fine.Rows));
         for (int y = 0; y < g.Rows; y++)
             for (int x = 0; x < g.Cols; x++) Assert.Equal(g.H[y * g.Cols + x], fine.H[2 * y * fine.Cols + 2 * x], 6);
         Assert.Equal((g.H[0] + g.H[1]) / 2, fine.H[1], 6);
         Assert.Equal((g.H[0] + g.H[1] + g.H[5] + g.H[6]) / 4, fine.H[fine.Cols + 1], 6);
-        Assert.Equal((GroundKinds.Water, (byte)9, (byte)0x5A), (fine.Kind[2 * fine.Cols + 4], fine.Salt[2 * fine.Cols + 4], fine.Detail[2 * fine.Cols + 4]));
+        Assert.Equal((GroundKinds.Water, (byte)9, (byte)0x5A), (fine.Kind[3 * fine.Cols + 3], fine.Salt[3 * fine.Cols + 3], fine.Detail[3 * fine.Cols + 3]));
         Assert.Equal(g.HeightAt(0.37, 0.61), fine.HeightAt(0.37, 0.61), 5);
-        Assert.Equal(4, fine.Kind.Count(k => k == GroundKinds.Water));
+        Assert.InRange(fine.Kind.Count(k => k == GroundKinds.Water), 8, 16);
     }
 
     [Fact]
@@ -981,7 +1004,7 @@ public class ReliefTests : IDisposable
                 bool wood = x > y;
                 (g.Kind[y * Side + x], g.Salt[y * Side + x], g.Detail[y * Side + x]) = wood ? (GroundKinds.Wood, WoodSalt, WoodDetail) : (GroundKinds.Grass, GrassSalt, GrassDetail);
             }
-        var fine = g.Finer(Times, edgesAsDrawn: true);
+        var fine = g.Finer(Times);
         int n = fine.Cols;
         double worst = 0;
         for (int y = Times * 2; y < n - Times * 2; y++)
@@ -1001,7 +1024,7 @@ public class ReliefTests : IDisposable
         var g = new ReliefGrid(Side, Side);
         Array.Fill(g.Kind, GroundKinds.Grass);
         for (int x = 0; x < Side; x++) g.Kind[Row * Side + x] = GroundKinds.Water;
-        var fine = g.Finer(Times, edgesAsDrawn: true);
+        var fine = g.Finer(Times);
         int n = fine.Cols;
         for (int x = Times * 2; x < n - Times * 2; x++)
         {
@@ -1023,7 +1046,7 @@ public class ReliefTests : IDisposable
                 bool wood = y * Run > x;
                 (g.Kind[y * Side + x], g.Salt[y * Side + x], g.Detail[y * Side + x]) = wood ? (GroundKinds.Wood, WoodSalt, WoodDetail) : (GroundKinds.Grass, GrassSalt, GrassDetail);
             }
-        var fine = g.Finer(Times, edgesAsDrawn: true);
+        var fine = g.Finer(Times);
         int n = fine.Cols;
         int First(int x) => Enumerable.Range(0, n).First(y => fine.Kind[y * n + x] == GroundKinds.Wood);
         int highest = 0;
@@ -1047,7 +1070,7 @@ public class ReliefTests : IDisposable
         var g = new ReliefGrid(Side, Side);
         Array.Fill(g.Kind, GroundKinds.Grass);
         for (int x = 0; x < Side; x++) (g.Kind[Row * Side + x], g.Salt[Row * Side + x], g.Detail[Row * Side + x]) = (GroundKinds.Water, Salt, Detail);
-        var fine = g.Finer(Times, edgesAsDrawn: true);
+        var fine = g.Finer(Times);
         int n = fine.Cols;
         for (int x = Times * 2; x < n - Times * 2; x++)
         {
@@ -1068,7 +1091,7 @@ public class ReliefTests : IDisposable
         Array.Fill(g.Kind, GroundKinds.Grass);
         for (int d = 0; d < Dashes; d++)
             for (int c = 0; c < DashCells; c++) g.Kind[(From + d) * Side + From + d * DashCells + c] = GroundKinds.Water;
-        var fine = g.Finer(times, edgesAsDrawn: true);
+        var fine = g.Finer(times);
         int n = fine.Cols;
         for (int d = 0; d < Dashes; d++)
         {
@@ -1089,7 +1112,7 @@ public class ReliefTests : IDisposable
         var fine = g.Finer(Times);
         int n = fine.Cols, top = Enumerable.Range(0, n).First(y => fine.Kind[y * n + Bump] == GroundKinds.Wood);
         fine.Kind[(top - 1) * n + Bump] = GroundKinds.Wood;
-        DrawnEdge.Widen(g.Kind, Side, Side, new GroundCells(fine.Kind, fine.Salt, fine.Detail), n, fine.Rows, Times, DrawnEdge.Weights(Times));
+        DrawnEdge.Widen(g.Held, Side, Side, fine.Held, new CellBox(0, 0, n - 1, fine.Rows - 1), Times);
         Assert.Equal(GroundKinds.Grass, fine.Kind[(top - 2) * n + Bump]);
         Assert.Equal(2, Enumerable.Range(0, n).Count(x => fine.Kind[(top - 1) * n + x] == GroundKinds.Wood));
     }
@@ -1106,7 +1129,7 @@ public class ReliefTests : IDisposable
         g.Aim(Rivers, order);
         ReliefBrush.Stroke(g, [(River / (double)(Side - 1), 0), (River / (double)(Side - 1), 1)], 1.2, new Brush(BrushMode.Paint, 0, 1, GroundKinds.Water));
         g.Settle(order, Rivers);
-        var fine = g.Finer(Times, edgesAsDrawn: true);
+        var fine = g.Finer(Times);
         var composed = fine.Copy();
         composed.Compose(order);
         Assert.True(fine.Kind.AsSpan().SequenceEqual(composed.Kind), "the finer ground is what its layers show");
@@ -1124,7 +1147,7 @@ public class ReliefTests : IDisposable
         Array.Fill(g.Kind, GroundKinds.Grass);
         for (int y = From; y < From + Across; y++)
             for (int x = From; x < From + Across; x++) g.Kind[y * Side + x] = GroundKinds.Field;
-        var fine = g.Finer(Times, edgesAsDrawn: true);
+        var fine = g.Finer(Times);
         int n = fine.Cols;
         var rows = Enumerable.Range(0, n).Select(y => Enumerable.Range(0, n).Count(x => fine.Kind[y * n + x] == GroundKinds.Field)).Where(c => c > 0).ToList();
         var cols = Enumerable.Range(0, n).Select(x => Enumerable.Range(0, n).Count(y => fine.Kind[y * n + x] == GroundKinds.Field)).Where(c => c > 0).ToList();

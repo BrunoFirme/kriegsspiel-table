@@ -77,6 +77,7 @@ public static class BuiltFromPaint
                 g.Kind[to] = g.Kind[from];
                 g.Salt[to] = g.Salt[from];
                 g.Detail[to] = g.Detail[from];
+                g.Hold[to] = GroundHold.Whole;
                 open.Enqueue(to);
             }
         }

@@ -265,7 +265,7 @@ sealed class GizmoPanel : HudPart
     {
         if (_measured == null || !GodotObject.IsInstanceValid(_measured)) return;
         var nodes = T.SelectedNodes.ToList();
-        var said = nodes.Count > 1 ? $"{nodes.Count} pieces" : nodes.Count == 1 ? OtherMeasure(nodes[0].Footprint.X, nodes[0].Footprint.Y)
+        var said = nodes.Count > 1 ? $"{nodes.Count} pieces" : nodes.Count == 1 ? OtherMeasure(nodes[0].Footprint.X, nodes[0].Footprint.Y, PieceStretch.HasHeight(nodes[0]) ? nodes[0].Thickness : null)
             : SheetPicked() is { } sheet ? OtherMeasure(sheet.Size.W, sheet.Size.H) : "";
         bool shown = said.Length > 0;
         if (_measured.Text != said) _measured.Text = said;
@@ -274,7 +274,7 @@ sealed class GizmoPanel : HudPart
         Panel.Fit();
     }
 
-    string OtherMeasure(double across, double deep) => InUnits ? Fmt.Measured(across, deep, S.View) ?? "" : Fmt.InUnits(across, deep);
+    string OtherMeasure(double across, double deep, double? tall = null) => InUnits ? Fmt.Measured(across, deep, S.View, tall) ?? "" : Fmt.InUnits(across, deep, tall);
 
     public void Sync()
     {

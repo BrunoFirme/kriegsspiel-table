@@ -23,7 +23,6 @@ public static class ReliefBrush
     public const double RisePerRadius = 0.15;
     const double PaintEdge = 0.85;
     const double SmoothReach = 0.25, HardestBrush = 0.95;
-    const double EdgeNudge = 1e-6;
 
     public static readonly string[] Tips = ["round", "square", "diamond"];
 
@@ -38,6 +37,7 @@ public static class ReliefBrush
 
     public static CellBox Dab(ReliefGrid g, double u, double v, double radiusCells, Brush b)
     {
+        if (b.Mode == BrushMode.Paint) return GroundStroke.Lay(g, [(u, v)], HalfPainted(radiusCells), b);
         double cx = u * (g.Cols - 1), cy = v * (g.Rows - 1);
         double r = Math.Max(0.75, radiusCells);
         int x0 = Math.Max(0, (int)Math.Floor(cx - r)), x1 = Math.Min(g.Cols - 1, (int)Math.Ceiling(cx + r));
@@ -68,9 +68,6 @@ public static class ReliefBrush
                     case BrushMode.Smooth:
                         g.H[i] += (before!.Mean(x, y) - g.H[i]) * fall * (float)Math.Clamp(b.Strength * 2, 0, 1);
                         break;
-                    case BrushMode.Paint:
-                        if (d <= PaintEdge && GroundScatter.Takes(x, y, b.Kind, b.Density)) Mark(g, i, b);
-                        break;
                 }
             }
         return new CellBox(x0, y0, x1, y1);
@@ -97,96 +94,14 @@ public static class ReliefBrush
         return 1 + Math.Max(1, (int)Math.Ceiling(Math.Sqrt(du * du + dv * dv) / Spacing(radiusCells)));
     }
 
-    static void Mark(ReliefGrid g, int i, Brush b)
-    {
-        byte laid = GroundKinds.Laid(g.Kind[i], b.Kind);
-        bool took = laid == b.Kind || laid == GroundKinds.Bridge;
-        if (g.Painting is { } layer)
-        {
-            if (!took) return;
-            bool cleared = laid == GroundKinds.None;
-            layer.Kind[i] = laid;
-            layer.Salt[i] = cleared ? (byte)0 : b.Salt;
-            layer.Detail[i] = cleared ? (byte)0 : b.Detail;
-            g.ComposeCell(i);
-            return;
-        }
-        g.Kind[i] = laid;
-        if (!took) return;
-        bool bare = laid == GroundKinds.None;
-        g.Salt[i] = bare ? (byte)0 : b.Salt;
-        g.Detail[i] = bare ? (byte)0 : b.Detail;
-    }
-
     public static CellBox Fill(ReliefGrid g, double u, double v, byte kind, double density) => Fill(g, u, v, new Brush(BrushMode.Paint, 0, 1, kind, Density: density));
 
-    public static CellBox Fill(ReliefGrid g, double u, double v, Brush b, Func<double, double, bool>? within = null)
-    {
-        int sx = (int)Math.Round(Math.Clamp(u, 0, 1) * (g.Cols - 1)), sy = (int)Math.Round(Math.Clamp(v, 0, 1) * (g.Rows - 1));
-        byte from = g.Kind[sy * g.Cols + sx];
-        var seen = new bool[g.Kind.Length];
-        var todo = new Stack<int>();
-        todo.Push(sy * g.Cols + sx);
-        seen[sy * g.Cols + sx] = true;
-        int x0 = sx, x1 = sx, y0 = sy, y1 = sy;
-        bool changed = false;
-        while (todo.Count > 0)
-        {
-            int i = todo.Pop(), x = i % g.Cols, y = i / g.Cols;
-            if (Lay(g, x, y, b)) changed = true;
-            x0 = Math.Min(x0, x);
-            x1 = Math.Max(x1, x);
-            y0 = Math.Min(y0, y);
-            y1 = Math.Max(y1, y);
-            if (x > 0) Visit(i - 1);
-            if (x < g.Cols - 1) Visit(i + 1);
-            if (y > 0) Visit(i - g.Cols);
-            if (y < g.Rows - 1) Visit(i + g.Cols);
-        }
-        return changed ? new CellBox(x0, y0, x1, y1) : CellBox.None;
-
-        void Visit(int n)
-        {
-            if (seen[n] || g.Kind[n] != from || within != null && !within(n % g.Cols / (g.Cols - 1.0), n / g.Cols / (g.Rows - 1.0))) return;
-            seen[n] = true;
-            todo.Push(n);
-        }
-    }
+    public static CellBox Fill(ReliefGrid g, double u, double v, Brush b, Func<double, double, bool>? within = null) => GroundStroke.Fill(g, u, v, b, within);
 
     public static CellBox Shape(ReliefGrid g, IReadOnlyList<(double u, double v)> outline, byte kind, double density) =>
         Shape(g, outline, new Brush(BrushMode.Paint, 0, 1, kind, Density: density));
 
-    public static CellBox Shape(ReliefGrid g, IReadOnlyList<(double u, double v)> outline, Brush b)
-    {
-        if (outline.Count < 3) return CellBox.None;
-        var pts = outline.Select(p => (x: p.u * (g.Cols - 1), y: p.v * (g.Rows - 1))).ToArray();
-        double top = pts.Min(p => p.y), bottom = pts.Max(p => p.y);
-        if (bottom - top <= 2 * EdgeNudge) return CellBox.None;
-        var box = CellBox.None;
-        var cross = new List<double>();
-        for (int y = Math.Max(0, (int)Math.Ceiling(top - EdgeNudge)); y <= Math.Min(g.Rows - 1, (int)Math.Floor(bottom + EdgeNudge)); y++)
-        {
-            double sy = Math.Clamp(y, top + EdgeNudge, bottom - EdgeNudge);
-            cross.Clear();
-            for (int i = 0, j = pts.Length - 1; i < pts.Length; j = i++)
-                if (pts[j].y > sy != pts[i].y > sy) cross.Add(pts[j].x + (sy - pts[j].y) / (pts[i].y - pts[j].y) * (pts[i].x - pts[j].x));
-            cross.Sort();
-            for (int k = 0; k + 1 < cross.Count; k += 2)
-                for (int x = Math.Max(0, (int)Math.Ceiling(cross[k] - EdgeNudge)); x <= Math.Min(g.Cols - 1, (int)Math.Floor(cross[k + 1] + EdgeNudge)); x++)
-                    if (Lay(g, x, y, b)) box = box.Union(new CellBox(x, y, x, y));
-        }
-        return box;
-    }
-
-    static bool Lay(ReliefGrid g, int x, int y, Brush b)
-    {
-        int i = y * g.Cols + x;
-        if (!GroundScatter.Takes(x, y, b.Kind, b.Density)) return false;
-        var held = g.Painting ?? new GroundCells(g.Kind, g.Salt, g.Detail);
-        byte kind = held.Kind[i], salt = held.Salt[i], detail = held.Detail[i];
-        Mark(g, i, b);
-        return held.Kind[i] != kind || held.Salt[i] != salt || held.Detail[i] != detail;
-    }
+    public static CellBox Shape(ReliefGrid g, IReadOnlyList<(double u, double v)> outline, Brush b) => GroundStroke.Shape(g, outline, b);
 
     public static double Falloff(double d, double hardness = 0)
     {
@@ -232,32 +147,26 @@ public static class ReliefBrush
     {
         var box = CellBox.None;
         if (points.Count == 0) return box;
+        if (b.Mode == BrushMode.Paint) return GroundStroke.Lay(g, points, HalfPainted(radiusCells), b);
         var level = b.Mode == BrushMode.Flatten && b.Level == null ? b with { Level = g.HeightAt(points[0].u, points[0].v) } : b;
-        double spacing = Spacing(radiusCells), run = b.Run, flowStep = Math.Max(1, radiusCells * FlowStepOfARadius);
-        bool flows = b.Mode == BrushMode.Paint && b.Kind == GroundKinds.Water && !GroundKinds.IsSea(b.Detail);
-        Brush At(double travelled) => flows ? level with { Detail = GroundKinds.Flowing(b.Detail, (int)(travelled / flowStep)) } : level;
+        double spacing = Spacing(radiusCells);
         var last = points[0];
-        box = box.Union(Dab(g, last.u, last.v, radiusCells, At(run)));
+        box = box.Union(Dab(g, last.u, last.v, radiusCells, level));
         for (int i = 1; i < points.Count; i++)
         {
             var p = points[i];
-            double length = Run(g, last, p);
-            int steps = Math.Max(1, (int)Math.Ceiling(length / spacing));
+            int steps = Math.Max(1, (int)Math.Ceiling(Run(g, last, p) / spacing));
             for (int k = 1; k <= steps; k++)
             {
                 double t = k / (double)steps;
-                box = box.Union(Dab(g, last.u + (p.u - last.u) * t, last.v + (p.v - last.v) * t, radiusCells, At(run + length * t)));
+                box = box.Union(Dab(g, last.u + (p.u - last.u) * t, last.v + (p.v - last.v) * t, radiusCells, level));
             }
-            run += length;
             last = p;
         }
         return box;
     }
 
-    const double FlowStepOfARadius = 0.5;
-
-    public const double LeastBandCells = 1.5;
-    const double NarrowestHalfBandCells = 0.75;
+    public const double LeastBandCells = 1;
 
     public static int TimesFiner(ReliefGrid g, double halfBandCells)
     {
@@ -266,36 +175,9 @@ public static class ReliefBrush
         return times;
     }
 
-    public static CellBox Band(ReliefGrid g, IReadOnlyList<(double u, double v)> points, double halfCells, Brush b)
-    {
-        if (points.Count == 0) return CellBox.None;
-        var pts = points.Select(p => (x: p.u * (g.Cols - 1), y: p.v * (g.Rows - 1))).ToList();
-        if (pts.Count == 1) pts.Add(pts[0]);
-        double half = Math.Max(NarrowestHalfBandCells, halfCells), flowStep = Math.Max(1, half * 2 * FlowStepOfARadius);
-        bool flows = b.Kind == GroundKinds.Water && !GroundKinds.IsSea(b.Detail);
-        var box = CellBox.None;
-        var laid = new HashSet<int>();
-        double run = 0;
-        for (int s = 0; s + 1 < pts.Count; s++)
-        {
-            var (ax, ay) = pts[s];
-            var (bx, by) = pts[s + 1];
-            double dx = bx - ax, dy = by - ay, length = Math.Sqrt(dx * dx + dy * dy);
-            int x0 = Math.Max(0, (int)Math.Floor(Math.Min(ax, bx) - half)), x1 = Math.Min(g.Cols - 1, (int)Math.Ceiling(Math.Max(ax, bx) + half));
-            int y0 = Math.Max(0, (int)Math.Floor(Math.Min(ay, by) - half)), y1 = Math.Min(g.Rows - 1, (int)Math.Ceiling(Math.Max(ay, by) + half));
-            for (int y = y0; y <= y1; y++)
-                for (int x = x0; x <= x1; x++)
-                {
-                    double t = length <= 0 ? 0 : Math.Clamp(((x - ax) * dx + (y - ay) * dy) / (length * length), 0, 1);
-                    double ox = x - (ax + dx * t), oy = y - (ay + dy * t);
-                    if (ox * ox + oy * oy > half * half || !laid.Add(y * g.Cols + x)) continue;
-                    var at = flows ? b with { Detail = GroundKinds.Flowing(b.Detail, (int)((run + length * t) / flowStep)) } : b;
-                    if (Lay(g, x, y, at)) box = box.Union(new CellBox(x, y, x, y));
-                }
-            run += length;
-        }
-        return box;
-    }
+    public static CellBox Band(ReliefGrid g, IReadOnlyList<(double u, double v)> points, double halfCells, Brush b) => GroundStroke.Lay(g, points, halfCells, b with { Tip = BrushTip.Round });
+
+    public static double HalfPainted(double radiusCells) => radiusCells * PaintEdge;
 
     public static double Run(ReliefGrid g, (double u, double v) from, (double u, double v) to)
     {

@@ -26,24 +26,20 @@ public class FortGroundsTests
     }
 
     [Fact]
-    public void Ground_made_finer_under_a_fort_keeps_every_painted_edge_cell_for_cell_as_the_sheet_holds_it()
+    public void Ground_made_finer_under_a_fort_keeps_every_painted_edge_where_the_sheet_draws_it()
     {
         var grid = Rolling();
         for (int i = 0; i < grid.Kind.Length; i++) grid.Kind[i] = i % GridSide > i / GridSide ? GroundKinds.Wood : GroundKinds.Grass;
         var fort = Forts.Lay(Site(grid), "s", new Spot(14, 44), 3.5, 2, 5, 1, 0);
         var laid = Laid(grid, [fort], null);
-        Assert.True(laid.Times >= DrawnEdge.FromTimes, $"the fort's ground is {laid.Times} times finer");
+        Assert.True(laid.Times > 1, $"the fort's ground is {laid.Times} times finer");
         Earthworks.Dug? dug = null;
         var shaped = Earthworks.Shaped(grid, laid, ref dug, false, Side, PerMetre, Side);
         Assert.Equal((GridSide - 1) * laid.Times + 1, shaped.Cols);
-        int moved = 0;
-        for (int y = 0; y < shaped.Rows; y++)
-            for (int x = 0; x < shaped.Cols; x++)
-            {
-                int nearest = Math.Min(GridSide - 1, (y + laid.Times / 2) / laid.Times) * GridSide + Math.Min(GridSide - 1, (x + laid.Times / 2) / laid.Times);
-                if (shaped.Kind[y * shaped.Cols + x] != grid.Kind[nearest]) moved++;
-            }
-        Assert.Equal(0, moved);
+        double worst = 0;
+        for (int y = laid.Times * 2; y < shaped.Rows - laid.Times * 2; y++)
+            worst = Math.Max(worst, Math.Abs(Enumerable.Range(0, shaped.Cols).First(x => shaped.Kind[y * shaped.Cols + x] == GroundKinds.Wood) - (y + laid.Times / 2.0)));
+        Assert.True(worst <= 1, $"the edge stays within a fine cell of the slant it was drawn on: {worst}");
         Earthworks.Redone(grid, laid, dug!, shaped, new CellBox(10, 10, 60, 60));
         Assert.True(shaped.Kind.AsSpan().SequenceEqual(grid.Finer(laid.Times).Kind), "ground redone under the fort is painted as before");
     }

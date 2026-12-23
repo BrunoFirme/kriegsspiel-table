@@ -13,7 +13,7 @@ public partial class ReliefSurface : Node3D
     const float PaintAbove = 0.003f;
     const float SeamProbe = 0.01f;
     const float ContourBlurUnits = 0.8f;
-    const int KindBytes = 3, DrawnAround = 2, UnderTheBrush = 6;
+    const int KindBytes = 4, DrawnAround = 2, UnderTheBrush = 6;
     static readonly Color Earth = new(0.42f, 0.33f, 0.24f);
     static Shader? _shader;
 
@@ -36,7 +36,7 @@ public partial class ReliefSurface : Node3D
     byte[]? _detailOf;
     bool _edgesBusy;
     int _edgesVersion;
-    (int Cols, int Rows, byte[] Kinds)? _edgesNext;
+    (int Cols, int Rows, byte[] Kinds, byte[] Holds)? _edgesNext;
     ReliefGrid? _grid;
     ImageTexture? _heightsTex;
     float[]? _heightsOf;
@@ -48,7 +48,7 @@ public partial class ReliefSurface : Node3D
     GroundFlow? _flow;
     bool _flowBusy;
     bool _flowAgain;
-    (int Cols, int Rows, float[] Soft, byte[] Kinds, double CellMetres, double MetresPerUnit)? _flowNext;
+    FlowFrom? _flowNext;
     float _cellWorld = 1;
     GroundTiles.Sheet? _tiles;
     ShaderMaterial? _bake;
@@ -274,7 +274,7 @@ public partial class ReliefSurface : Node3D
             for (int x = box.X0; x <= box.X1; x++)
             {
                 int i = y * grid.Cols + x;
-                kindsChanged |= _edgesOf![i] != grid.Kind[i] || _kindTexels![KindBytes * i + 1] != grid.Salt[i] || _kindTexels[KindBytes * i + 2] != grid.Detail[i];
+                kindsChanged |= Repainted(grid, i);
                 heightsChanged |= _heightsOf![i] != grid.H[i];
             }
         if (!kindsChanged && !heightsChanged) return true;
@@ -314,15 +314,26 @@ public partial class ReliefSurface : Node3D
         return box;
     }
 
-    bool Differs(ReliefGrid grid, int i) =>
-        _heightsOf![i] != grid.H[i] || _edgesOf![i] != grid.Kind[i] || _kindTexels![KindBytes * i + 1] != grid.Salt[i] || _kindTexels[KindBytes * i + 2] != grid.Detail[i];
+    bool Differs(ReliefGrid grid, int i) => _heightsOf![i] != grid.H[i] || Repainted(grid, i);
+
+    bool Repainted(ReliefGrid grid, int i) => _edgesOf![i] != grid.Kind[i] || _kindTexels![KindBytes * i + 2] != grid.Detail[i] || !SameTexel(grid, i);
+
+    bool SameTexel(ReliefGrid grid, int i) => _kindTexels![KindBytes * i + 1] == grid.Salt[i] && _kindTexels[KindBytes * i + 3] == grid.Hold[i];
+
+    void Texel(ReliefGrid grid, int i)
+    {
+        _kindTexels![KindBytes * i] = grid.Kind[i];
+        _kindTexels[KindBytes * i + 1] = grid.Salt[i];
+        _kindTexels[KindBytes * i + 2] = grid.Detail[i];
+        _kindTexels[KindBytes * i + 3] = grid.Hold[i];
+    }
 
     bool SameRow(ReliefGrid grid, int row, int cols)
     {
         if (!_heightsOf.AsSpan(row, cols).SequenceEqual(grid.H.AsSpan(row, cols)) || !_edgesOf.AsSpan(row, cols).SequenceEqual(grid.Kind.AsSpan(row, cols))) return false;
         if (!_detailOf.AsSpan(row, cols).SequenceEqual(grid.Detail.AsSpan(row, cols))) return false;
         for (int i = row; i < row + cols; i++)
-            if (_kindTexels![KindBytes * i + 1] != grid.Salt[i]) return false;
+            if (!SameTexel(grid, i)) return false;
         return true;
     }
 
@@ -358,14 +369,12 @@ public partial class ReliefSurface : Node3D
             {
                 int i = y * grid.Cols + x;
                 _edgesOf![i] = grid.Kind[i];
-                _kindTexels![KindBytes * i] = grid.Kind[i];
-                _kindTexels[KindBytes * i + 1] = grid.Salt[i];
-                _kindTexels[KindBytes * i + 2] = grid.Detail[i];
+                Texel(grid, i);
                 _detailOf![i] = grid.Detail[i];
             }
         _edgesVersion++;
-        GroundEdges.Derive(grid.Cols, grid.Rows, _edgesOf!, box, _fields!);
-        Upload(ref _kindsTex, grid.Cols, grid.Rows, _kindTexels!, Image.Format.Rgb8);
+        GroundEdges.Derive(grid.Cols, grid.Rows, _edgesOf!, grid.Hold, box, _fields!);
+        Upload(ref _kindsTex, grid.Cols, grid.Rows, _kindTexels!, Image.Format.Rgba8);
         Upload(ref _edgesTex, grid.Cols, grid.Rows, _fields!, Image.Format.Rg8);
         _tiles?.StaleUv(UvOf(box.Grow(GroundEdges.Reach), grid));
         _tiles?.StaleUv(UvOf(box.Grow(UnderTheBrush), grid), urgent: true);
@@ -405,7 +414,7 @@ public partial class ReliefSurface : Node3D
     {
         if (_flowBusy) { _flowAgain = true; return; }
         _flowKinds = GroundStreams.Waters(grid);
-        DeriveFlow(grid.Cols, grid.Rows, (float[])_soft!.Clone(), _flowKinds, _cellWorld / _unitsPerMetre, _heightsScale / _unitsPerMetre);
+        DeriveFlow(new FlowFrom(grid.Cols, grid.Rows, (float[])_soft!.Clone(), (float[])grid.Lies.Clone(), _flowKinds, _cellWorld / _unitsPerMetre, _heightsScale / _unitsPerMetre));
     }
 
     ShaderMaterial Tiled(SheetDef def, ReliefGrid grid, Transform3D sheetXf, float level, float scale, int step, Vector2 cells, bool paintedOnly)
@@ -484,7 +493,7 @@ public partial class ReliefSurface : Node3D
     {
         if (_kindTexels == null || _kindTexels.Length != grid.Salt.Length * KindBytes) return false;
         for (int i = 0; i < grid.Salt.Length; i++)
-            if (_kindTexels[KindBytes * i + 1] != grid.Salt[i]) return false;
+            if (!SameTexel(grid, i)) return false;
         return true;
     }
 
@@ -499,17 +508,18 @@ public partial class ReliefSurface : Node3D
         if (!sized)
         {
             UploadKinds(grid);
-            UploadEdges(grid.Cols, grid.Rows, GroundEdges.Derive(grid.Cols, grid.Rows, grid.Kind));
+            UploadEdges(grid.Cols, grid.Rows, GroundEdges.Derive(grid.Cols, grid.Rows, grid.Kind, grid.Hold));
             return true;
         }
         UploadKinds(grid);
         _edgesVersion++;
-        if (_edgesBusy) { _edgesNext = (grid.Cols, grid.Rows, (byte[])grid.Kind.Clone()); return true; }
-        DeriveEdges(grid.Cols, grid.Rows, (byte[])grid.Kind.Clone());
+        var (kinds, holds) = ((byte[])grid.Kind.Clone(), (byte[])grid.Hold.Clone());
+        if (_edgesBusy) _edgesNext = (grid.Cols, grid.Rows, kinds, holds);
+        else DeriveEdges(grid.Cols, grid.Rows, kinds, holds);
         return true;
     }
 
-    void DeriveEdges(int cols, int rows, byte[] kinds)
+    void DeriveEdges(int cols, int rows, byte[] kinds, byte[] holds)
     {
         _edgesBusy = true;
         int version = _edgesVersion;
@@ -517,7 +527,7 @@ public partial class ReliefSurface : Node3D
         {
             try
             {
-                var fields = GroundEdges.Derive(cols, rows, kinds);
+                var fields = GroundEdges.Derive(cols, rows, kinds, holds);
                 Callable.From(() => EdgesDerived(cols, rows, version, fields)).CallDeferred();
             }
             catch (Exception e)
@@ -534,7 +544,7 @@ public partial class ReliefSurface : Node3D
         if (_edgesNext is { } next)
         {
             _edgesNext = null;
-            DeriveEdges(next.Cols, next.Rows, next.Kinds);
+            DeriveEdges(next.Cols, next.Rows, next.Kinds, next.Holds);
         }
         if (fields == null || version != _edgesVersion || !GodotObject.IsInstanceValid(this) || _grid == null || _grid.Cols != cols || _grid.Rows != rows) return;
         UploadEdges(cols, rows, fields);
@@ -544,14 +554,8 @@ public partial class ReliefSurface : Node3D
     void UploadKinds(ReliefGrid grid)
     {
         if (_kindTexels == null || _kindTexels.Length != grid.Kind.Length * KindBytes) _kindTexels = new byte[grid.Kind.Length * KindBytes];
-        var texels = _kindTexels;
-        for (int i = 0; i < grid.Kind.Length; i++)
-        {
-            texels[KindBytes * i] = grid.Kind[i];
-            texels[KindBytes * i + 1] = grid.Salt[i];
-            texels[KindBytes * i + 2] = grid.Detail[i];
-        }
-        Upload(ref _kindsTex, grid.Cols, grid.Rows, texels, Image.Format.Rgb8);
+        for (int i = 0; i < grid.Kind.Length; i++) Texel(grid, i);
+        Upload(ref _kindsTex, grid.Cols, grid.Rows, _kindTexels, Image.Format.Rgba8);
     }
 
     void UploadEdges(int cols, int rows, byte[] fields)
@@ -610,22 +614,24 @@ public partial class ReliefSurface : Node3D
         _flowKinds = GroundStreams.Waters(grid);
         soft ??= _soft is { } kept && kept.Length == grid.H.Length ? kept : GroundHeights.Blurred(grid, blur);
         _soft = soft;
-        double cellMetres = _cellWorld / _unitsPerMetre, metresPerUnit = scale / _unitsPerMetre;
+        var from = new FlowFrom(grid.Cols, grid.Rows, (float[])soft.Clone(), (float[])grid.Lies.Clone(), _flowKinds, _cellWorld / _unitsPerMetre, scale / _unitsPerMetre);
         if (heightsChanged) UploadHeights(grid.Cols, grid.Rows);
-        if (_flowBusy) { _flowNext = (grid.Cols, grid.Rows, (float[])soft.Clone(), _flowKinds, cellMetres, metresPerUnit); return heightsChanged; }
-        DeriveFlow(grid.Cols, grid.Rows, (float[])soft.Clone(), _flowKinds, cellMetres, metresPerUnit);
+        if (_flowBusy) { _flowNext = from; return heightsChanged; }
+        DeriveFlow(from);
         return heightsChanged;
     }
 
-    void DeriveFlow(int cols, int rows, float[] soft, byte[] kinds, double cellMetres, double metresPerUnit)
+    sealed record FlowFrom(int Cols, int Rows, float[] Soft, float[] Natural, byte[] Kinds, double CellMetres, double MetresPerUnit);
+
+    void DeriveFlow(FlowFrom from)
     {
         _flowBusy = true;
         Task.Run(() =>
         {
             GroundFlow? flow = null;
-            try { flow = GroundStreams.Flow(cols, rows, soft, kinds, cellMetres, metresPerUnit); }
+            try { flow = GroundStreams.Flow(from.Cols, from.Rows, from.Soft, from.Kinds, from.CellMetres, from.MetresPerUnit, from.Natural); }
             catch (Exception e) { if (!Assets.Quitting) GD.PrintErr("[relief] deriving the water's flow: " + e.Message); }
-            if (!Assets.Quitting) Callable.From(() => FlowDerived(cols, rows, flow)).CallDeferred();
+            if (!Assets.Quitting) Callable.From(() => FlowDerived(from.Cols, from.Rows, flow)).CallDeferred();
         });
     }
 
@@ -637,7 +643,7 @@ public partial class ReliefSurface : Node3D
         {
             _flowNext = null;
             _flowAgain = false;
-            DeriveFlow(next.Cols, next.Rows, next.Soft, next.Kinds, next.CellMetres, next.MetresPerUnit);
+            DeriveFlow(next);
         }
         else if (_flowAgain && _grid != null && _unitsPerMetre > 0)
         {

@@ -10,6 +10,7 @@ public sealed class ReliefIndex
     public List<string> Ground { get; set; } = new();
     public List<string>? Seeds { get; set; }
     public List<string>? Details { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? Holds { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<LayerChunks>? Layers { get; set; }
 }
 
@@ -19,27 +20,46 @@ public sealed class LayerChunks
     public List<string> Ground { get; set; } = new();
     public List<string> Seeds { get; set; } = new();
     public List<string> Details { get; set; } = new();
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? Holds { get; set; }
 }
 
 public sealed class GroundCells
 {
-    public readonly byte[] Kind, Salt, Detail;
+    public readonly byte[] Kind, Salt, Detail, Hold;
 
     public GroundCells(int cells)
     {
         Kind = new byte[cells];
         Salt = new byte[cells];
         Detail = new byte[cells];
+        Hold = new byte[cells];
     }
 
-    public GroundCells(byte[] kind, byte[] salt, byte[] detail)
+    GroundCells(byte[] kind, byte[] salt, byte[] detail, byte[] hold)
     {
         Kind = kind;
         Salt = salt;
         Detail = detail;
+        Hold = hold;
     }
 
-    public GroundCells Copy() => new((byte[])Kind.Clone(), (byte[])Salt.Clone(), (byte[])Detail.Clone());
+    public GroundCells Copy() => new((byte[])Kind.Clone(), (byte[])Salt.Clone(), (byte[])Detail.Clone(), (byte[])Hold.Clone());
+
+    public void Take(GroundCells from, int at, int count)
+    {
+        Array.Copy(from.Kind, at, Kind, at, count);
+        Array.Copy(from.Salt, at, Salt, at, count);
+        Array.Copy(from.Detail, at, Detail, at, count);
+        Array.Copy(from.Hold, at, Hold, at, count);
+    }
+
+    public void Clear()
+    {
+        Array.Clear(Kind);
+        Array.Clear(Salt);
+        Array.Clear(Detail);
+        Array.Clear(Hold);
+    }
 
     public bool Bare => Kind.AsSpan().IndexOfAnyExcept(GroundKinds.None) < 0;
 }
@@ -221,8 +241,15 @@ public sealed class ReliefGrid
     public readonly byte[] Kind;
     public readonly byte[] Salt;
     public readonly byte[] Detail;
+    public readonly byte[] Hold;
+
+    readonly GroundCells _shown;
+
+    public GroundCells Held => Painting ?? _shown;
 
     public bool Worked { get; set; }
+    public float[]? Natural { get; set; }
+    public float[] Lies => Natural ?? H;
 
     public Dictionary<string, GroundCells>? Layers { get; private set; }
 
@@ -236,9 +263,8 @@ public sealed class ReliefGrid
         Cols = cols;
         Rows = rows;
         H = new float[cols * rows];
-        Kind = new byte[cols * rows];
-        Salt = new byte[cols * rows];
-        Detail = new byte[cols * rows];
+        _shown = new GroundCells(cols * rows);
+        (Kind, Salt, Detail, Hold) = (_shown.Kind, _shown.Salt, _shown.Detail, _shown.Hold);
     }
 
     public static ReliefGrid Flat(double width, double height, int finer = 1)
@@ -252,63 +278,41 @@ public sealed class ReliefGrid
 
     public bool CanBeFiner(int times = 2) => (Cols - 1) * times + 1 <= MaxSide && (Rows - 1) * times + 1 <= MaxSide;
 
-    public ReliefGrid Finer(int times = 2, bool edgesAsDrawn = false)
+    public ReliefGrid Finer(int times = 2)
     {
         var fine = new ReliefGrid((Cols - 1) * times + 1, (Rows - 1) * times + 1);
-        var votes = edgesAsDrawn && times >= DrawnEdge.FromTimes ? DrawnEdge.Weights(times) : null;
-        FinerInto(fine, times, new CellBox(0, 0, fine.Cols - 1, fine.Rows - 1), votes);
-        if (votes != null) fine.KeepDrawn(this, times, votes);
+        FinerInto(fine, times, new CellBox(0, 0, fine.Cols - 1, fine.Rows - 1));
         return fine;
     }
 
-    public void FinerInto(ReliefGrid fine, int times, CellBox box) => FinerInto(fine, times, box, null);
-
-    void KeepDrawn(ReliefGrid coarse, int times, double[] votes)
+    public void FinerInto(ReliefGrid fine, int times, CellBox box)
     {
-        if (coarse.Layers == null)
-        {
-            DrawnEdge.Widen(coarse.Kind, coarse.Cols, coarse.Rows, new GroundCells(Kind, Salt, Detail), Cols, Rows, times, votes);
-            return;
-        }
-        foreach (var (id, cells) in coarse.Layers) DrawnEdge.Widen(cells.Kind, coarse.Cols, coarse.Rows, Cells(id), Cols, Rows, times, votes);
-        for (int i = 0; i < Kind.Length; i++) ComposeCell(i);
-    }
-
-    void FinerInto(ReliefGrid fine, int times, CellBox box, double[]? votes)
-    {
-        if (Layers != null)
-        {
-            fine.Layered();
-            fine.Order = Order;
-        }
         for (int y = box.Y0; y <= box.Y1; y++)
             for (int x = box.X0; x <= box.X1; x++)
-            {
-                int i = y * fine.Cols + x, nearest = Math.Min(Rows - 1, (y + times / 2) / times) * Cols + Math.Min(Cols - 1, (x + times / 2) / times);
-                fine.H[i] = times == 1 ? H[nearest] : HeightAt(x / (double)(fine.Cols - 1), y / (double)(fine.Rows - 1));
-                int from = votes == null || Layers != null ? nearest : DrawnEdge.Source(Kind, Cols, Rows, x, y, times, votes, nearest);
-                fine.Kind[i] = Kind[from];
-                fine.Salt[i] = Salt[from];
-                fine.Detail[i] = Detail[from];
-                if (Layers == null) continue;
-                foreach (var (id, cells) in Layers)
-                {
-                    var into = fine.Cells(id);
-                    int own = votes == null ? nearest : DrawnEdge.Source(cells.Kind, Cols, Rows, x, y, times, votes, nearest);
-                    into.Kind[i] = cells.Kind[own];
-                    into.Salt[i] = cells.Salt[own];
-                    into.Detail[i] = cells.Detail[own];
-                }
-            }
+                fine.H[y * fine.Cols + x] = times == 1 ? H[y * Cols + x] : HeightAt(x / (double)(fine.Cols - 1), y / (double)(fine.Rows - 1));
+        if (Layers == null)
+        {
+            Refine(_shown, fine, fine._shown, times, box);
+            return;
+        }
+        fine.Layered();
+        fine.Order = Order;
+        foreach (var (id, cells) in Layers) Refine(cells, fine, fine.Cells(id), times, box);
+        for (int y = box.Y0; y <= box.Y1; y++)
+            for (int x = box.X0; x <= box.X1; x++) fine.ComposeCell(y * fine.Cols + x);
+    }
+
+    void Refine(GroundCells cells, ReliefGrid fine, GroundCells into, int times, CellBox box)
+    {
+        if (times > 1) DrawnEdge.Refine(cells, Cols, Rows, into, fine.Cols, fine.Rows, times, box);
+        else for (int y = box.Y0; y <= box.Y1; y++) into.Take(cells, y * Cols + box.X0, box.Width);
     }
 
     public ReliefGrid Copy()
     {
         var c = new ReliefGrid(Cols, Rows);
         Array.Copy(H, c.H, H.Length);
-        Array.Copy(Kind, c.Kind, Kind.Length);
-        Array.Copy(Salt, c.Salt, Salt.Length);
-        Array.Copy(Detail, c.Detail, Detail.Length);
+        c._shown.Take(_shown, 0, Kind.Length);
         c.Order = Order;
         if (Layers != null) c.Layers = Layers.ToDictionary(l => l.Key, l => l.Value.Copy());
         return c;
@@ -320,24 +324,20 @@ public sealed class ReliefGrid
         var b = box.Clip(Cols, Rows);
         if (b.Empty) return;
         if (from.Layers != null) Layered();
-        var theirs = from.Layers ?? new Dictionary<string, GroundCells> { [GroundLayerDef.BaseId] = new(from.Kind, from.Salt, from.Detail) };
+        var theirs = from.Layers ?? new Dictionary<string, GroundCells> { [GroundLayerDef.BaseId] = from._shown };
         for (int y = b.Y0; y <= b.Y1; y++)
         {
             int at = y * Cols + b.X0;
             Array.Copy(from.H, at, H, at, b.Width);
-            Array.Copy(from.Kind, at, Kind, at, b.Width);
-            Array.Copy(from.Salt, at, Salt, at, b.Width);
-            Array.Copy(from.Detail, at, Detail, at, b.Width);
+            _shown.Take(from._shown, at, b.Width);
             if (Layers == null) continue;
             foreach (var (id, mine) in Layers)
-                if (!theirs.ContainsKey(id)) Array.Clear(mine.Kind, at, b.Width);
-            foreach (var (id, cells) in theirs)
-            {
-                var into = Cells(id);
-                Array.Copy(cells.Kind, at, into.Kind, at, b.Width);
-                Array.Copy(cells.Salt, at, into.Salt, at, b.Width);
-                Array.Copy(cells.Detail, at, into.Detail, at, b.Width);
-            }
+                if (!theirs.ContainsKey(id))
+                {
+                    Array.Clear(mine.Kind, at, b.Width);
+                    Array.Clear(mine.Hold, at, b.Width);
+                }
+            foreach (var (id, cells) in theirs) Cells(id).Take(cells, at, b.Width);
         }
     }
 
@@ -351,7 +351,7 @@ public sealed class ReliefGrid
     public void Layered()
     {
         if (Layers != null) return;
-        Layers = new() { [GroundLayerDef.BaseId] = new GroundCells((byte[])Kind.Clone(), (byte[])Salt.Clone(), (byte[])Detail.Clone()) };
+        Layers = new() { [GroundLayerDef.BaseId] = _shown.Copy() };
     }
 
     public void Aim(string layer, IReadOnlyList<string> order)
@@ -377,16 +377,8 @@ public sealed class ReliefGrid
 
     public void ComposeCell(int i)
     {
-        if (Showing(i) is { } cells)
-        {
-            Kind[i] = cells.Kind[i];
-            Salt[i] = cells.Salt[i];
-            Detail[i] = cells.Detail[i];
-            return;
-        }
-        Kind[i] = GroundKinds.None;
-        Salt[i] = 0;
-        Detail[i] = 0;
+        var shows = Showing(i, out byte hold);
+        (Kind[i], Salt[i], Detail[i], Hold[i]) = shows == null ? (GroundKinds.None, (byte)0, (byte)0, hold) : (shows.Kind[i], shows.Salt[i], shows.Detail[i], hold);
     }
 
     public void Fold(string into)
@@ -395,8 +387,12 @@ public sealed class ReliefGrid
         for (int i = 0; i < Kind.Length; i++)
         {
             byte kind = Kind[i], salt = Salt[i], detail = Detail[i];
-            var shows = Showing(i);
-            if (shows == null ? kind == GroundKinds.None : shows.Kind[i] == kind && shows.Salt[i] == salt && shows.Detail[i] == detail) continue;
+            var shows = Showing(i, out byte hold);
+            if (shows == null ? kind == GroundKinds.None : shows.Kind[i] == kind && shows.Salt[i] == salt && shows.Detail[i] == detail)
+            {
+                if (hold != Hold[i]) (shows ?? Cells(into)).Hold[i] = Hold[i];
+                continue;
+            }
             if (kind == GroundKinds.None)
             {
                 foreach (var cells in Layers.Values) cells.Kind[i] = GroundKinds.None;
@@ -406,13 +402,19 @@ public sealed class ReliefGrid
             target.Kind[i] = kind;
             target.Salt[i] = salt;
             target.Detail[i] = detail;
+            target.Hold[i] = Hold[i];
         }
     }
 
-    GroundCells? Showing(int i)
+    GroundCells? Showing(int i, out byte hold)
     {
+        hold = GroundHold.Whole;
         foreach (var id in Order)
-            if (Layers!.TryGetValue(id, out var cells) && cells.Kind[i] != GroundKinds.None) return cells;
+        {
+            if (!Layers!.TryGetValue(id, out var cells)) continue;
+            hold = GroundHold.Least(hold, cells.Hold[i]);
+            if (cells.Kind[i] != GroundKinds.None) return cells;
+        }
         return null;
     }
 
@@ -423,20 +425,13 @@ public sealed class ReliefGrid
         if (Layers == null)
         {
             Order = order;
-            if (!order.Contains(GroundLayerDef.BaseId)) Bared();
+            if (!order.Contains(GroundLayerDef.BaseId)) _shown.Clear();
             return;
         }
         foreach (var gone in Layers.Keys.Where(id => !order.Contains(id)).ToList()) Layers.Remove(gone);
         foreach (var bare in Layers.Where(l => l.Key != GroundLayerDef.BaseId && l.Value.Bare).Select(l => l.Key).ToList()) Layers.Remove(bare);
         Compose(order);
         if (Layers.Count == 1 && Layers.ContainsKey(GroundLayerDef.BaseId) && order.Contains(GroundLayerDef.BaseId)) Layers = null;
-    }
-
-    void Bared()
-    {
-        Array.Clear(Kind);
-        Array.Clear(Salt);
-        Array.Clear(Detail);
     }
 
     public bool PaintedOn(string layer) => Layers is { } layers ? layers.TryGetValue(layer, out var cells) && !cells.Bare : layer == GroundLayerDef.BaseId && Painted;
@@ -484,7 +479,8 @@ public static class ReliefFiles
         new[] { HeaderRel(sha) }.Concat(Chunks(index).Where(c => c.Length > 0).Distinct().Select(ChunkRel));
 
     static IEnumerable<string> Chunks(ReliefIndex index) =>
-        index.Heights.Concat(index.Ground).Concat(index.Seeds ?? new()).Concat(index.Details ?? new()).Concat((index.Layers ?? []).SelectMany(l => l.Ground.Concat(l.Seeds).Concat(l.Details)));
+        index.Heights.Concat(index.Ground).Concat(index.Seeds ?? new()).Concat(index.Details ?? new()).Concat(index.Holds ?? new())
+            .Concat((index.Layers ?? []).SelectMany(l => l.Ground.Concat(l.Seeds).Concat(l.Details).Concat(l.Holds ?? new())));
 
     public static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
@@ -494,6 +490,7 @@ public static class ReliefFiles
         var index = new ReliefIndex { Cols = g.Cols, Rows = g.Rows };
         var seeds = new List<string>();
         var details = new List<string>();
+        var holds = new List<string>();
         for (int cy = 0; cy < g.ChunksDown; cy++)
             for (int cx = 0; cx < g.ChunksAcross; cx++)
             {
@@ -501,9 +498,11 @@ public static class ReliefFiles
                 index.Ground.Add(Put(packageDir, ByteChunk(g, g.Kind, cx, cy), written));
                 seeds.Add(Put(packageDir, ByteChunk(g, g.Salt, cx, cy), written));
                 details.Add(Put(packageDir, ByteChunk(g, g.Detail, cx, cy), written));
+                holds.Add(Put(packageDir, ByteChunk(g, g.Hold, cx, cy), written));
             }
         if (seeds.Any(c => c.Length > 0)) index.Seeds = seeds;
         if (details.Any(c => c.Length > 0)) index.Details = details;
+        if (holds.Any(c => c.Length > 0)) index.Holds = holds;
         if (g.Layers is { } layers)
             index.Layers = g.Order.Where(layers.ContainsKey).Concat(layers.Keys.Where(id => !g.Order.Contains(id)).Order(StringComparer.Ordinal))
                 .Select(id => LayerOf(packageDir, g, id, layers[id], written)).ToList();
@@ -517,13 +516,16 @@ public static class ReliefFiles
     static LayerChunks LayerOf(string packageDir, ReliefGrid g, string id, GroundCells cells, List<string> written)
     {
         var chunks = new LayerChunks { Id = id };
+        var holds = new List<string>();
         for (int cy = 0; cy < g.ChunksDown; cy++)
             for (int cx = 0; cx < g.ChunksAcross; cx++)
             {
                 chunks.Ground.Add(Put(packageDir, ByteChunk(g, cells.Kind, cx, cy), written));
                 chunks.Seeds.Add(Put(packageDir, ByteChunk(g, cells.Salt, cx, cy), written));
                 chunks.Details.Add(Put(packageDir, ByteChunk(g, cells.Detail, cx, cy), written));
+                holds.Add(Put(packageDir, ByteChunk(g, cells.Hold, cx, cy), written));
             }
+        if (holds.Any(c => c.Length > 0)) chunks.Holds = holds;
         return chunks;
     }
 
@@ -573,9 +575,10 @@ public static class ReliefFiles
     {
         var index = Json.Load<ReliefIndex>(headerPath);
         int chunks = ((index.Cols + ReliefGrid.Chunk - 1) / ReliefGrid.Chunk) * ((index.Rows + ReliefGrid.Chunk - 1) / ReliefGrid.Chunk);
-        if (index.Heights.Count != chunks || index.Ground.Count != chunks || (index.Seeds?.Count ?? chunks) != chunks || (index.Details?.Count ?? chunks) != chunks)
+        bool Fits(List<string>? of) => (of?.Count ?? chunks) == chunks;
+        if (index.Heights.Count != chunks || index.Ground.Count != chunks || !Fits(index.Seeds) || !Fits(index.Details) || !Fits(index.Holds))
             throw new InvalidDataException("the relief's chunk list does not match its size");
-        if (index.Layers is { } layers && (layers.Any(l => l.Ground.Count != chunks || l.Seeds.Count != chunks || l.Details.Count != chunks || !GroundLayerDef.FitId(l.Id))
+        if (index.Layers is { } layers && (layers.Any(l => l.Ground.Count != chunks || l.Seeds.Count != chunks || l.Details.Count != chunks || !Fits(l.Holds) || !GroundLayerDef.FitId(l.Id))
             || layers.Select(l => l.Id).Distinct().Count() != layers.Count))
             throw new InvalidDataException("the relief's ground layers do not match its size");
         if (Chunks(index).Any(c => c.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(c, "^[0-9a-f]{64}$"))) throw new InvalidDataException("the relief names a chunk wrongly");
@@ -593,6 +596,7 @@ public static class ReliefFiles
                 if (index.Ground[i].Length > 0) ReadBytes(g, g.Kind, cx, cy, Chunk(index.Ground[i], chunkPath, ReliefGrid.Chunk * ReliefGrid.Chunk), (byte)(GroundKinds.All.Count - 1));
                 if (index.Seeds is { } seeds && seeds[i].Length > 0) ReadBytes(g, g.Salt, cx, cy, Chunk(seeds[i], chunkPath, ReliefGrid.Chunk * ReliefGrid.Chunk), byte.MaxValue);
                 if (index.Details is { } details && details[i].Length > 0) ReadBytes(g, g.Detail, cx, cy, Chunk(details[i], chunkPath, ReliefGrid.Chunk * ReliefGrid.Chunk), byte.MaxValue);
+                if (index.Holds is { } holds && holds[i].Length > 0) ReadBytes(g, g.Hold, cx, cy, Chunk(holds[i], chunkPath, ReliefGrid.Chunk * ReliefGrid.Chunk), byte.MaxValue);
             }
         if (index.Details == null)
             for (int c = 0; c < g.Detail.Length; c++) g.Detail[c] = GroundKinds.DefaultLevels(g.Kind[c]);
@@ -606,9 +610,7 @@ public static class ReliefFiles
         foreach (var layer in layers)
         {
             var cells = g.Cells(layer.Id);
-            Array.Clear(cells.Kind);
-            Array.Clear(cells.Salt);
-            Array.Clear(cells.Detail);
+            cells.Clear();
             int i = 0;
             for (int cy = 0; cy < g.ChunksDown; cy++)
                 for (int cx = 0; cx < g.ChunksAcross; cx++, i++)
@@ -616,6 +618,7 @@ public static class ReliefFiles
                     if (layer.Ground[i].Length > 0) ReadBytes(g, cells.Kind, cx, cy, Chunk(layer.Ground[i], chunkPath, Size), (byte)(GroundKinds.All.Count - 1));
                     if (layer.Seeds[i].Length > 0) ReadBytes(g, cells.Salt, cx, cy, Chunk(layer.Seeds[i], chunkPath, Size), byte.MaxValue);
                     if (layer.Details[i].Length > 0) ReadBytes(g, cells.Detail, cx, cy, Chunk(layer.Details[i], chunkPath, Size), byte.MaxValue);
+                    if (layer.Holds is { } holds && holds[i].Length > 0) ReadBytes(g, cells.Hold, cx, cy, Chunk(holds[i], chunkPath, Size), byte.MaxValue);
                 }
         }
         if (layers.All(l => l.Id != GroundLayerDef.BaseId)) g.Layers!.Remove(GroundLayerDef.BaseId);

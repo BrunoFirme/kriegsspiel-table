@@ -520,13 +520,17 @@ public sealed class Calibration
         return value.ToString(format, System.Globalization.CultureInfo.InvariantCulture) + " " + sign;
     }
 
-    public string DescribeSize(double w, double h, GridDef? grid = null)
+    public string DescribeSize(double w, double h, GridDef? grid = null, double? tall = null)
     {
+        const double Low = 10;
+        const string Fine = "0.##";
         var c = System.Globalization.CultureInfo.InvariantCulture;
         var (across, format, sign) = Read(w, grid);
         var (down, _, _) = Read(h, grid);
-        if (sign == TableUnit) return string.Format(c, "{0:0.#} × {1:0.#} u", w, h);
-        return across.ToString(format, c) + " × " + down.ToString(format, c) + " " + sign;
+        var up = tall is { } t ? Read(t, grid).Value : 0;
+        var stands = tall == null ? "" : " × " + up.ToString(up < Low ? Fine : format, c);
+        if (sign == TableUnit) return string.Format(c, "{0:0.#} × {1:0.#}{2} u", w, h, stands);
+        return across.ToString(format, c) + " × " + down.ToString(format, c) + stands + " " + sign;
     }
 }
 

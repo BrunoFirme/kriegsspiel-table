@@ -570,6 +570,7 @@ public static class Earthworks
         shaped.Worked = laid is { Fine: true };
         if (!kept || dug == null || dug.Cut.Length != shaped.H.Length) dug = Dig(shaped, laid, fullWidth, unitsPerMetre, heightScale);
         if (dug == null) return grid;
+        shaped.Natural = shaped.H.Length == grid.H.Length ? grid.H : (float[])shaped.H.Clone();
         for (int i = 0; i < shaped.H.Length; i++) shaped.H[i] = Math.Max(0, shaped.H[i] + dug.Lift + dug.Cut[i] + (laid?.Raised[i] ?? 0));
         return shaped;
     }
@@ -579,10 +580,12 @@ public static class Earthworks
         int times = (shaped.Cols - 1) / Math.Max(1, grid.Cols - 1);
         var box = new CellBox((touched.X0 - 1) * times, (touched.Y0 - 1) * times, (touched.X1 + 1) * times, (touched.Y1 + 1) * times).Clip(shaped.Cols, shaped.Rows);
         grid.FinerInto(shaped, times, box);
+        if (times == 1) shaped.Natural = grid.H;
         for (int y = box.Y0; y <= box.Y1; y++)
             for (int x = box.X0; x <= box.X1; x++)
             {
                 int i = y * shaped.Cols + x;
+                if (times > 1 && shaped.Natural is { } lies) lies[i] = shaped.H[i];
                 shaped.H[i] = Math.Max(0, shaped.H[i] + dug.Lift + dug.Cut[i] + (laid?.Raised[i] ?? 0));
             }
     }

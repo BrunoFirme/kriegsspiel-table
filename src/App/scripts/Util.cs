@@ -100,14 +100,15 @@ public static class Fmt
 
     public static string Distance(double units, GameState view) => view.Calibration.Describe(units, view.Grid);
 
-    public static string? Measured(double across, double deep, GameState view)
+    public static string? Measured(double across, double deep, GameState view, double? tall = null)
     {
         const string TableUnits = " u";
-        var measured = view.Calibration.DescribeSize(across, deep, view.Grid);
+        var measured = view.Calibration.DescribeSize(across, deep, view.Grid, tall);
         return measured.EndsWith(TableUnits, StringComparison.Ordinal) ? null : measured;
     }
 
-    public static string InUnits(double across, double deep) => string.Format(CultureInfo.InvariantCulture, "{0:0.##} × {1:0.##} u", across, deep);
+    public static string InUnits(double across, double deep, double? tall = null) =>
+        string.Format(CultureInfo.InvariantCulture, tall == null ? "{0:0.##} × {1:0.##} u" : "{0:0.##} × {1:0.##} × {2:0.##} u", across, deep, tall);
 
     public static string Footprint(double across, double deep, GameState view)
     {

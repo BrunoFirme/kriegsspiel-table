@@ -58,12 +58,12 @@ public class GroundPaintTests
         const int side = 40;
         var kinds = Kinds(side, side, Field);
         Square(kinds, side, 30, 0, 34, 4, GroundKinds.Water);
-        var fields = GroundEdges.Derive(side, side, kinds);
+        var fields = GroundEdges.Derive(side, side, kinds, new byte[side * side]);
         int c = GroundEdges.Channels;
         Assert.Equal((int)Math.Round(2.5 * GroundEdges.FieldStepsPerCell), fields[(2 * side + 28) * c + 1]);
         Assert.Equal(GroundEdges.FieldStepsPerCell / 2, fields[(2 * side + 31) * c + 1]);
         Assert.Equal(GroundEdges.StepsPerCell / 2, fields[(2 * side + 30) * c]);
-        var dry = GroundEdges.Derive(side, side, Kinds(side, side, Field));
+        var dry = GroundEdges.Derive(side, side, Kinds(side, side, Field), new byte[side * side]);
         Assert.All(Enumerable.Range(0, side * side), i => Assert.Equal(GroundEdges.Far, dry[i * c + 1]));
     }
 
@@ -79,10 +79,10 @@ public class GroundPaintTests
             int x = rng.Next(side - 12), y = rng.Next(side - 12);
             Square(kinds, side, x, y, x + rng.Next(2, 12), y + rng.Next(2, 12), palette[rng.Next(palette.Length)]);
         }
-        var fields = GroundEdges.Derive(side, side, kinds);
+        var fields = GroundEdges.Derive(side, side, kinds, new byte[side * side]);
         var box = new CellBox(140, 140, 160, 160);
         var partFields = new byte[fields.Length];
-        GroundEdges.Derive(side, side, kinds, box, partFields);
+        GroundEdges.Derive(side, side, kinds, new byte[side * side], box, partFields);
         var inner = box.Grow(GroundEdges.Reach).Clip(side, side);
         for (int y = inner.Y0; y <= inner.Y1; y++)
             for (int x = inner.X0; x <= inner.X1; x++)

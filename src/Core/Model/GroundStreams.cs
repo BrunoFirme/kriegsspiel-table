@@ -19,7 +19,7 @@ public static class GroundStreams
     const int NodeSteps = 31, NodeShift = 4, NodeBits = 5, CurrentBit = 1 << 14;
     static readonly (int dx, int dy)[] Eight = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
 
-    public static GroundFlow Flow(int cols, int rows, float[] heights, byte[]? kinds, double cellMetres, double metresPerHeightUnit)
+    public static GroundFlow Flow(int cols, int rows, float[] heights, byte[]? kinds, double cellMetres, double metresPerHeightUnit, float[]? natural = null)
     {
         int n = cols * rows;
         bool Sink(int i) => kinds != null && (River(kinds[i]) || kinds[i] == SeaWater);
@@ -65,7 +65,7 @@ public static class GroundStreams
             if (o is 1 or 2 && drop[i] * metresPerHeightUnit / cellMetres < FloorSlope) o = 0;
             order[i] = o;
         }
-        var (heading, current) = Currents(cols, rows, heights, kinds, cellMetres, metresPerHeightUnit);
+        var (heading, current) = Currents(cols, rows, heights, natural ?? heights, kinds, cellMetres, metresPerHeightUnit);
         return new GroundFlow(order, direction, Nodes(cols, direction, order, area), heading, current);
     }
 
@@ -83,7 +83,7 @@ public static class GroundStreams
 
     static int Downstream(int i, byte d, int cols) => i + Eight[d].dy * cols + Eight[d].dx;
 
-    static (byte[] Heading, byte[] Current) Currents(int cols, int rows, float[] heights, byte[]? kinds, double cellMetres, double metresPerHeightUnit)
+    static (byte[] Heading, byte[] Current) Currents(int cols, int rows, float[] heights, float[] natural, byte[]? kinds, double cellMetres, double metresPerHeightUnit)
     {
         int n = cols * rows;
         var heading = new byte[n];
@@ -91,7 +91,7 @@ public static class GroundStreams
         if (kinds == null || cellMetres <= 0) return (heading, current);
         int reach = Math.Clamp((int)Math.Ceiling(RiverHalfWidthMetres / cellMetres), LeastReach, MaxReach);
         bool Water(int x, int y) => x >= 0 && y >= 0 && x < cols && y < rows && River(kinds[y * cols + x]);
-        var away = Away(cols, rows, heights, kinds, metresPerHeightUnit);
+        var away = Away(cols, rows, natural, kinds, metresPerHeightUnit);
         for (int y = 0; y < rows; y++)
             for (int x = 0; x < cols; x++)
             {

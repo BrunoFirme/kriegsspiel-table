@@ -6,30 +6,34 @@ public static class GroundEdges
     public const int FieldStepsPerCell = 4;
     public const byte Far = 255;
     public const int Channels = 2;
-    const float Diagonal = 1.41421356f;
+    const float Diagonal = 1.41421356f, UnmeasuredEdge = 0.5f;
 
-    public static byte[] Distances(ReliefGrid g) => Chamfer(g.Cols, g.Rows, Edges(g.Cols, g.Rows, g.Kind), StepsPerCell);
+    public static byte[] Distances(ReliefGrid g) => Chamfer(g.Cols, g.Rows, Edges(g.Cols, g.Rows, g.Kind, g.Hold), StepsPerCell, g.Hold);
 
     public const int Reach = 64;
 
-    public static void Derive(int cols, int rows, byte[] kinds, CellBox box, byte[] fields)
+    public static void Derive(int cols, int rows, byte[] kinds, byte[] holds, CellBox box, byte[] fields)
     {
         var window = box.Grow(Reach * 2).Clip(cols, rows);
         var inner = box.Grow(Reach).Clip(cols, rows);
         if (window.Empty || inner.Empty) return;
         int w = window.Width, h = window.Height;
-        var sub = new byte[w * h];
-        for (int y = 0; y < h; y++) Array.Copy(kinds, (window.Y0 + y) * cols + window.X0, sub, y * w, w);
-        var f = Derive(w, h, sub);
+        byte[] Part(byte[] whole)
+        {
+            var part = new byte[w * h];
+            for (int y = 0; y < h; y++) Array.Copy(whole, (window.Y0 + y) * cols + window.X0, part, y * w, w);
+            return part;
+        }
+        var f = Derive(w, h, Part(kinds), Part(holds));
         for (int y = inner.Y0; y <= inner.Y1; y++)
             Array.Copy(f, ((y - window.Y0) * w + inner.X0 - window.X0) * Channels, fields, (y * cols + inner.X0) * Channels, inner.Width * Channels);
     }
 
-    public static byte[] Derive(int cols, int rows, byte[] kinds)
+    public static byte[] Derive(int cols, int rows, byte[] kinds, byte[] holds)
     {
         var wet = new bool[kinds.Length];
         for (int i = 0; i < wet.Length; i++) wet[i] = kinds[i] is GroundKinds.Water or GroundKinds.Marsh;
-        var edges = Chamfer(cols, rows, Edges(cols, rows, kinds), StepsPerCell);
+        var edges = Chamfer(cols, rows, Edges(cols, rows, kinds, holds), StepsPerCell, holds);
         var water = Chamfer(cols, rows, wet, FieldStepsPerCell);
         var fields = new byte[kinds.Length * Channels];
         for (int i = 0; i < kinds.Length; i++)
@@ -40,7 +44,7 @@ public static class GroundEdges
         return fields;
     }
 
-    static bool[] Edges(int w, int h, byte[] kinds)
+    static bool[] Edges(int w, int h, byte[] kinds, byte[] holds)
     {
         var e = new bool[kinds.Length];
         if (Array.TrueForAll(kinds, k => k == GroundKinds.None)) return e;
@@ -49,19 +53,20 @@ public static class GroundEdges
             {
                 int i = y * w + x;
                 byte k = GroundKinds.BrushOf(kinds[i]);
-                bool Differs(int j) => GroundKinds.BrushOf(kinds[j]) != k;
-                e[i] = (x > 0 && Differs(i - 1)) || (x < w - 1 && Differs(i + 1)) || (y > 0 && Differs(i - w)) || (y < h - 1 && Differs(i + w));
+                bool Differs(int dx, int dy) => x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < h && GroundKinds.BrushOf(kinds[i + dy * w + dx]) != k;
+                e[i] = Differs(-1, 0) || Differs(1, 0) || Differs(0, -1) || Differs(0, 1)
+                    || holds[i] != GroundHold.Whole && (Differs(-1, -1) || Differs(-1, 1) || Differs(1, -1) || Differs(1, 1));
             }
         return e;
     }
 
-    static byte[] Chamfer(int w, int h, bool[] seeds, int stepsPerCell)
+    static byte[] Chamfer(int w, int h, bool[] seeds, int stepsPerCell, byte[]? holds = null)
     {
         var o = new byte[seeds.Length];
         if (!Array.Exists(seeds, s => s)) { Array.Fill(o, Far); return o; }
         var d = new float[w * h];
         float far = Far / (float)stepsPerCell;
-        for (int i = 0; i < d.Length; i++) d[i] = seeds[i] ? 0.5f : far;
+        for (int i = 0; i < d.Length; i++) d[i] = !seeds[i] ? far : holds != null && holds[i] != GroundHold.Whole ? (float)GroundHold.Share(holds[i]) : UnmeasuredEdge;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
