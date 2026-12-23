@@ -85,6 +85,29 @@ sealed class PieceGrid
         foreach (var n in Filed(_loose)) yield return n;
     }
 
+    public IEnumerable<PieceNode> Along(Vec2 from, Vec2 to)
+    {
+        foreach (var (cell, filed) in _grid)
+            if (Crossed(cell, from, to))
+                foreach (var n in Filed(filed)) yield return n;
+        foreach (var n in Filed(_loose)) yield return n;
+    }
+
+    static bool Crossed((int x, int z) cell, Vec2 a, Vec2 b)
+    {
+        double enters = 0, leaves = 1;
+        bool Within(double step, double room)
+        {
+            if (step == 0) return room >= 0;
+            double at = room / step;
+            if (step < 0) enters = Math.Max(enters, at);
+            else leaves = Math.Min(leaves, at);
+            return enters <= leaves;
+        }
+        double x0 = (cell.x - 1) * CellSize, z0 = (cell.z - 1) * CellSize, x1 = (cell.x + 2) * CellSize, z1 = (cell.z + 2) * CellSize, dx = b.X - a.X, dz = b.Z - a.Z;
+        return Within(-dx, a.X - x0) && Within(dx, x1 - a.X) && Within(-dz, a.Z - z0) && Within(dz, z1 - a.Z);
+    }
+
     public IEnumerable<PieceNode> NearAny(IEnumerable<Vector3> places, float radius)
     {
         var cells = new HashSet<(int x, int z)>();

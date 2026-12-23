@@ -140,7 +140,7 @@ sealed class TableInput
     {
         if (_selection.Ids.Count == 0) return false;
         if (_hand.Holding) return true;
-        var g = _c.Ground(screen);
+        var g = _pieces.Pointed(screen);
         var hit = g != null ? _pieces.Pick(g.Value, screen: screen) : null;
         return hit != null && _selection.Ids.Contains(hit.Piece.Id);
     }
@@ -221,7 +221,7 @@ sealed class TableInput
     PieceNode? TurnableUnderPointer(Vector2 screen)
     {
         if (!_c.Settings.WheelTurnsHovered || _hand.Holding || _c.Tool is not (Tool.Select or Tool.Transform)) return null;
-        var g = _c.Ground(screen);
+        var g = _pieces.Pointed(screen);
         var hit = g != null ? _pieces.Pick(g.Value, screen: screen) : null;
         return hit != null && !hit.Piece.Locked && S.CanTouch(hit.Layer, hit.Piece) ? hit : null;
     }
@@ -287,7 +287,7 @@ sealed class TableInput
     {
         if (!_unheard && (mb.Position - PressPos).Length() < Ui.Pxf(5) && !_hand.Holding && !_gizmo.Dragging)
         {
-            var gg = _c.Ground(mb.Position);
+            var gg = _pieces.Pointed(mb.Position);
             var hit = gg != null ? _pieces.Pick(gg.Value, screen: mb.Position) : null;
             if (hit != null && gg != null && S.CanTouch(hit.Layer, hit.Piece) && hit.WidgetUnder(mb.Position) is { widget.Kind: "button" } wa)
             {
@@ -313,14 +313,14 @@ sealed class TableInput
         if (!_unheard && (mb.Position - _midPress).Length() < Ui.Pxf(5))
         {
             if (_hand.Holding) _actions.Flip(_selection.Nodes.ToList());
-            else if (_c.Ground(mb.Position) is { } mg && _pieces.Pick(mg, screen: mb.Position) is { } hit)
+            else if (_pieces.Pointed(mb.Position) is { } mg && _pieces.Pick(mg, screen: mb.Position) is { } hit)
                 _actions.Flip(_selection.Ids.Contains(hit.Piece.Id) ? _selection.Nodes.ToList() : new[] { hit });
         }
     }
 
     void LeftButton(InputEventMouseButton mb)
     {
-        var g = _c.Ground(mb.Position);
+        var g = _c.Tool is Tool.Select or Tool.Transform or Tool.Range or Tool.Formation ? _pieces.Pointed(mb.Position) : _c.Ground(mb.Position);
         if (mb.Pressed) _c.Scene.GetViewport().GuiReleaseFocus();
         var gizmo = _gizmo;
         if (mb.Pressed && _c.Tool == Tool.Transform && gizmo.At(mb.Position) is var hnd && hnd != Gizmo.Handle.None)

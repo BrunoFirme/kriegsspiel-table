@@ -74,7 +74,7 @@ sealed class Hover
 
     bool Look(Vector2 screen)
     {
-        var g = _c.Ground(screen);
+        var g = _pieces.Pointed(screen);
         var hit = g != null ? _pieces.Pick(g.Value, interactiveOnly: false, screen: screen) : null;
         int wi = hit != null && g != null && _c.S.CanTouch(hit.Layer, hit.Piece) ? hit.WidgetUnder(screen)?.index ?? 0 : 0;
         Point(g is { } at && hit != null ? Over(hit, wi, at, screen) : Built(g) ?? Input.CursorShape.Arrow);

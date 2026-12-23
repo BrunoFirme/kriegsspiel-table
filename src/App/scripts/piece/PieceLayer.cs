@@ -284,11 +284,18 @@ sealed class PieceLayer
         return best;
     }
 
+    public Vec2? Pointed(Vector2 screen)
+    {
+        if (_c.Ground(screen) is { } ground) return ground;
+        Vector3 ro = _c.Rig.Cam.ProjectRayOrigin(screen), rd = _c.Rig.Cam.ProjectRayNormal(screen);
+        return PickAlong(ro, rd, Coords.FromWorld(ro + rd * _c.Rig.Cam.Far), false)?.Piece.Pos;
+    }
+
     PieceNode? PickAlong(Vector3 ro, Vector3 rd, Vec2 ground, bool interactiveOnly)
     {
         PieceNode? best = null;
         float bestT = float.MaxValue;
-        foreach (var n in Grid.Near(ground))
+        foreach (var n in Grid.Along(Coords.FromWorld(ro), ground))
         {
             if (interactiveOnly && !_c.LayerInteractive(n.Layer)) continue;
             float? widget = n.WidgetAlong(ro, rd)?.t;
