@@ -156,6 +156,69 @@ static class GroundColourTests
         Check.That(through is > 0.15 and < 0.7, $"{through:0.##} of the papyrus weave shows through painted grass");
     }
 
+    const int RiverCells = 30, RiverWide = 3, RiverSeenCells = 12;
+    const float WaterLight = 0.55f, WoodDark = 0.35f, Leafy = 0.06f, Alike = 0.06f;
+    const int LeastLooked = 10000, MostStray = 5;
+
+    static async Task<Image> RiverSeen(TestRunner r, HudTests.Rig h, byte wood, byte water)
+    {
+        var grid = new ReliefGrid(RiverCells, RiverCells);
+        for (int i = 0; i < grid.Kind.Length; i++)
+            (grid.Kind[i], grid.Detail[i]) = Math.Abs(i % grid.Cols - i / grid.Cols / 2 - RiverCells / 4) < RiverWide ? (GroundKinds.Water, water) : (GroundKinds.Wood, wood);
+        var (sha, _) = ReliefImport.Save(grid, h.S.Store.Root);
+        h.S.Relief.Remember(sha, grid);
+        h.S.Do(new SetSheetRelief { Id = h.S.View.Sheets[0].Id, Relief = sha, Height = 1 });
+        var light = Json.Clone(h.S.View.Lighting);
+        (light.MapStyle, light.Raised) = (MapStyles.Survey, false);
+        h.S.Do(new SetLighting { Lighting = light });
+        await r.Frames(SettleFrames);
+        return r.GetViewport().GetTexture().GetImage();
+    }
+
+    static (int Of, int Changed) Compared(Image one, Image other, Func<Color, bool> looked)
+    {
+        int of = 0, changed = 0;
+        for (int y = 0; y < one.GetHeight(); y += 2)
+            for (int x = 0; x < one.GetWidth(); x += 2)
+            {
+                var (a, b) = (one.GetPixel(x, y), other.GetPixel(x, y));
+                if (!looked(a)) continue;
+                of++;
+                if (Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 3 * Alike) changed++;
+            }
+        return (of, changed);
+    }
+
+    [ScreenTest]
+    static async Task A_river_and_the_wood_it_runs_through_each_keep_their_own_look_up_to_the_bank(TestRunner r)
+    {
+        const byte Dense = GroundKinds.LevelSteps, Open = 0;
+        var h = await TopDown(r);
+        h.S.Do(new SetCalibration { UnitsPerMeter = SurveyScale });
+        h.Table.Rig.Frame(Coords.ToWorld(h.S.View.Sheets[0].Pos), (float)h.S.View.Sheets[0].Size.W * RiverSeenCells / RiverCells);
+        var river = await RiverSeen(r, h, Dense, 0);
+        var open = await RiverSeen(r, h, Open, 0);
+        var sea = await RiverSeen(r, h, Dense, Dense);
+        var water = Compared(open, river, c => c.Luminance > WaterLight && c.B > c.R);
+        var wood = Compared(river, sea, c => c.Luminance < WoodDark && c.G > c.B + Leafy);
+        Check.That(water.Of > LeastLooked && water.Changed <= MostStray, $"{water.Changed} of {water.Of} points of the river changed with the trees beside it");
+        Check.That(wood.Of > LeastLooked && wood.Changed <= MostStray, $"{wood.Changed} of {wood.Of} points of the wood changed with the water beside it");
+    }
+
+    const float InkDark = 0.2f;
+    const int InkedLeast = 1, InkedMost = 4;
+
+    [ScreenTest]
+    static async Task The_ink_along_a_painted_border_keeps_its_width_and_never_breaks(TestRunner r)
+    {
+        var h = await TopDown(r);
+        h.S.Do(new SetCalibration { UnitsPerMeter = SurveyScale });
+        var shot = await Banded(r, h, MapStyles.Survey, u => u < Half ? GroundKinds.Sand : Field);
+        int left = shot.GetWidth() / 2 - Band / 2;
+        var widths = Enumerable.Range(shot.GetHeight() / 4, shot.GetHeight() / 2).Select(y => Enumerable.Range(left, Band).Count(x => shot.GetPixel(x, y).Luminance < InkDark)).ToList();
+        Check.That(widths.Min() >= InkedLeast && widths.Max() <= InkedMost, $"the border's ink is {widths.Min()} to {widths.Max()} points wide");
+    }
+
     [ScreenTest]
     static async Task A_conifer_wood_is_painted_darker_than_a_broadleaf_one(TestRunner r)
     {

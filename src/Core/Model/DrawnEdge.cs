@@ -4,7 +4,13 @@ public static class DrawnEdge
 {
     public const int FromTimes = 2;
     const int Across = 4, Before = 1;
-    const double Fall = 1, Tie = 1e-9;
+    const double Fall = 1, Reach = 2, Tie = 1e-9;
+
+    public static double Share(double off)
+    {
+        double inside = Math.Max(0, Reach * Reach - off * off) * Fall;
+        return Math.Exp(-Reach * Reach * Fall) * (Math.Exp(inside) - 1 - inside);
+    }
 
     public static double[] Weights(int times)
     {
@@ -15,7 +21,7 @@ public static class DrawnEdge
                     for (int i = 0; i < Across; i++)
                     {
                         double dx = px / (double)times - (i - Before), dy = py / (double)times - (j - Before);
-                        weights[((py * times + px) * Across + j) * Across + i] = Math.Exp(-(dx * dx + dy * dy) * Fall);
+                        weights[((py * times + px) * Across + j) * Across + i] = Share(dx) * Share(dy);
                     }
         return weights;
     }

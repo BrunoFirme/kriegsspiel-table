@@ -235,6 +235,32 @@ static class RaisedTests
         return Task.CompletedTask;
     }
 
+    [NodeTest]
+    static Task Trees_on_a_wood_s_stepped_edge_grow_as_the_wood_does_whatever_is_painted_beside_it(TestRunner r)
+    {
+        const int Cells = 40;
+        const byte Sparse = 2, Birches = GroundKinds.Birch << 4 | GroundKinds.LevelSteps;
+        var sheet = new SheetDef { Id = "w", Name = "Wood", Image = "", Size = new Size2(40, 40), Height = 1 };
+        List<(TreeKind Kind, Vector3 At)> Planted(byte wood, byte beside, byte salt)
+        {
+            var grid = new ReliefGrid(Cells, Cells);
+            for (int i = 0; i < grid.Kind.Length; i++)
+            {
+                bool wooded = i % Cells + i / Cells / 2 < Cells / 2;
+                (grid.Kind[i], grid.Salt[i], grid.Detail[i]) = wooded ? (GroundKinds.Wood, (byte)7, wood) : (GroundKinds.Water, salt, beside);
+            }
+            var chunks = new Dictionary<(int, int), RaisedChunk>();
+            foreach (var _ in RaisedForest.Plant(sheet, new Ground([sheet], _ => grid), 0, Upm, 16, chunks, new List<BuiltPainter.Shape>())) { }
+            return chunks.Values.SelectMany(c => c.Planted.SelectMany(kind => kind.Value.Select(t => (Kind: kind.Key, At: t.At.Origin + c.Origin)))).OrderBy(t => t.At.X).ThenBy(t => t.At.Z).ToList();
+        }
+        foreach (byte wood in new[] { (byte)GroundKinds.LevelSteps, Sparse, Birches })
+        {
+            var beside = Planted(wood, 0, 7);
+            Check.That(beside.Count > 20 && beside.SequenceEqual(Planted(wood, GroundKinds.PalmAndOlive << 4 | 1, 99)), $"a wood of {wood} grows the same trees beside any water ({beside.Count})");
+        }
+        return Task.CompletedTask;
+    }
+
     static string StyleOf(int culture) => MapStyles.All.First(s => Manners.Age(s.Id) == Manners.Named(culture).Epoch).Id;
 
     [NodeTest]

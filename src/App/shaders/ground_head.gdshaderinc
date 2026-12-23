@@ -94,6 +94,14 @@ float contour(float h, vec2 p, int style, float steep, float rock, out float hal
 	return line;
 }
 
+float edge_slope(float margin, int k, int beside) {
+	float sided = k < beside ? margin : -margin;
+	vec2 slope = vec2(dFdx(margin), dFdy(margin));
+	vec2 across = vec2(dFdx(sided), dFdy(sided));
+	vec2 meets = abs(vec2(dFdx(float(k)), dFdy(float(k))));
+	return max(length(mix(slope, across, step(0.5, meets))), 1e-5);
+}
+
 vec3 ground_colour(vec2 uv, vec3 at, vec3 n, out float bump, out int kind, out float there) {
 	there = 1.0;
 	kind = 0;
@@ -104,7 +112,7 @@ vec3 ground_colour(vec2 uv, vec3 at, vec3 n, out float bump, out int kind, out f
 	kind = k;
 	vec2 p = at.xz * detail;
 	float fw = max(max(fwidth(p.x), fwidth(p.y)), 1e-5);
-	float edge = margin / max(fwidth(margin), 1e-5) * fw;
+	float edge = margin / edge_slope(margin, k, beside) * fw;
 	float shore = min(edge, border + cell_world * 0.5);
 	mat2 dp = mat2(dFdx(p), dFdy(p));
 	mat2 du = mat2(dFdx(uv), dFdy(uv));
@@ -114,7 +122,7 @@ vec3 ground_colour(vec2 uv, vec3 at, vec3 n, out float bump, out int kind, out f
 	bool staff = ground_style == STAFF;
 	int style = staff ? SURVEY : clamp(ground_style, SURVEY, MEDIEVAL);
 	float h = smooth_height(uv);
-	vec3 own_texel = texel_of(floor(clamp(uv, vec2(0.0), vec2(1.0)) * cells));
+	vec3 own_texel = texel_for(uv, k);
 	float own = own_texel.g;
 	vec2 levels = vec2(mod(own_texel.b, 16.0), floor(own_texel.b / 16.0)) / float(LEVEL_STEPS);
 	float h_ne = smooth_height(uv + to_uv * vec2(GRAD_STEP, GRAD_STEP));
@@ -168,8 +176,8 @@ vec3 ground_colour(vec2 uv, vec3 at, vec3 n, out float bump, out int kind, out f
 		float canopy = 0.0;
 		if (k == WOOD) c = real_wood(c * forest_tint(levels.y), p, uv, to_uv, own, levels.x, rockness, fw, canopy);
 		if (k == GRASS || k == MARSH) c = real_grass(c, p, own, fw, style, k == MARSH, near, palette[style * KINDS + EARTH].rgb / max(palette[style * KINDS + GRASS].rgb, vec3(0.01)));
-		if (k == WATER) c = real_water(c * (1.0 - (1.0 - smoothstep(1.0, WORKED_M, near.g)) * 0.2), p, fw, levels.x > 0.0, border);
-		if (k == SAND) c = real_sand(c, p, own, fw, beside == WATER ? border : 1e3, style);
+		if (k == WATER) c = real_water(c * (1.0 - (1.0 - smoothstep(1.0, WORKED_M, near.g)) * 0.2), p, fw, levels.x > 0.0, shore);
+		if (k == SAND) c = real_sand(c, p, own, fw, beside == WATER ? shore : 1e3, style);
 		if (k == ROCK) c = real_rock(c, p, own, fw, at.y / max(units_per_metre, 1e-6), 1.0);
 		if (k == FIELD) c = real_field(c, p, fw);
 		if (k == EARTH) c = real_earth(c, p, own, fw, style);

@@ -72,8 +72,9 @@ float coast_lines(vec2 p, float border, float fw) {
 }
 
 vec3 survey(int k, int beside, vec3 tint, vec3 sheet, vec2 p, vec2 uv, mat2 to_uv, float own, vec2 levels, vec2 along, float follow, vec2 lie, float ledges, float fw, float edge, float border, out float bump, out float cover) {
+	float climb = shore_climb(border, fw);
 	float wash_edge = edge + (noise(p * HAND_CYCLES + 9.0) - 0.5) * WASH_SHIFT;
-	edge += (noise(p * HAND_CYCLES) - 0.5) * HAND_SHIFT;
+	edge = hand_edge(edge, k, beside, p, fw);
 	float pooling = k == GRASS || k == FIELD ? 0.25 : k == WATER ? 0.6 : k == WOOD || k == SNOW ? 0.3 : k == MARSH || k == ROCK ? 0.7 : 0.8;
 	vec3 c = wash(tint, sheet, SURVEY_PAPER, p, wash_edge, pooling);
 	bump = 0.0;
@@ -127,7 +128,7 @@ vec3 survey(int k, int beside, vec3 tint, vec3 sheet, vec2 p, vec2 uv, mat2 to_u
 		bool sea = levels.x > 0.0;
 		float deep = smoothstep(0.0, sea ? 1.6 : 0.9, border);
 		c = mix(c * SHORE_DEEP, sea ? mix(c, sheet, 0.3) : c * 1.04, deep);
-		c = mix(c, SURVEY_BLUE, sea ? coast_lines(p, border, fw) * 0.85 : water_lines(p, border, fw) * SHORE_LINES);
+		c = mix(c, SURVEY_BLUE, (sea ? coast_lines(p, border, fw) * 0.85 : water_lines(p, border, fw) * SHORE_LINES) * climb);
 		float reeds = sea ? 0.0 : tufts(p + 5.3, own, MEADOW_ROW * 0.45, 0.09, W1 * 0.5, 0.45, fw) * (1.0 - smoothstep(REED_BAND * 0.4, REED_BAND, border));
 		c = mix(c, palette[WOOD].rgb * 0.8, reeds * REED_INK);
 		return mix(c, SURVEY_INK, hand_ink(edge, W2, p, fw));

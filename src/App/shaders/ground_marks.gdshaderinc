@@ -5,12 +5,13 @@ vec2 slant(vec2 i) {
 
 float swell_of(vec2 p) {
 	vec2 i = floor(p);
+	vec2 j = next_corner(i);
 	vec2 f = fract(p);
 	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
 	float a = dot(slant(i), f);
-	float b = dot(slant(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
-	float c = dot(slant(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
-	float d = dot(slant(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
+	float b = dot(slant(vec2(j.x, i.y)), f - vec2(1.0, 0.0));
+	float c = dot(slant(vec2(i.x, j.y)), f - vec2(0.0, 1.0));
+	float d = dot(slant(j), f - vec2(1.0, 1.0));
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
@@ -212,6 +213,14 @@ vec3 plain(int style, vec3 tint, vec3 sheet, vec2 p, float edge) {
 float hand_ink(float d, float width, vec2 p, float fw) {
 	float w = width * (1.0 + HAND_WOBBLE * (noise(p * HAND_GRAIN) - 0.5) * 2.0);
 	return max(ink(d, w, fw), (1.0 - smoothstep(w, w * BLEED_REACH, abs(d))) * BLEED);
+}
+
+float shore_climb(float border, float fw) {
+	return smoothstep(SHORE_LEVEL, SHORE_CLIMBS, length(vec2(dFdx(border), dFdy(border))) / max(fw, 1e-6));
+}
+
+float hand_edge(float edge, int k, int beside, vec2 p, float fw) {
+	return abs((k < beside ? edge : -edge) + (noise(p * HAND_CYCLES) - 0.5) * min(HAND_SHIFT, fw * INK_MOST_PX));
 }
 
 float plate_edge(float edge, vec2 off) {
