@@ -150,10 +150,11 @@ turn to the piece's own sides and end in squares: pull one and only that size ch
 piece's own (**Shift**: tenths of a unit). Pieces standing on a piece made taller rise with its top. Its window takes exact numbers:
 where the selection stands (**X**, **Y**, the middle of several pieces), **Z**, how high it flies (0 stands it on
 the ground), its **Turn**, **Tilt X** and **Tilt Y**, how far it leans forward or back and to its side in degrees (0
-stands it level, as for a piece that came in tilted from a module), its **Size**, and its **Size X**, **Size Y** and **Size Z** in table units, each apart, to
+stands it level, as for a piece that came in tilted from a module), its **Size**, and its **Size X**, **Size Y** and **Size Z**, each apart, to
 make a piece or an effect wider, deeper or taller than its own shape (smoke over an area, a longer wall, a higher
-tower). Once the map has a
-scale, the piece's size in the scenario's measure shows under them. With a map sheet picked the window takes the
+tower). Once the map has a scale, the switch under them puts every place, height and side in table units (**u**) or in the
+scenario's measure (metres, yards, paces, whichever is picked), to read and to type; the piece's size in the other one shows beside it.
+With a map sheet picked the window takes the
 sheet's **X**, **Y**, **Turn**, **Size X** and **Size Y**, and with a name picked its **X**, **Y**, **Turn** and **Size**
 (see Draw).
 **Keep the proportions** holds a sheet's two sides together; **With its pieces** moves, turns and spreads the pieces

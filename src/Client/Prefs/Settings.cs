@@ -261,6 +261,7 @@ public sealed class Settings
     public bool StretchKeepsSpacing { get; set; }
     public bool SheetCarries { get; set; }
     public bool SheetKeepsShape { get; set; } = true;
+    public bool NumbersMeasured { get; set; }
     public string NewBackdrop { get; set; } = "";
     public double NewTableShade { get; set; }
     public int Tour { get; set; }

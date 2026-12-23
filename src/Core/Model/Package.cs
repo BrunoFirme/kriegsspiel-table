@@ -468,7 +468,11 @@ public sealed class Calibration
 
     [JsonIgnore] public string MeasuredIn => Family switch { Paces => "paces", Yards => "yd", _ => "m" };
 
-    public string UnitName => Scaled ? MeasuredIn : "u";
+    const string TableUnit = "u";
+
+    public string UnitName => Scaled ? MeasuredIn : TableUnit;
+
+    [JsonIgnore] public string Sign => Units switch { GridCells => "cells", Kilometres => "km", Miles => "mi", _ => MeasuredIn };
 
     [JsonIgnore] public string MeasureName => Array.Find(Measures, m => m.Id == Units).Name ?? Measures[0].Name;
 
@@ -495,18 +499,20 @@ public sealed class Calibration
     (double Value, string Format, string Sign) Read(double tableUnits, GridDef? grid)
     {
         const string Whole = "#,0", Hundredths = "0.00";
-        if (Units == GridCells) return grid is { Kind: not GridDef.NoGrid, Pitch: > 0 } g ? (tableUnits / g.Pitch, Hundredths, "cells") : (tableUnits, Hundredths, "u");
-        if (UnitsPerMeter is not { } upm || upm <= 0) return (tableUnits, Hundredths, "u");
+        if (Units == GridCells) return grid is { Kind: not GridDef.NoGrid, Pitch: > 0 } g ? (tableUnits / g.Pitch, Hundredths, Sign) : (tableUnits, Hundredths, TableUnit);
+        if (UnitsPerMeter is not { } upm || upm <= 0) return (tableUnits, Hundredths, TableUnit);
         double m = tableUnits / upm;
         return Units switch
         {
-            Kilometres => (m / MetresPerKilometre, Hundredths, "km"),
-            Miles => (m * YardsPerMetre / YardsPerMile, Hundredths, "mi"),
-            Yards => (m * YardsPerMetre, Whole, "yd"),
-            Paces => (m * PacesPerMetre, Whole, "paces"),
-            _ => (m, Whole, "m"),
+            Kilometres => (m / MetresPerKilometre, Hundredths, Sign),
+            Miles => (m * YardsPerMetre / YardsPerMile, Hundredths, Sign),
+            Yards => (m * YardsPerMetre, Whole, Sign),
+            Paces => (m * PacesPerMetre, Whole, Sign),
+            _ => (m, Whole, Sign),
         };
     }
+
+    public double? InOneUnit(GridDef? grid) => Read(1, grid) is var (value, _, sign) && sign != TableUnit ? value : null;
 
     public string Describe(double tableUnits, GridDef? grid = null)
     {
@@ -519,7 +525,7 @@ public sealed class Calibration
         var c = System.Globalization.CultureInfo.InvariantCulture;
         var (across, format, sign) = Read(w, grid);
         var (down, _, _) = Read(h, grid);
-        if (sign == "u") return string.Format(c, "{0:0.#} × {1:0.#} u", w, h);
+        if (sign == TableUnit) return string.Format(c, "{0:0.#} × {1:0.#} u", w, h);
         return across.ToString(format, c) + " × " + down.ToString(format, c) + " " + sign;
     }
 }

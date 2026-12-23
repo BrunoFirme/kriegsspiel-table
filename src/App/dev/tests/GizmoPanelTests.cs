@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using KTable.Core.Model;
+using KTable.Core.Protocol;
 
 namespace KTable.App;
 
@@ -160,6 +161,54 @@ static class GizmoPanelTests
         await r.Frames(2);
         Check.That(!Piece(h, "p1").HasTilt && Math.Abs(Named("Tilt Y").Value) < Near, "undone it stands level again and the window follows");
         Check.Equal(0.0, Piece(h, "p2").TiltX, "a piece that is not selected is left alone");
+        h.Table.SetTool(Tool.Select);
+    }
+
+    static Button Switch(HudTests.Rig h, string sign) =>
+        WindowTests.Descendants(h.Hud.Numbers.Panel.Body).OfType<Button>().Single(b => b.ToggleMode && b.Text == sign);
+
+    static string Suffixes(HudTests.Rig h) => string.Join(" ", Fields(h).Select(f => f.Suffix));
+
+    static string Beside(HudTests.Rig h) =>
+        WindowTests.Descendants(h.Hud.Numbers.Panel.Body).OfType<Label>().Single(l => l.TooltipText.StartsWith("How big", StringComparison.Ordinal)).Text;
+
+    [NodeTest]
+    static async Task The_window_s_numbers_switch_between_table_units_and_the_measure_the_map_is_read_in(TestRunner r)
+    {
+        const double MetresToTheUnit = 50, YardsToTheUnit = MetresToTheUnit / 0.9144;
+        var h = await HudTests.Host(r);
+        h.S.Do(new MovePiece { Layer = U, Id = "p1", Pos = new Vec2(1.23456, 2.34567), RotDeg = 0 });
+        h.Table.Selection.Set(new[] { "p1" });
+        h.Table.SetTool(Tool.Transform);
+        await r.Frames(3);
+        Check.That(Switch(h, "m").Disabled && Switch(h, "m").TooltipText.Contains("no scale", StringComparison.Ordinal), "with no scale the measure cannot be picked, and its tooltip says why");
+        h.S.Do(new SetCalibration { UnitsPerMeter = 1 / MetresToTheUnit });
+        await r.Frames(3);
+        Check.That(!Switch(h, "m").Disabled && Switch(h, "u").ButtonPressed, "with a scale it can, and the numbers stay in table units until it is");
+        Check.Equal("u u u ° ° °  u u u", Suffixes(h), "table units");
+        var was = h.Table.Pieces.NodeOf(U, "p1")!.Footprint;
+        Switch(h, "m").EmitSignal(BaseButton.SignalName.Pressed);
+        await r.Frames(3);
+        Check.Equal("m m m ° ° °  m m m", Suffixes(h), "every length is in metres, turns and the size against its kind are not");
+        Check.That(Switch(h, "m").ButtonPressed && !Switch(h, "u").ButtonPressed, "the switch shows which");
+        Check.That(Math.Abs(Fields(h)[0].Value - 1.23456 * MetresToTheUnit) < 0.06 && Math.Abs(Fields(h)[7].Value - was.X * MetresToTheUnit) < 0.06, $"where it stands and its side: {Fields(h)[0].Value}, {Fields(h)[7].Value}");
+        Check.That(Beside(h).EndsWith(" u", StringComparison.Ordinal), "and its size in table units is read beside the switch: " + Beside(h));
+        Check.That(Math.Abs(Piece(h, "p1").Pos.X - 1.23456) < Near, "switching moves nothing");
+        int undos = h.S.MyUndoable.Count;
+        Fields(h)[0].Value = 125;
+        await Landed(r, h);
+        Check.That(Math.Abs(Piece(h, "p1").Pos.X - 2.5) < Near && Math.Abs(Piece(h, "p1").Pos.Z - 2.34567) < Near, $"typed metres put it there, and the other axis is left as it was: {Piece(h, "p1").Pos}");
+        Fields(h)[7].Value = Math.Round(was.X * MetresToTheUnit * 2);
+        await r.Frames(4);
+        double side = h.Table.Pieces.NodeOf(U, "p1")!.Footprint.X * MetresToTheUnit;
+        Check.That(Math.Abs(side - Math.Round(was.X * MetresToTheUnit * 2)) < 0.01, $"a typed side is that many metres long: {side}");
+        Check.Equal(undos + 2, h.S.MyUndoable.Count, "each is one thing to undo");
+        h.S.Do(new SetCalibration { UnitsPerMeter = 1 / MetresToTheUnit, Units = Calibration.Yards });
+        await r.Frames(3);
+        Check.That(Suffixes(h).StartsWith("yd yd yd", StringComparison.Ordinal) && Math.Abs(Fields(h)[0].Value - 2.5 * YardsToTheUnit) < 0.06, $"another measure picked for the map is the one it reads in: {Fields(h)[0].Value} {Fields(h)[0].Suffix}");
+        Switch(h, "u").EmitSignal(BaseButton.SignalName.Pressed);
+        await r.Frames(3);
+        Check.That(Suffixes(h).StartsWith("u u u", StringComparison.Ordinal) && Math.Abs(Fields(h)[0].Value - 2.5) < Near, "and back to table units");
         h.Table.SetTool(Tool.Select);
     }
 }

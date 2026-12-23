@@ -11,11 +11,16 @@ sealed class GizmoPanel : HudPart
     public readonly FloatPanel Panel;
     SpinBox? _x, _z, _lift, _turn, _tiltX, _tiltY, _size, _wide, _deep, _tall;
     Label? _measured;
+    (double? Per, string Sign) _offered;
+    double _per = 1;
+    string _sign = TableUnit, _words = TableUnits;
     string? _sheetShown, _nameShown;
     bool _syncing;
 
     const double PlaceStep = 0.01, TurnStep = 0.1, SizeStep = 0.01, LiftStep = 0.01, Farthest = 100000, FullTurn = 360, HalfTurn = 180;
-    const float FieldWidth = 104;
+    const double CoarsestStep = 0.1;
+    const float FieldWidth = 128;
+    const string TableUnit = "u", TableUnits = "table units", TheirMiddle = " · with several pieces, their middle", NothingElse = " · nothing else changes";
 
     public GizmoPanel(HudContext ctx, IHudShell shell) : base(ctx) => Panel = shell.MakePanel(Key, "Turn / resize");
 
@@ -23,9 +28,22 @@ sealed class GizmoPanel : HudPart
 
     Stroke? NamePicked() => T.SelectedNodes.Any() || T.SelectedSheet != null ? null : T.NamePick.Picked;
 
+    (double? Per, string Sign) Offered => (S.View.Calibration.InOneUnit(S.View.Grid), S.View.Calibration.Sign);
+
+    bool InUnits => _sign == TableUnit;
+
+    void TakeMeasure()
+    {
+        _offered = Offered;
+        (_per, _sign, _words) = Cfg.NumbersMeasured && _offered.Per is { } per ? (per, _offered.Sign, S.View.Calibration.MeasureName.ToLowerInvariant()) : (1, TableUnit, TableUnits);
+    }
+
+    double Fine(double step) => InUnits ? step : Math.Min(CoarsestStep, Math.Pow(10, Math.Floor(Math.Log10(step * _per))));
+
     public void Rebuild()
     {
         if (T == null || !Panel.Visible) return;
+        TakeMeasure();
         foreach (var c in Panel.Body.GetChildren())
         {
             Panel.Body.RemoveChild(c);
@@ -38,7 +56,7 @@ sealed class GizmoPanel : HudPart
         if (T.SelectionPose() is { } now)
         {
             Panel.Body.AddChild(Numbers(now));
-            AddMeasured("How big the piece is in the scenario's measure");
+            AddMeasured("piece");
         }
         else if (SheetPicked() is { } sheet) ShowSheet(sheet);
         else if (NamePicked() is { } name) ShowName(name);
@@ -46,13 +64,41 @@ sealed class GizmoPanel : HudPart
         Panel.Fit();
     }
 
-    void AddMeasured(string tip)
+    void AddMeasured(string what)
     {
         _measured = Hint("");
-        _measured.TooltipText = tip;
+        _measured.TooltipText = $"How big the {what} is in {(InUnits ? "the scenario's measure" : TableUnits)}";
         _measured.MouseFilter = Control.MouseFilterEnum.Pass;
-        Panel.Body.AddChild(_measured);
+        (_measured.AutowrapMode, _measured.CustomMinimumSize) = (TextServer.AutowrapMode.Off, Vector2.Zero);
+        _measured.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        var foot = new HBoxContainer();
+        foot.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Group));
+        foot.AddChild(_measured);
+        foot.AddChild(MeasureSwitch());
+        Panel.Body.AddChild(foot);
         ShowMeasured();
+    }
+
+    PanelContainer MeasureSwitch()
+    {
+        var cal = S.View.Calibration;
+        bool can = _offered.Per != null;
+        var tip = can ? "The numbers in " + cal.MeasureName.ToLowerInvariant() : cal.Units == Calibration.GridCells ? "The table has no grid" : "The map has no scale";
+        var both = Ui.Segments(new (string, bool, string, Action)[]
+        {
+            (TableUnit, InUnits, "The numbers in " + TableUnits, () => MeasureIn(false)),
+            (cal.Sign, !InUnits, tip, () => MeasureIn(true)),
+        });
+        both.SizeFlagsHorizontal = Control.SizeFlags.Expand | Control.SizeFlags.ShrinkEnd;
+        both.GetChild(0).GetChild<Button>(1).Disabled = !can;
+        return both;
+    }
+
+    void MeasureIn(bool measured)
+    {
+        Cfg.NumbersMeasured = measured;
+        Cfg.Save();
+        Rebuild();
     }
 
     void ShowSheet(SheetDef sheet)
@@ -60,21 +106,13 @@ sealed class GizmoPanel : HudPart
         _sheetShown = sheet.Id;
         Panel.Body.AddChild(Hint(sheet.Name.Length > 0 ? sheet.Name : sheet.Id));
         var form = Ui.Form(Ui.PanelLabels);
-        _x = Field(form, "X", sheet.Pos.X, -Farthest, Farthest, PlaceStep, v => MoveSheet(s => (new Vec2(v, s.Pos.Z), s.RotDeg, null)));
-        _x.Suffix = "u";
-        _x.TooltipText = "Where the sheet's middle lies across the table, in table units";
-        _z = Field(form, "Y", sheet.Pos.Z, -Farthest, Farthest, PlaceStep, v => MoveSheet(s => (new Vec2(s.Pos.X, v), s.RotDeg, null)));
-        _z.Suffix = "u";
-        _z.TooltipText = "Where the sheet's middle lies up the table, in table units";
+        _x = Place(form, "X", sheet.Pos.X, "Where the sheet's middle lies across the table", v => MoveSheet(s => (new Vec2(v, s.Pos.Z), s.RotDeg, null)));
+        _z = Place(form, "Y", sheet.Pos.Z, "Where the sheet's middle lies up the table", v => MoveSheet(s => (new Vec2(s.Pos.X, v), s.RotDeg, null)));
         _turn = Field(form, "Turn", Table.Norm360(sheet.RotDeg), 0, FullTurn, TurnStep, v => MoveSheet(s => (s.Pos, v, null)));
         _turn.Suffix = "°";
         _turn.TooltipText = "Which way the sheet is turned, in degrees clockwise";
-        _wide = Field(form, "Size X", sheet.Size.W, SheetLayer.LeastSide, Farthest, PlaceStep, v => MoveSheet(s => (s.Pos, s.RotDeg, Sized(s, v, null))));
-        _wide.Suffix = "u";
-        _wide.TooltipText = "How far the sheet lies across, side to side, in table units";
-        _deep = Field(form, "Size Y", sheet.Size.H, SheetLayer.LeastSide, Farthest, PlaceStep, v => MoveSheet(s => (s.Pos, s.RotDeg, Sized(s, null, v))));
-        _deep.Suffix = "u";
-        _deep.TooltipText = "How far the sheet lies top to bottom, in table units";
+        _wide = Length(form, "Size X", sheet.Size.W, (SheetLayer.LeastSide, Farthest, PlaceStep), "How far the sheet lies across, side to side", v => MoveSheet(s => (s.Pos, s.RotDeg, Sized(s, v, null))));
+        _deep = Length(form, "Size Y", sheet.Size.H, (SheetLayer.LeastSide, Farthest, PlaceStep), "How far the sheet lies top to bottom", v => MoveSheet(s => (s.Pos, s.RotDeg, Sized(s, null, v))));
         Ui.AlignForm(form);
         Panel.Body.AddChild(form);
         var keep = new CheckBox { Text = "Keep the proportions", ButtonPressed = Cfg.SheetKeepsShape, FocusMode = Control.FocusModeEnum.None,
@@ -85,7 +123,7 @@ sealed class GizmoPanel : HudPart
             TooltipText = "The pieces standing on the sheet move, turn and spread with it, however it is moved" };
         carry.Toggled += on => { Cfg.SheetCarries = on; Cfg.Save(); };
         Panel.Body.AddChild(Ui.UnderControls(carry, Ui.PanelLabels));
-        AddMeasured("How big the sheet is in the scenario's measure");
+        AddMeasured("sheet");
     }
 
     void ShowName(Stroke name)
@@ -95,20 +133,15 @@ sealed class GizmoPanel : HudPart
         Panel.Body.AddChild(Hint(name.Text ?? ""));
         var form = Ui.Form(Ui.PanelLabels);
         var centre = names.Box?.Centre ?? name.Points[0];
-        _x = Field(form, "X", centre.X, -Farthest, Farthest, PlaceStep, v => names.MoveTo(new Vec2(v, _z!.Value)));
-        _x.Suffix = "u";
-        _x.TooltipText = "Where the name's middle lies across the table, in table units";
-        _z = Field(form, "Y", centre.Z, -Farthest, Farthest, PlaceStep, v => names.MoveTo(new Vec2(_x.Value, v)));
-        _z.Suffix = "u";
-        _z.TooltipText = "Where the name's middle lies up the table, in table units";
+        _x = Place(form, "X", centre.X, "Where the name's middle lies across the table", v => names.MoveTo(new Vec2(v, _z!.Value / _per)));
+        _z = Place(form, "Y", centre.Z, "Where the name's middle lies up the table", v => names.MoveTo(new Vec2(_x.Value / _per, v)));
         _turn = Field(form, "Turn", Table.Norm360(names.TurnOf(name)), 0, FullTurn, TurnStep, names.TurnTo);
         _turn.Suffix = "°";
         _turn.TooltipText = "Which way the name runs, in degrees clockwise";
-        _size = Field(form, "Size", names.LetterOf(name), Stroke.LeastLetter, Stroke.MostLetter, Stroke.LeastLetter, names.SizeTo);
-        _size.Suffix = "u";
-        _size.TooltipText = "How tall the letters stand, in table units";
+        _size = Length(form, "Size", names.LetterOf(name), (Stroke.LeastLetter, Stroke.MostLetter, Stroke.LeastLetter), "How tall the letters stand", names.SizeTo);
         Ui.AlignForm(form);
         Panel.Body.AddChild(form);
+        AddMeasured("name");
     }
 
     void SyncName(Stroke name)
@@ -116,11 +149,11 @@ sealed class GizmoPanel : HudPart
         var names = T.NamePick;
         if (names.Box is { } box)
         {
-            Show(_x, box.Centre.X);
-            Show(_z, box.Centre.Z);
+            ShowLength(_x, box.Centre.X);
+            ShowLength(_z, box.Centre.Z);
         }
         Show(_turn, Table.Norm360(names.TurnOf(name)));
-        Show(_size, names.LetterOf(name));
+        ShowLength(_size, names.LetterOf(name));
     }
 
     void MoveSheet(Func<SheetDef, (Vec2 Pos, double Rot, Size2? Size)> change)
@@ -140,17 +173,14 @@ sealed class GizmoPanel : HudPart
     GridContainer Numbers((Vec2 Centre, double Rot, double Scale) now)
     {
         var form = Ui.Form(Ui.PanelLabels);
-        _x = Field(form, "X", now.Centre.X, -Farthest, Farthest, PlaceStep, v => T.MoveSelectionTo(new Vec2(v, _z!.Value)));
-        _x.Suffix = "u";
-        _x.TooltipText = "Where the selection stands across the map, in table units · with several pieces, their middle";
-        _z = Field(form, "Y", now.Centre.Z, -Farthest, Farthest, PlaceStep, v => T.MoveSelectionTo(new Vec2(_x.Value, v)));
-        _z.Suffix = "u";
-        _z.TooltipText = "Where the selection stands up the map, in table units · with several pieces, their middle";
+        _x = Place(form, "X", now.Centre.X, "Where the selection stands across the map", v => MovePieces(c => new Vec2(v, c.Z)));
+        _x.TooltipText += TheirMiddle;
+        _z = Place(form, "Y", now.Centre.Z, "Where the selection stands up the map", v => MovePieces(c => new Vec2(c.X, v)));
+        _z.TooltipText += TheirMiddle;
         if (T.SelectedNodes.FirstOrDefault(PieceLift.Can) is { } flyer)
         {
-            _lift = Field(form, "Z", flyer.Piece.Aloft, 0, PieceInstance.MostAltitude, LiftStep, T.LiftSelectionTo);
-            _lift.Suffix = "u";
-            _lift.TooltipText = "How high it flies over the ground under it, in table units · 0 stands it on the ground";
+            _lift = Length(form, "Z", flyer.Piece.Aloft, (0, PieceInstance.MostAltitude, LiftStep), "How high it flies over the ground under it", T.LiftSelectionTo);
+            _lift.TooltipText += " · 0 stands it on the ground";
         }
         _turn = Field(form, "Turn", Table.Norm360(now.Rot), 0, FullTurn, TurnStep, v => T.SetSelectionTransform(v, null));
         _turn.Suffix = "°";
@@ -169,23 +199,39 @@ sealed class GizmoPanel : HudPart
         _size.TooltipText = "Each piece's size against the size its kind has, every side together";
         if (T.FirstMovable is { } first)
         {
-            _wide = Field(form, "Size X", first.Footprint.X, 0, Farthest, PlaceStep, v => T.StretchSelectionTo(v, null));
-            _wide.Suffix = "u";
-            _wide.TooltipText = "How far each piece lies across, side to side, in table units · nothing else changes";
-            _deep = Field(form, "Size Y", first.Footprint.Y, 0, Farthest, PlaceStep, v => T.StretchSelectionTo(null, v));
-            _deep.Suffix = "u";
-            _deep.TooltipText = "How far each piece lies front to back, in table units · nothing else changes";
+            var side = (0.0, Farthest, PlaceStep);
+            _wide = Length(form, "Size X", first.Footprint.X, side, "How far each piece lies across, side to side", v => T.StretchSelectionTo(v, null));
+            _wide.TooltipText += NothingElse;
+            _deep = Length(form, "Size Y", first.Footprint.Y, side, "How far each piece lies front to back", v => T.StretchSelectionTo(null, v));
+            _deep.TooltipText += NothingElse;
             if (PieceStretch.HasHeight(first))
             {
-                _tall = Field(form, "Size Z", first.Thickness, 0, Farthest, PlaceStep, v => T.StretchSelectionTo(null, null, v));
-                _tall.Suffix = "u";
-                _tall.TooltipText = "How tall each piece stands, in table units · nothing else changes";
+                _tall = Length(form, "Size Z", first.Thickness, side, "How tall each piece stands", v => T.StretchSelectionTo(null, null, v));
+                _tall.TooltipText += NothingElse;
             }
             BoundSides(first);
         }
         Ui.AlignForm(form);
         return form;
     }
+
+    void MovePieces(Func<Vec2, Vec2> to)
+    {
+        if (T.SelectionPose() is { } now) T.MoveSelectionTo(to(now.Centre));
+    }
+
+    SpinBox Place(GridContainer form, string name, double units, string tip, Action<double> typed) => Length(form, name, units, (-Farthest, Farthest, PlaceStep), tip, typed);
+
+    SpinBox Length(GridContainer form, string name, double units, (double Least, double Most, double Step) of, string tip, Action<double> typed)
+    {
+        double step = Fine(of.Step);
+        var box = Field(form, name, units * _per, OnStep(of.Least, step), of.Most * _per, step, v => typed(v / _per));
+        box.Suffix = _sign;
+        box.TooltipText = $"{tip}, in {_words}";
+        return box;
+    }
+
+    double OnStep(double units, double step) => InUnits ? units : Math.Ceiling(units * _per / step) * step;
 
     SpinBox Field(GridContainer form, string name, double value, double least, double most, double step, Action<double> typed)
     {
@@ -208,6 +254,7 @@ sealed class GizmoPanel : HudPart
     {
         if (box == null || !GodotObject.IsInstanceValid(box) || by <= 0) return;
         var (least, most) = PendingPoses.StretchReach(now, by);
+        (least, most) = (OnStep(least, box.Step), most * _per);
         _syncing = true;
         if (Math.Abs(box.MinValue - least) > 1e-9) box.MinValue = least;
         if (Math.Abs(box.MaxValue - most) > 1e-9) box.MaxValue = most;
@@ -218,8 +265,8 @@ sealed class GizmoPanel : HudPart
     {
         if (_measured == null || !GodotObject.IsInstanceValid(_measured)) return;
         var nodes = T.SelectedNodes.ToList();
-        var said = nodes.Count > 1 ? $"{nodes.Count} pieces" : nodes.Count == 1 ? Fmt.Measured(nodes[0].Footprint.X, nodes[0].Footprint.Y, S.View) ?? ""
-            : SheetPicked() is { } sheet ? Fmt.Measured(sheet.Size.W, sheet.Size.H, S.View) ?? "" : "";
+        var said = nodes.Count > 1 ? $"{nodes.Count} pieces" : nodes.Count == 1 ? OtherMeasure(nodes[0].Footprint.X, nodes[0].Footprint.Y)
+            : SheetPicked() is { } sheet ? OtherMeasure(sheet.Size.W, sheet.Size.H) : "";
         bool shown = said.Length > 0;
         if (_measured.Text != said) _measured.Text = said;
         if (_measured.Visible == shown) return;
@@ -227,13 +274,15 @@ sealed class GizmoPanel : HudPart
         Panel.Fit();
     }
 
+    string OtherMeasure(double across, double deep) => InUnits ? Fmt.Measured(across, deep, S.View) ?? "" : Fmt.InUnits(across, deep);
+
     public void Sync()
     {
         if (T == null || !Panel.Visible) return;
         var now = T.SelectionPose();
         var sheet = now == null ? SheetPicked() : null;
         var name = now == null && sheet == null ? NamePicked() : null;
-        if ((now == null && name == null) != (_size == null) || sheet?.Id != _sheetShown || name?.Id != _nameShown)
+        if (Offered != _offered || (now == null && name == null) != (_size == null) || sheet?.Id != _sheetShown || name?.Id != _nameShown)
         {
             Rebuild();
             return;
@@ -241,9 +290,9 @@ sealed class GizmoPanel : HudPart
         if (sheet != null) SyncSheet(sheet);
         if (name != null) SyncName(name);
         if (now is not { } pose) return;
-        Show(_x, pose.Centre.X);
-        Show(_z, pose.Centre.Z);
-        if (T.SelectedNodes.FirstOrDefault(PieceLift.Can) is { } flyer) Show(_lift, flyer.Piece.Aloft);
+        ShowLength(_x, pose.Centre.X);
+        ShowLength(_z, pose.Centre.Z);
+        if (T.SelectedNodes.FirstOrDefault(PieceLift.Can) is { } flyer) ShowLength(_lift, flyer.Piece.Aloft);
         Show(_turn, Table.Norm360(pose.Rot));
         if (T.FirstTiltable is { } tilted)
         {
@@ -254,22 +303,24 @@ sealed class GizmoPanel : HudPart
         if (T.FirstMovable is { } first)
         {
             BoundSides(first);
-            Show(_wide, first.Footprint.X);
-            Show(_deep, first.Footprint.Y);
-            Show(_tall, first.Thickness);
+            ShowLength(_wide, first.Footprint.X);
+            ShowLength(_deep, first.Footprint.Y);
+            ShowLength(_tall, first.Thickness);
         }
         ShowMeasured();
     }
 
     void SyncSheet(SheetDef sheet)
     {
-        Show(_x, sheet.Pos.X);
-        Show(_z, sheet.Pos.Z);
+        ShowLength(_x, sheet.Pos.X);
+        ShowLength(_z, sheet.Pos.Z);
         Show(_turn, Table.Norm360(sheet.RotDeg));
-        Show(_wide, sheet.Size.W);
-        Show(_deep, sheet.Size.H);
+        ShowLength(_wide, sheet.Size.W);
+        ShowLength(_deep, sheet.Size.H);
         ShowMeasured();
     }
+
+    void ShowLength(SpinBox? box, double units) => Show(box, units * _per);
 
     void Show(SpinBox? box, double value)
     {

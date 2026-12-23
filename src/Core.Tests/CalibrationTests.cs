@@ -164,4 +164,25 @@ public class CalibrationTests
         Assert.DoesNotContain("scaleBar", json);
         Assert.DoesNotContain("measure", json, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Theory]
+    [InlineData("m", 50, "m")]
+    [InlineData("km", 0.05, "km")]
+    [InlineData("yd", 54.6807, "yd")]
+    [InlineData("mi", 0.031069, "mi")]
+    [InlineData("pace", 65.6168, "paces")]
+    [InlineData("grid", 0.1, "cells")]
+    public void One_table_unit_reads_in_the_measure_the_scenario_is_written_in(string units, double expected, string sign)
+    {
+        Assert.Equal(expected, Cal(units).InOneUnit(Squares)!.Value, 4);
+        Assert.Equal(sign, Cal(units).Sign);
+    }
+
+    [Fact]
+    public void One_table_unit_reads_in_nothing_else_until_there_is_a_scale_or_a_grid()
+    {
+        Assert.Null(new Calibration { Units = "yd" }.InOneUnit(Squares));
+        Assert.Null(Cal("grid").InOneUnit(null));
+        Assert.Null(Cal("grid").InOneUnit(new GridDef()));
+    }
 }

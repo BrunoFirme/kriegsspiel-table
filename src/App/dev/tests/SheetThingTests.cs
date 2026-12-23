@@ -343,4 +343,24 @@ static class SheetThingTests
         ScriptEditor.Drafts.Clear();
         await r.Frames(2);
     }
+
+    [NodeTest]
+    static async Task A_sheet_s_place_and_sides_are_typed_in_the_map_s_measure_once_the_window_is_switched_to_it(TestRunner r)
+    {
+        var h = await TwoSheets(r);
+        h.S.Do(new SetCalibration { UnitsPerMeter = 0.02 });
+        var (keeps, measured) = (h.Hud.Cfg.SheetKeepsShape, h.Hud.Cfg.NumbersMeasured);
+        (h.Hud.Cfg.SheetKeepsShape, h.Hud.Cfg.NumbersMeasured) = (false, true);
+        h.Table.SelectSheet("s0");
+        h.Table.SetTool(Tool.Transform);
+        await r.Frames(3);
+        Check.Equal("m m ° m m", string.Join(" ", Fields(h).Select(f => f.Suffix)), "its place and its sides are in metres");
+        Fields(h)[0].Value = 625;
+        Fields(h)[3].Value = 1000;
+        await r.Frames(3);
+        var s = Sheet(h, "s0");
+        Check.That(Math.Abs(s.Pos.X - 12.5) < Near && Math.Abs(s.Size.W - 20) < Near, $"typed metres land in table units: {s.Pos}, {s.Size}");
+        (h.Hud.Cfg.SheetKeepsShape, h.Hud.Cfg.NumbersMeasured) = (keeps, measured);
+        h.Table.SetTool(Tool.Select);
+    }
 }

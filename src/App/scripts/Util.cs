@@ -107,9 +107,11 @@ public static class Fmt
         return measured.EndsWith(TableUnits, StringComparison.Ordinal) ? null : measured;
     }
 
+    public static string InUnits(double across, double deep) => string.Format(CultureInfo.InvariantCulture, "{0:0.##} × {1:0.##} u", across, deep);
+
     public static string Footprint(double across, double deep, GameState view)
     {
-        var units = string.Format(CultureInfo.InvariantCulture, "{0:0.##} × {1:0.##} u", across, deep);
+        var units = InUnits(across, deep);
         return Measured(across, deep, view) is { } measured ? units + " · " + measured : units;
     }
 
