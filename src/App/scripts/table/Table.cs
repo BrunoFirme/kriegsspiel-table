@@ -161,7 +161,7 @@ public partial class Table : Node3D
         _c.Moving = Motion.Moving;
         Dice = new Dice(_c, Pieces, Selection, Hand);
         Clip = new PieceClipboard(_c, Pieces, Selection, Hand);
-        Hover = new Hover(_c, press, Pieces, Hand) { Resting = () => Walk?.Immersed == true, Busy = PointerIsBusy };
+        Hover = new Hover(_c, press, Pieces, Hand) { Resting = () => Walk?.Immersed == true, Busy = PointerIsBusy, Built = g => Build?.Cursor(g) };
         Actions = new PieceActions(_c, Selection, Poses, Hand, Hover);
         Names = new NameEditor(_c);
         Palette = new PaletteDrag(_c, Pieces, Selection, Hand);
@@ -173,7 +173,7 @@ public partial class Table : Node3D
         (Crop, Box) = (new CropTool(_c, Overlay, Gizmo), new MapBox(_c, Overlay, Gizmo));
         Zones = new ZoneLayer(_c, Overlay);
         Relief = new ReliefTool(_c, Overlay, Sheets);
-        Build = new BuildTool(_c, Overlay, Sheets);
+        Build = new BuildTool(_c, Overlay, Sheets, Raised);
         _converter = new PaintConverter(_c, Relief);
         Sheets.GroundChanged += _ => _converter.Look();
         Forms = new FormationTool(_c, Overlay, Selection, Hand);

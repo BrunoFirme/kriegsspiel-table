@@ -1,4 +1,4 @@
-format 73
+format 74
 type AccessChanged object
   access: GameAccess
 type AddBoard object
@@ -121,6 +121,7 @@ type BuiltPart object
   kept: bool
   kind: string
   laidAt: List<int>
+  look: List<int>
   population: int?
   roof: string
   sizePercent: int

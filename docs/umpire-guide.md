@@ -882,8 +882,13 @@ its course and let go, or **Shift+click** its corners and click the last; **Back
 - **Building**: choose any thing from the catalogue, of any age, by section, each with its picture and those of one age
   under its mark (**Ancient**, **Medieval and later** and so on), from a house or
   a well to a quay or an airstrip; the ancient ones include a round temple, mausoleum, triumphal arch,
-  colonnade, amphitheatre and circus. A click stands it, a drag gives its length and facing, or, with **From** on **Corner**, runs from one
-  corner to the opposite one; **Q / E** and **= / −** turn and size the last one stood. The building just stood
+  colonnade, amphitheatre and circus. The one you choose is in your hand, over the map with its place marked under it: a click sets
+  it down, or drag it straight out of the list and let go. **Q / E** or the wheel turn it in the hand; beside a road it turns its front
+  to the road and stands along its edge, and **Alt** leaves it as you hold it. **Shift** as you click keeps another in the hand,
+  **Esc** drops it. A building that stands is moved the same way: drag it and it lifts off the map, let go and it is set down,
+  **Esc** puts it back; moving, turning or reshaping it never changes how it looks. A quay, an airstrip and the other lines and
+  grounds are dragged out to their length, and with **From** on **Corner** a building runs from one corner to the opposite one.
+  **Q / E** and **= / −** turn and size the last one stood. The building just stood
   is picked: drag a side to move that side alone, a corner to move two, and in Pick choose **Wing** and drag out
   from a side to add a wing, which makes L, T and U shapes and courtyards. Inside a settlement it joins it, clearing what stood there, and
   stays when the place is laid again; elsewhere it stands alone, in the **Culture** chosen. **Arms → Bridge tower**

@@ -203,6 +203,7 @@ sealed class TableInput
             return;
         }
         double step = (up ? -1 : 1) * (mb.ShiftPressed ? 0.5 : mb.CtrlPressed ? 2 : 10);
+        if (!mb.AltPressed && _build.TurnHeld(step)) return;
         if (_c.Tool != Tool.Decal && WheelOnSelection(mb.Position) && !mb.AltPressed)
         {
             if (_hand.Holding) _hand.Rotate(step);

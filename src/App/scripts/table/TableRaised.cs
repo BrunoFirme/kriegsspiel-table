@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -76,6 +77,57 @@ sealed class TableRaised
     public static ShaderMaterial TreeMaterial => _treeMaterial ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/raised_tree.gdshader") };
 
     public void Due() => _due = true;
+
+    public const int MostHidden = 8;
+    const string HiddenCount = "held_count", HiddenShifts = "held_shifts", InHand = "in_hand";
+
+    public int Starts { get; private set; }
+
+    public event Action<int>? Relaid;
+
+    public bool Standing3D => _shown;
+
+    public void Hide(IReadOnlyList<Vector2> shifts)
+    {
+        if (_material == null) return;
+        var held = new Vector2[MostHidden];
+        for (int i = 0; i < Math.Min(shifts.Count, MostHidden); i++) held[i] = shifts[i];
+        foreach (var material in new[] { Material, PlainMaterial })
+        {
+            material.SetShaderParameter(HiddenCount, Math.Min(shifts.Count, MostHidden));
+            material.SetShaderParameter(HiddenShifts, held);
+        }
+    }
+
+    public (Node3D Node, List<Vector2> Shifts)? Alone(BuiltThing thing, SheetDef sheet, Vec2 pivot)
+    {
+        float upm = Upm;
+        if (!_shown || upm <= 0) return null;
+        var s = _c.S;
+        string style = s.View.Lighting.MapStyle;
+        var shapes = BuiltPainter.ShapesOf(thing, Ground.FullWidth(sheet), BuiltGeometry.FullHeight(sheet), upm);
+        if (shapes.Count == 0) return null;
+        var origin = Coords.ToWorld(pivot);
+        var chunk = new RaisedChunk(origin with { Y = 0 });
+        foreach (var shape in shapes)
+        {
+            var world = shape.Uv.Select(uv => OnGround(Ground.FromUv(sheet, uv.X, uv.Y), s.Ground)).ToArray();
+            chunk.Add(shape, world, style, s.Ground, _c.SheetsTop, upm, Across(sheet, shape));
+        }
+        var node = new Node3D { Name = "Held", Position = origin with { Y = 0 } };
+        foreach (var drawn in chunk.Nodes(Material, PlainMaterial, upm))
+        {
+            if (drawn.BeginM > 0 || drawn.Node is not MeshInstance3D mesh)
+            {
+                drawn.Node.Free();
+                continue;
+            }
+            mesh.Position = Vector3.Zero;
+            mesh.SetInstanceShaderParameter(InHand, 1f);
+            node.AddChild(mesh);
+        }
+        return (node, shapes.Select(RaisedChunk.ShiftOf).Distinct().ToList());
+    }
 
     public void Reground(Rect2? where) => Due();
 
@@ -219,6 +271,7 @@ sealed class TableRaised
         bool whole = _whole || !_shown || !_changes.Known;
         _whole = false;
         if (whole) _next = new Node3D { Name = "Raised" };
+        Starts++;
         _took = Stopwatch.StartNew();
         _workedMs = 0;
         _joined = 0;
@@ -261,6 +314,7 @@ sealed class TableRaised
         if (!_changed)
         {
             Discard();
+            Relaid?.Invoke(Starts);
             return;
         }
         var upload = Stopwatch.StartNew();
@@ -299,6 +353,7 @@ sealed class TableRaised
         Discard();
         _reachShown = -1;
         if (_showing.Batches > RaisedGroves.Budget) Again();
+        Relaid?.Invoke(Starts);
     }
 
     void Again()

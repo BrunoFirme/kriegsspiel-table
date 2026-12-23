@@ -19,7 +19,7 @@ static class RaisedLooks
 
     public static RaisedLook Of(BuiltPainter.Shape s, string? mapStyle, float shortM, float longM)
     {
-        var key = s.Uv[0] * BuiltCanvas.KeyScale;
+        var key = s.Key;
         int builders = Aged(mapStyle, s.Built), adorners = Aged(mapStyle, s.Adorned);
         float Chance(float salt) => BuiltCanvas.Chanced(key, salt);
         var (form, cover) = RoofBook.Set(s, s.Class == "church"

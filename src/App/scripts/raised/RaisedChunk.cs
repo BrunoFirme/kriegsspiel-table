@@ -49,16 +49,21 @@ sealed class RaisedChunk
 
     void Prepare(BuiltPainter.Shape shape, float upm)
     {
-        var key = shape.Uv[0] * BuiltCanvas.KeyScale;
         foreach (var m in new[] { _mesh, _plain })
         {
             m.PerMetre = shape.PerMetre > 0 ? shape.PerMetre : upm;
-            m.Shift = new Vector2(BuiltCanvas.Chanced(key, ShiftPick), BuiltCanvas.Chanced(key, ShiftPick + 1)) * ShiftM;
+            m.Shift = ShiftOf(shape);
             m.Weather = PropWeather;
             m.OpenFor = null;
             m.FloorY = float.NaN;
             m.Scorch = 0;
         }
+    }
+
+    public static Vector2 ShiftOf(BuiltPainter.Shape shape)
+    {
+        var key = shape.Key;
+        return new Vector2(BuiltCanvas.Chanced(key, ShiftPick), BuiltCanvas.Chanced(key, ShiftPick + 1)) * ShiftM;
     }
 
     public void Lamp(int kind, Vector3 at, float upm, float pick)
@@ -113,18 +118,18 @@ sealed class RaisedChunk
         else if (shape.Kind == PartKinds.Sign && shape.Class == "tower")
         {
             int builders = RaisedLooks.Aged(style, shape.Built);
-            float pick = BuiltCanvas.Chanced(shape.Uv[0] * BuiltCanvas.KeyScale, PropPick);
+            float pick = BuiltCanvas.Chanced(shape.Key, PropPick);
             var kind = RaisedTowers.KindOf(shape.Roof, builders);
             RaisedTowers.Add(_mesh, builders, world[0], across, pick, kind, shape.Storeys);
             RaisedTowers.Add(_plain, builders, world[0], across, pick, kind, shape.Storeys);
         }
         else if (shape.Kind == PartKinds.Sign && shape.Class == "tree")
         {
-            float pick = BuiltCanvas.Chanced(shape.Uv[0] * BuiltCanvas.KeyScale, TreePick);
+            float pick = BuiltCanvas.Chanced(shape.Key, TreePick);
             var kind = RaisedForest.TownKind(RaisedLooks.Aged(style, shape.Manner), pick);
-            Tree(world[0], kind, RaisedForest.TownCrownM(BuiltCanvas.Chanced(shape.Uv[0] * BuiltCanvas.KeyScale, 5.5f)) * _mesh.PerMetre, pick);
+            Tree(world[0], kind, RaisedForest.TownCrownM(BuiltCanvas.Chanced(shape.Key, 5.5f)) * _mesh.PerMetre, pick);
         }
-        else if (shape.Kind == PartKinds.Sign) RaisedProps.Add(_mesh.Small, shape.Class, world[0], across, BuiltCanvas.Chanced(shape.Uv[0] * BuiltCanvas.KeyScale, PropPick));
+        else if (shape.Kind == PartKinds.Sign) RaisedProps.Add(_mesh.Small, shape.Class, world[0], across, BuiltCanvas.Chanced(shape.Key, PropPick));
     }
 
     static (Vector3 Centre, Vector3 Axis, float SpanM) Spanned(Vector3[] world, float upm) => (world[0], world[2] - world[1], ((world[2] - world[1]) with { Y = 0 }).Length() / upm);
@@ -155,7 +160,7 @@ sealed class RaisedChunk
             return;
         }
         int builders = RaisedLooks.Aged(style, shape.Built);
-        var stone = new RaisedMesh.Paint(RaisedColours.Wall(Fabric.Stone, builders, BuiltCanvas.Chanced(shape.Uv[0] * BuiltCanvas.KeyScale, 3.9f)), (int)Fabric.Stone);
+        var stone = new RaisedMesh.Paint(RaisedColours.Wall(Fabric.Stone, builders, BuiltCanvas.Chanced(shape.Key, 3.9f)), (int)Fabric.Stone);
         RaisedArcades.Bridge(_mesh, at, axis, span, wide, height, stone);
         RaisedArcades.Bridge(_plain, at, axis, span, wide, height, stone);
     }

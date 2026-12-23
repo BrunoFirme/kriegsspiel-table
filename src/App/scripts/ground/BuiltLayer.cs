@@ -166,7 +166,7 @@ sealed partial class BuiltLayer : BuiltProps
 
     BuiltPainter.Shape Took(BuiltPainter.Shape road)
     {
-        (_key, _m, _taken) = (road.Uv[0] * KeyScale, _perUnit * road.PerMetre, road);
+        (_key, _m, _taken) = (road.Key, _perUnit * road.PerMetre, road);
         (_culture, _builders, _adorners) = (Aged(road.Manner), Aged(road.Built), Aged(road.Adorned));
         (_manner, _builds, _adorns) = (Manners.Kin(_culture), Manners.Kin(_builders), Manners.Kin(_adorners));
         return road;

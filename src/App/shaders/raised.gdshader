@@ -5,6 +5,9 @@ uniform float glow = 0.0;
 uniform bool textured = false;
 uniform bool plain = false;
 uniform float ground_top = 0.0;
+uniform int held_count = 0;
+uniform vec2 held_shifts[8];
+instance uniform float in_hand = 0.0;
 global uniform float snow_line;
 global uniform vec3 table_shift;
 #include "res://shaders/cloud_shade.gdshaderinc"
@@ -352,6 +355,11 @@ void vertex() {
 	extra = CUSTOM1;
 	metres = UV;
 	shift = UV2;
+	if (in_hand < 0.5) {
+		for (int i = 0; i < held_count; i++) {
+			if (all(lessThan(abs(UV2 - held_shifts[i]), vec2(0.000001)))) VERTEX = vec3(0.0);
+		}
+	}
 	north = smoothstep(0.1, 0.7, -normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).z);
 	height = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y - ground_top;
 	upward = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;

@@ -457,7 +457,12 @@ sealed class BuildPanel : HudPart
         Choice(form, "From", Starts, P.FromCorner ? "corner" : "middle", key => P.FromCorner = key == "corner", "from-");
         Ui.AlignForm(form);
         _box.AddChild(form);
-        _box.AddChild(Palette(false, P.Block, Lays, Chose(key => P.Block = key)));
+        _box.AddChild(Palette(false, T.Build.Chosen, Lays, key =>
+        {
+            Chose(chosen => P.Block = chosen)(key);
+            T.Build.Take(pressed: true);
+            _rebuild();
+        }, onPress: true));
     }
 
     void SizeRow(GridContainer form)
@@ -640,12 +645,12 @@ sealed class BuildPanel : HudPart
 
     string? Renamed(string cls) => BuildTool.Ancient(S) ? cls switch { "church" => "Temple", "steeple" => "Tower", "shrine" => "Milestone", _ => null } : null;
 
-    Control Palette(bool blocksOnly, string chosen, int manner, Action<string> pick) =>
+    Control Palette(bool blocksOnly, string chosen, int manner, Action<string> pick, bool onPress = false) =>
         PartPalette.Of(blocksOnly, _section, chosen, MapStyles.Index(S.View.Lighting.MapStyle), manner, Renamed, id =>
         {
             _section = id;
             _rebuild();
-        }, pick);
+        }, pick, onPress);
 
     void AddPick()
     {

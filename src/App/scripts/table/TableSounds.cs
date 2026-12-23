@@ -46,6 +46,10 @@ sealed class TableSounds
         else Emit(Sound.Lift, at, 0.3f);
     }
 
+    public void Raise(Vector3 at) => Emit(Sound.Lift, at, 0.3f);
+
+    public void SetDown(Vector3 at) => Emit(Sound.WoodHeavy, at, 0.5f, 0.8f);
+
     public void Land(PieceNode n, float strength, bool onPiece, double after = 0)
     {
         if (!Shown(n)) return;

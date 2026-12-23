@@ -81,9 +81,9 @@ static class TallPanelTests
             Check.That(Seen(Last()), $"the wheel brings the last building into view: {Last().GetGlobalRect()} in {room.GetGlobalRect()}");
             int at = room.ScrollVertical;
             string picked = h.Table.Settings.Build.Block;
-            Last().EmitSignal(BaseButton.SignalName.Pressed);
+            Last().EmitSignal(BaseButton.SignalName.ButtonDown);
             await r.Frames(6);
-            Check.That(h.Table.Settings.Build.Block != picked, "it is picked");
+            Check.That(h.Table.Settings.Build.Block != picked && h.Table.Build.Hand.Fresh, "it is picked, and in the hand");
             Check.Equal(at, room.ScrollVertical, "how far down the panel is, once it is picked");
             Inside(panel, "the panel with it picked");
         });

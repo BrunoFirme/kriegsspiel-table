@@ -186,6 +186,7 @@ public static class BuiltThings
         var (x, y) = Middle(turned, parts);
         foreach (int part in parts)
         {
+            turned.Parts[part].KeepLook();
             Turn(turned.Parts[part], x, y, radians);
             turned.Parts[part].Kept = true;
         }
@@ -201,6 +202,7 @@ public static class BuiltThings
         foreach (int part in parts)
         {
             var one = sized.Parts[part];
+            one.KeepLook();
             one.Kept = true;
             if (one.Kind == PartKinds.Sign)
             {
@@ -218,7 +220,11 @@ public static class BuiltThings
         if (turned.Outline.Count < 2) return turned;
         double x = turned.Outline[0], y = turned.Outline[1], cos = Math.Cos(radians), sin = Math.Sin(radians);
         About(turned.Outline, x, y, (dx, dy) => (dx * cos - dy * sin, dx * sin + dy * cos));
-        foreach (var part in turned.Parts) Turn(part, x, y, radians);
+        foreach (var part in turned.Parts)
+        {
+            if (thing.Kind == BuiltKinds.Building) part.KeepLook();
+            Turn(part, x, y, radians);
+        }
         return turned;
     }
 
@@ -235,6 +241,7 @@ public static class BuiltThings
     public static BuiltThing WithPartStretched(BuiltThing thing, int part, double length, double depth)
     {
         var stretched = thing.Clone();
+        stretched.Parts[part].KeepLook();
         var c = BuiltGeometry.Points(stretched.Parts[part].At).Select(Spot.Of).ToList();
         Spot middle = (c[0] + c[2]) * 0.5, along = (c[1] - c[0]).Unit * (length / 2), across = (c[3] - c[0]).Unit * (depth / 2);
         stretched.Parts[part].At = BuiltGeometry.Flat([(middle - along - across).Stored, (middle + along - across).Stored, (middle + along + across).Stored, (middle - along + across).Stored]);
@@ -258,6 +265,7 @@ public static class BuiltThings
         var moved = thing.Clone();
         foreach (int part in parts)
         {
+            moved.Parts[part].KeepLook();
             foreach (var at in new[] { moved.Parts[part].At, moved.Parts[part].LaidAt ?? [] })
                 for (int i = 0; i + 1 < at.Count; i += 2)
                 {

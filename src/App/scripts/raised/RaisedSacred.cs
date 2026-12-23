@@ -22,7 +22,7 @@ static class RaisedSacred
     public static void Of(RaisedRoofs.Raise r, BuiltPainter.Shape s, RaisedLook look, RaisedBuildings.Site site)
     {
         int culture = RaisedLooks.Aged(site.Style, s.Manner), builders = RaisedLooks.Aged(site.Style, s.Built), adorners = RaisedLooks.Aged(site.Style, s.Adorned);
-        var key = s.Uv[0] * BuiltCanvas.KeyScale;
+        var key = s.Key;
         float Chance(float salt) => BuiltCanvas.Chanced(key, salt);
         if (culture is Manners.Ottoman or Manners.NorthAfrican or Manners.Saracen) Mosque(r, culture == Manners.Ottoman);
         else if (culture is Manners.Chinese or Manners.Japanese or Manners.Nippon) Pagoda(r);

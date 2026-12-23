@@ -119,7 +119,7 @@ static partial class RaisedProps
                 Sails(s, cloth with { Tint = Cloths[^1] });
                 return true;
         }
-        return Ware(s, cls, cloth) || Mark(s, cls, cloth) || Life(s, cls);
+        return Ware(s, cls, cloth) || Mark(s, cls, cloth) || Life(s, cls) || Harbour(s, cls);
     }
 
     public static void Awning(RaisedMesh m, Vector3 a, Vector3 b, Vector3 outward, float floorY, float pick)
@@ -275,13 +275,15 @@ static partial class RaisedProps
         else Blob(s, s.At, radius, high, paint);
     }
 
-    static void Hull(Spot s, float halfM, float beamM)
+    static void Hull(Spot s, float halfM, float beamM) => Hull(s, halfM, beamM, -0.2f, 0.45f, P(Wood.Lightened(0.12f), RaisedCodes.Timber));
+
+    static void Hull(Spot s, float halfM, float beamM, float bottomM, float topM, RaisedMesh.Paint paint)
     {
         Vector3 bow = s.X * s.U(halfM), beam = s.Z * s.U(beamM);
         var at = s.At;
         Vector3[] hull = [at + bow, at + bow * 0.62f + beam * 0.78f, at + bow * 0.1f + beam, at - bow * 0.7f + beam * 0.86f, at - bow + beam * 0.5f,
             at - bow - beam * 0.5f, at - bow * 0.7f - beam * 0.86f, at + bow * 0.1f - beam, at + bow * 0.62f - beam * 0.78f];
-        RaisedRoofs.Block(s.M, hull, at.Y - s.U(0.2f), at.Y + s.U(0.45f), P(Wood.Lightened(0.12f), RaisedCodes.Timber));
+        RaisedRoofs.Block(s.M, hull, at.Y + s.U(bottomM), at.Y + s.U(topM), paint);
     }
 
     static void Well(Spot s, bool pump)

@@ -11,8 +11,10 @@ public sealed class BuiltPainter
 {
     public readonly record struct Shape(string Kind, string Class, Vector2[] Uv, Rect2 Box, int Turn, int Rank, float PerMetre, int Manner, int Builds = -1, int Adorns = -1, float Town = -1,
         float Ravaged = 0, int Foot = -1, int Storeys = 0, string? Roof = null, string? Cover = null, string? Paved = null, float ReachM = 0, bool Core = false, float Wide = 1,
-        Vector2[]? Deck = null, bool DeckTimber = false)
+        Vector2[]? Deck = null, bool DeckTimber = false, Vector2? Keyed = null)
     {
+        public Vector2 Key => Keyed ?? Uv[0] * BuiltCanvas.KeyScale;
+
         public int Built => Builds < 0 ? Manner : Builds;
 
         public int Adorned => Adorns < 0 ? Manner : Adorns;
@@ -109,7 +111,7 @@ public sealed class BuiltPainter
                 own >= 0 ? own : mix.Builds,
                 own >= 0 ? own : mix.Adorns, own >= 0 ? Mathf.PosMod(town + 0.5f, 1) : town, ravaged, foot, part.Storeys, part.Roof, part.Cover, part.Surface,
                 reach > 0 ? (float)(reach / per) : 0, core, wide, under == null ? null : BuiltGeometry.Points(under.At).Select(p => new Vector2(p.X, p.Y) * scale).ToArray(),
-                under?.Surface == Looks.Planks));
+                under?.Surface == Looks.Planks, part.Look is { Count: 2 } look ? new Vector2(look[0], look[1]) * scale * BuiltCanvas.KeyScale : null));
         }
         return shapes;
     }

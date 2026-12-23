@@ -41,6 +41,11 @@ static class RaisedBuildings
             Round(m, s, site);
             return;
         }
+        if (p.Length == 4 && s.Class is "gasholder" or "coolingtower")
+        {
+            Round(m, s, site with { At = Ringed(p) });
+            return;
+        }
         if (p.Length == 4)
         {
             var closed = RaisedRows.Closed(p, site.Gaps);
@@ -62,7 +67,7 @@ static class RaisedBuildings
     static float Scorched(BuiltPainter.Shape s)
     {
         if (s.Class is Settlements.Rubble or Settlements.Ruin) return 1;
-        var key = s.Uv[0] * BuiltCanvas.KeyScale;
+        var key = s.Key;
         return s.Ravaged > 0 && BuiltCanvas.Chanced(key, ScorchPick) < s.Ravaged * ScorchShare ? 0.4f + 0.6f * BuiltCanvas.Chanced(key, ScorchPick + 1) : 0;
     }
 
@@ -87,7 +92,7 @@ static class RaisedBuildings
         }
         if (RaisedWorks.Of(raise, s.Class, look)) return;
         bool round = look.Form == Form.Cone || look.Form == Form.Dome && s.Class is "silo" or "kiln" or "dovecote";
-        float doorAt = 0.5f + (BuiltCanvas.Chanced(s.Uv[0] * BuiltCanvas.KeyScale, DoorPick) - 0.5f) * 0.4f;
+        float doorAt = 0.5f + (BuiltCanvas.Chanced(s.Key, DoorPick) - 0.5f) * 0.4f;
         int builders = RaisedLooks.Aged(site.Style, s.Built);
         Vector3? doorA = main && look.Door ? f.FrontA : null, doorB = main && look.Door ? f.FrontB : null;
         if (s.Class == "keep" && builders is Manners.Japanese or Manners.Nippon)
@@ -106,10 +111,10 @@ static class RaisedBuildings
         else if (!round) RaisedRoofs.Walls(raise, f.Ring, eaves, raise.Wall, doorA, doorB, doorAt, main && look.Shop);
         Roof(raise, look, s.Class, round);
         if (!main || m.Plain) return;
-        float awning = BuiltCanvas.Chanced(s.Uv[0] * BuiltCanvas.KeyScale, AwningPick);
+        float awning = BuiltCanvas.Chanced(s.Key, AwningPick);
         if (look.Shop && Manners.Named(builders).Epoch != Manners.Ancient) RaisedProps.Awning(m.Small, f.FrontA, f.FrontB, Outward(f), site.Floor, awning);
         Chimneys(raise, look, s, site.Style);
-        RaisedShapes.Dormers(raise, look, builders, BuiltCanvas.Chanced(s.Uv[0] * BuiltCanvas.KeyScale, DormerPick));
+        RaisedShapes.Dormers(raise, look, builders, BuiltCanvas.Chanced(s.Key, DormerPick));
     }
 
     static void Chimneys(RaisedRoofs.Raise r, RaisedLook look, BuiltPainter.Shape s, string? style)
@@ -118,7 +123,7 @@ static class RaisedBuildings
         if (BuiltShapes.Smokeless(s.Class) || Manners.Old(builds) || !RoofBook.Stacked(builders) || RoofBook.Level(look.Cover)
             || look.Form is Form.Flat or Form.Court or Form.Cone or Form.Dome or Form.Vault or Form.Atrium) return;
         if (look.Cover is Cover.Thatch or Cover.Turf && builds is Manners.Northern or Manners.Tribal) return;
-        bool forge = s.Class is "smithy" or "bakery", smoking = BuiltCanvas.Chanced(s.Uv[0] * BuiltCanvas.KeyScale, SmokePick) < SmokeShare;
+        bool forge = s.Class is "smithy" or "bakery", smoking = BuiltCanvas.Chanced(s.Key, SmokePick) < SmokeShare;
         var brick = new RaisedMesh.Paint(RaisedColours.Wall(Fabric.Brick, builders, 0.4f), (int)Fabric.Brick);
         var first = builds == Manners.Northern ? Stack(r, look, 0.5f, 1.15f, brick) : Stack(r, look, 0.3f, StackM, brick);
         if (builds != Manners.Northern && r.F.Long / r.M.PerMetre >= 13) Stack(r, look, 0.76f, StackM, brick);
@@ -214,6 +219,17 @@ static class RaisedBuildings
         m.Face(p.Select(q => q with { Y = eaves }).ToArray(), Vector3.Up, p[1] - p[0], p[0] with { Y = eaves }, RoofPaint(look));
     }
 
+    static Vector3[] Ringed(Vector3[] quad)
+    {
+        var middle = RaisedFrame.Middle(quad);
+        float radius = Mathf.Min((quad[1] - quad[0]).Length(), (quad[2] - quad[1]).Length()) / 2;
+        var ring = new Vector3[RingSides];
+        for (int i = 0; i < RingSides; i++) ring[i] = middle + new Vector3(Mathf.Cos(i * Mathf.Tau / RingSides), 0, Mathf.Sin(i * Mathf.Tau / RingSides)) * radius;
+        return ring;
+    }
+
+    const int RingSides = 20;
+
     static void Round(RaisedMesh m, BuiltPainter.Shape s, Site site)
     {
         var p = site.At;
@@ -234,7 +250,7 @@ static class RaisedBuildings
         if (s.Class == Castles.RoundTower)
         {
             RaisedRoofs.Parapet(m, p, eaves, RaisedRoofs.ParapetM * m.PerMetre, wall, true);
-            if (RaisedLooks.Aged(site.Style, s.Built) is Manners.Gothic or Manners.Continental && BuiltCanvas.Chanced(s.Uv[0] * BuiltCanvas.KeyScale, ConePick) < ConeShare)
+            if (RaisedLooks.Aged(site.Style, s.Built) is Manners.Gothic or Manners.Continental && BuiltCanvas.Chanced(s.Key, ConePick) < ConeShare)
                 RaisedRoofs.Turned(m, middle with { Y = eaves }, Vector3.Right * radius * ConeInset, Vector3.Back * radius * ConeInset, radius * ConeRise, [new(1, 0), new(0, 1)],
                     new RaisedMesh.Paint(RaisedColours.Roof(Cover.Slate, 0.5f), RaisedCodes.Roof + (int)Cover.Slate));
         }
@@ -263,7 +279,7 @@ static class RaisedBuildings
 
     static void Strewn(RaisedMesh m, BuiltPainter.Shape s, Vector3[] around, Vector3 middle, float floor)
     {
-        var key = s.Uv[0] * BuiltCanvas.KeyScale;
+        var key = s.Key;
         float reach = around.Max(q => ((q - middle) with { Y = 0 }).Length());
         var stone = new RaisedMesh.Paint(RaisedColours.Plinth.Darkened(0.1f), (int)Fabric.Stone);
         var beam = new RaisedMesh.Paint(Charred, RaisedCodes.Timber);
@@ -283,7 +299,7 @@ static class RaisedBuildings
     {
         var p = site.At;
         var middle = RaisedFrame.Middle(p);
-        var key = s.Uv[0] * BuiltCanvas.KeyScale;
+        var key = s.Key;
         var look = RaisedLooks.Of(s with { Class = "house" }, site.Style, 6, 9);
         var wall = WallPaint(look) with { Tint = look.Wall.Darkened(0.35f), Storeys = look.Storeys };
         float full = look.EavesM * RuinShare * m.PerMetre;
@@ -300,7 +316,7 @@ static class RaisedBuildings
 
     static void Rafters(RaisedMesh m, BuiltPainter.Shape s, RaisedFrame f, float eaves, float pitch)
     {
-        var key = s.Uv[0] * BuiltCanvas.KeyScale;
+        var key = s.Key;
         var beam = new RaisedMesh.Paint(Charred, RaisedCodes.Timber);
         float upm = m.PerMetre, rise = Mathf.Tan(pitch) * f.Short / 2, kept = 0.35f + 0.4f * BuiltCanvas.Chanced(key, DebrisPick + 9), half = RafterM / 2 * upm;
         float from = BuiltCanvas.Chanced(key, DebrisPick + 11) * (1 - kept), ridge = eaves + rise;

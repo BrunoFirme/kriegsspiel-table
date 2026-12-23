@@ -53,7 +53,7 @@ static class PartPalette
         return b;
     }
 
-    public static VBoxContainer Of(bool blocksOnly, string open, string chosen, int style, int manner, Func<string, string?> named, Action<string> turn, Action<string> pick)
+    public static VBoxContainer Of(bool blocksOnly, string open, string chosen, int style, int manner, Func<string, string?> named, Action<string> turn, Action<string> pick, bool onPress = false)
     {
         var sections = Catalogue.Every(blocksOnly).ToList();
         var shown = sections.FirstOrDefault(s => s.Id == open) ?? sections.FirstOrDefault(s => s.Entries.Any(e => e.Id == chosen)) ?? sections[0];
@@ -79,7 +79,8 @@ static class PartPalette
                     }
                     var entry = entries[k];
                     var tile = Tile(entry, named(entry.Id) ?? entry.Name, entry.Id == chosen, style, manner);
-                    tile.Pressed += () => pick(entry.Id);
+                    if (onPress) tile.ButtonDown += () => pick(entry.Id);
+                    else tile.Pressed += () => pick(entry.Id);
                     row.AddChild(tile);
                 }
                 box.AddChild(row);

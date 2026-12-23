@@ -31,6 +31,7 @@ public sealed class BuiltPart
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Culture { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Wealth { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<int>? LaidAt { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<int>? Look { get; set; }
 
     public const int WholeSize = 100, LeastSizePercent = 20, MostSizePercent = 1000;
 
@@ -40,7 +41,13 @@ public sealed class BuiltPart
     {
         Kind = Kind, Class = Class, At = new(At), Turn = Turn, Kept = Kept, SizePercent = SizePercent, Dark = Dark == null ? null : new(Dark), Population = Population, Group = Group,
         Storeys = Storeys, Roof = Roof, Cover = Cover, Surface = Surface, Culture = Culture, Wealth = Wealth, LaidAt = LaidAt == null ? null : new(LaidAt),
+        Look = Look == null ? null : new(Look),
     };
+
+    public void KeepLook()
+    {
+        if (Look == null && At.Count >= 2) Look = [At[0], At[1]];
+    }
 }
 
 public sealed class BuiltThing : IJsonOnDeserializing, IJsonOnDeserialized
@@ -261,6 +268,7 @@ public static class BuiltGeometry
         Shift(moved.Outline, dx, dy);
         foreach (var p in moved.Parts)
         {
+            if (thing.Kind == BuiltKinds.Building) p.KeepLook();
             Shift(p.At, dx, dy);
             if (p.LaidAt != null) Shift(p.LaidAt, dx, dy);
         }

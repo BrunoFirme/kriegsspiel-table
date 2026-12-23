@@ -13,7 +13,7 @@ static class BuildToolTests
     const int Reach = 12;
     const double Clear = 0.2;
 
-    static async Task<OfflineTable> Ground(TestRunner r, double grade = 0)
+    internal static async Task<OfflineTable> Ground(TestRunner r, double grade = 0)
     {
         var t = OfflineTable.Make(r, pieces: 0);
         await r.Frame();
@@ -224,7 +224,7 @@ static class BuildToolTests
         Check.Equal(1, t.S.View.Built.Count(b => b.Kind == BuiltKinds.Works), "and lay no wall of their own");
     }
 
-    static async Task Drag(TestRunner r, BuildTool build, Vec2 from, Vec2 to)
+    internal static async Task Drag(TestRunner r, BuildTool build, Vec2 from, Vec2 to)
     {
         build.Press(from, false);
         build.Motion(to);
@@ -234,7 +234,7 @@ static class BuildToolTests
 
     const int MostLayingFrames = 1200;
 
-    static async Task Laid(TestRunner r, BuildTool build)
+    internal static async Task Laid(TestRunner r, BuildTool build)
     {
         for (int i = 0; i < MostLayingFrames && build.Busy; i++) await r.Frame();
         Check.That(!build.Busy, "what was let go is laid");
@@ -447,6 +447,7 @@ static class BuildToolTests
 
         prefs.Do(BuildPrefs.Things);
         prefs.Block = "barn";
+        build.Take();
         build.Press(new Vec2(0.4, 0.3), false);
         build.Release();
         await Laid(r, build);
@@ -563,17 +564,20 @@ static class BuildToolTests
         Check.That(Manners.Of(Town()) == Manners.Continental, "its Culture is changed when picked");
         prefs.Do(BuildPrefs.Things);
         prefs.Block = "windmill";
+        build.Take();
         build.Press(new Vec2(0.3, 0.2), false);
         build.Release();
         await Laid(r, build);
         Check.That(Town().Parts[^2] is { Class: "mill", Kind: PartKinds.Block, Kept: true } && Town().Parts[^1] is { Class: "mill", Kind: PartKinds.Sign },
             "a windmill from the catalogue stands in the town with its sails");
         prefs.Block = "cattle";
+        build.Take();
         build.Press(new Vec2(3.5, 0.4), false);
         build.Release();
         await Laid(r, build);
         Check.That(Town().Parts[^1] is { Class: "cattle", Kept: true }, "and cattle beside it");
         prefs.Block = "well";
+        build.Take();
         build.Press(new Vec2(-15, -15), false);
         build.Release();
         await Laid(r, build);
@@ -871,6 +875,7 @@ static class BuildToolTests
 
         prefs.Do(BuildPrefs.Things);
         prefs.Block = "church";
+        build.Take();
         build.Press(new Vec2(5, 5), false);
         build.Release();
         await Laid(r, build);

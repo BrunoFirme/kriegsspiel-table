@@ -20,7 +20,7 @@ static class RaisedAreas
     {
         if (world.Length < 3) return;
         int builders = RaisedLooks.Aged(style, s.Built), culture = RaisedLooks.Aged(style, s.Manner);
-        float pick = BuiltCanvas.Chanced(s.Uv[0] * BuiltCanvas.KeyScale, 41.3f);
+        float pick = BuiltCanvas.Chanced(s.Key, 41.3f);
         var stone = new RaisedMesh.Paint(RaisedColours.Wall(Fabric.Stone, builders, pick), (int)Fabric.Stone);
         switch (s.Class)
         {
@@ -58,7 +58,7 @@ static class RaisedAreas
         int cols = (int)((along.Length() - 2 * edge) / (BuiltLayer.GraveApartM * upm)), rows = (int)((across.Length() - 2 * edge) / (BuiltLayer.GraveRowM * upm)), laid = 0;
         Vector3 u = along.Normalized(), v = across.Normalized(), middle = p[0] + along / 2 + across / 2;
         float span = new Vector2(along.Length(), across.Length()).Length();
-        var key = s.Uv[0] * BuiltCanvas.KeyScale;
+        var key = s.Key;
         var stone = new RaisedMesh.Paint(RaisedColours.Plinth.Lightened(0.15f), (int)Fabric.Stone);
         Vector3 x = u * (GraveWideM / 2 * upm), z = v * (GraveThickM / 2 * upm);
         for (int r = 0; r <= rows && laid < BuiltLayer.GravesMost; r++)

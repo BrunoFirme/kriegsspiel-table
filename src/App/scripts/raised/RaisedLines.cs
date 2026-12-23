@@ -21,7 +21,7 @@ static class RaisedLines
     static Run? Usual(BuiltPainter.Shape s, string? style)
     {
         int builders = RaisedLooks.Aged(style, s.Built);
-        float pick = BuiltCanvas.Chanced(s.Uv[0] * BuiltCanvas.KeyScale, StonePick);
+        float pick = BuiltCanvas.Chanced(s.Key, StonePick);
         return s.Class switch
         {
             "wall" when builders is Manners.Japanese or Manners.Nippon => new Run(3, 4.2f, new(RaisedColours.Wall(Fabric.Stone, builders, pick), (int)Fabric.Stone), false, 0.8f, 2.2f,

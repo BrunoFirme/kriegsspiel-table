@@ -45,6 +45,7 @@ public static class PartHandles
     public static BuiltThing WithPulled(BuiltThing thing, int part, int handle, Spot to, double least)
     {
         var pulled = thing.Clone();
+        pulled.Parts[part].KeepLook();
         pulled.Parts[part].At = BuiltGeometry.Flat(Pulled(thing.Parts[part], handle, to, least).Select(p => p.Stored));
         pulled.Parts[part].Kept = true;
         return pulled;

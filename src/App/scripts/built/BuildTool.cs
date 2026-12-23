@@ -9,7 +9,7 @@ using KTable.Core.Protocol;
 
 namespace KTable.App;
 
-sealed class BuildTool
+sealed partial class BuildTool
 {
     const float PickPx = 12, ClosePx = 10, LeastPlacePx = 6, GhostPx = 1.5f, PickedPx = 2.5f, RingSteps = 40, StrokePx = 4, StraightenPx = 6, SnapPx = 14, MiddlePx = 3.5f;
     const double RoadBend = 0.6, OntoShare = 0.25;
@@ -62,15 +62,22 @@ sealed class BuildTool
 
     readonly Dictionary<BuiltThing, List<Lamp>> _lamps = new();
 
-    public BuildTool(TableContext c, ToolOverlay overlay, SheetLayer sheets)
+    public BuildTool(TableContext c, ToolOverlay overlay, SheetLayer sheets, TableRaised? raised = null)
     {
         _c = c;
         _overlay = overlay;
         _sheets = sheets;
         Zone = new BuildZone(c, this);
+        Hand = new BuildHand(c, overlay, sheets) { Raised = raised };
+        Hand.Changed += () =>
+        {
+            PickChanged?.Invoke();
+            if (_c.Tool == Tool.Build) _c.Say(Hint());
+        };
         _sheets.Built += () =>
         {
             _lamps.Clear();
+            _cursor = default;
             if (_awaited is { } known && _c.S.View.Built.LastOrDefault(b => b.Kind is BuiltKinds.Building or BuiltKinds.Settlement && !known.Contains(b.Id)) is { } stood)
             {
                 _awaited = null;
@@ -249,6 +256,11 @@ sealed class BuildTool
     public void Press(Vec2 g, bool shift, bool picks = false, bool joins = false)
     {
         LayNamed();
+        if (Hand.Fresh)
+        {
+            SetDown(g, shift, picks);
+            return;
+        }
         if (picks && P.Mode != BuildPrefs.Pick && Under(g).Thing != null)
         {
             Drop();
@@ -256,7 +268,7 @@ sealed class BuildTool
             _c.Settings.Save();
             PickChanged?.Invoke();
         }
-        if (P.Mode == BuildPrefs.Pick || Doing == BuildPrefs.Things && Reshaping(g) || Doing == BuildPrefs.Places && _path == null && CornerUnder(g) >= 0) { PressPick(g); return; }
+        if (P.Mode == BuildPrefs.Pick || Doing == BuildPrefs.Things && (Carried || Reshaping(g)) || Doing == BuildPrefs.Places && _path == null && CornerUnder(g) >= 0) { PressPick(g); return; }
         if (Lining && _chain && _path != null && _sheet != null) { Chain(g, shift, joins); return; }
         if (!Ready(g, out var sheet)) return;
         if (Doing is BuildPrefs.Things or BuildPrefs.Places) Pick(null, -1);
@@ -357,60 +369,10 @@ sealed class BuildTool
         Clear();
     }
 
-    public static Command? WallCommand(Session s, SheetDef sheet, List<Spot> course, bool closed, string cls, int towers, bool ditch, int manner, double reach)
-    {
-        bool circuit = cls is Works.Wall or Works.Palisade;
-        if (circuit && closed && TownRinged(s, sheet, course, cls, towers, ditch) is { } walled) return new SetBuilt { Thing = walled };
-        if (circuit && !closed && Looped(s, sheet, course, towers, reach) is { } looped) return looped;
-        var laid = Works.Lay(Site(s, sheet, null, manner), sheet.Id, course, cls, towers, ditch);
-        return laid.Parts.Count == 0 ? null : Laying(s, laid);
-    }
+    public static Command? WallCommand(Session s, SheetDef sheet, List<Spot> course, bool closed, string cls, int towers, bool ditch, int manner, double reach) =>
+        BuildWalls.Command(s, sheet, course, closed, cls, towers, ditch, manner, reach);
 
-    static BuiltThing? TownRinged(Session s, SheetDef sheet, List<Spot> course, string cls, int towers, bool ditch)
-    {
-        var ring = course.Take(course.Count - 1).ToList();
-        var place = s.View.Built.Where(b => b.Sheet == sheet.Id && b.Kind == BuiltKinds.Settlement && !BuiltThings.Fixed(b) && b.Setting(Settlements.Walls, 0) < Settlements.BastionedFrom)
-            .Where(b => Enclosures.Inside(ring, BuiltThings.Round(b).At)).OrderByDescending(b => BuiltThings.Round(b).Reach).FirstOrDefault();
-        return place == null ? null : Walls.Ringed(Site(s, sheet, place.Id), place, ring, cls == Works.Wall, towers, ditch);
-    }
-
-    static Command? Looped(Session s, SheetDef sheet, List<Spot> course, int towers, double reach)
-    {
-        foreach (var place in s.View.Built.Where(b => b.Sheet == sheet.Id && b.Kind == BuiltKinds.Settlement && !BuiltThings.Fixed(b)).ToList())
-        {
-            if (Walls.Spliced(Site(s, sheet, place.Id), place, course, reach) is not { } spliced) continue;
-            var inner = Works.Lay(Site(s, sheet), sheet.Id, spliced.Inner, Walls.Of(place)!.Masonry ? Works.Wall : Works.Palisade, towers, false);
-            return new Batch { Items = { new SetBuilt { Thing = spliced.Place }, new LayBuilt { Thing = inner } } };
-        }
-        return null;
-    }
-
-    public static List<Spot> Snapped(Session s, SheetDef sheet, List<Spot> course, bool closed, double reach)
-    {
-        if (closed || course.Count < 2) return course;
-        var walls = s.View.Built.Where(b => b.Sheet == sheet.Id).SelectMany(WallLines).Where(w => w.Count >= 2).ToList();
-        Spot Snap(Spot p)
-        {
-            Spot best = p;
-            double least = reach;
-            foreach (var wall in walls)
-                for (int i = 0; i + 1 < wall.Count; i++)
-                {
-                    var ab = wall[i + 1] - wall[i];
-                    var at = wall[i] + ab * Math.Clamp((p - wall[i]).Dot(ab) / Math.Max(ab.Dot(ab), 1e-18), 0, 1);
-                    if ((at - p).Length >= least) continue;
-                    (best, least) = (at, (at - p).Length);
-                }
-            return best;
-        }
-        var snapped = course.ToList();
-        snapped[0] = Snap(course[0]);
-        snapped[^1] = Snap(course[^1]);
-        return snapped;
-    }
-
-    static IEnumerable<List<Spot>> WallLines(BuiltThing thing) =>
-        thing.Kind == BuiltKinds.Works ? [Works.Course(thing)] : Walls.Of(thing) is { } trace ? [trace.Corners.Append(trace.Corners[0]).ToList()] : [];
+    public static List<Spot> Snapped(Session s, SheetDef sheet, List<Spot> course, bool closed, double reach) => BuildWalls.Snapped(s, sheet, course, closed, reach);
 
     public static Command? BlockCommand(Session s, SheetDef sheet, List<Spot> corners, out string? refused)
     {
@@ -435,14 +397,13 @@ sealed class BuildTool
         return (Laying(s, Traces.Alone(Site(s, sheet, null, manner), sheet.Id, parts)), null);
     }
 
-    public static string Fitting(Session s, string id) =>
-        Catalogue.Find(id) is { } entry && Catalogue.Fits(entry, Ancient(s), Epoch(s) == Manners.Modern, Epoch(s) == Manners.Medieval) ? id : "house";
+    internal static string Known(string id) => Catalogue.Find(id) != null ? id : "house";
 
     BuiltThing Standing(BuiltSite site, SheetDef sheet, Spot from, Spot to)
     {
         double radius = (to - from).Length;
         var along = radius > 1e-6 ? (to - from).Unit : new Spot(1, 0);
-        string id = Fitting(_c.S, P.Block);
+        string id = Known(P.Block);
         bool dragged = radius > site.M(StandDragM);
         Spot span = to - from, level = Math.Abs(span.X) >= Math.Abs(span.Y) ? new Spot(1, 0) : new Spot(0, 1);
         var parts = P.FromCorner && dragged && Catalogue.Find(id) is { Block: true }
@@ -464,7 +425,13 @@ sealed class BuildTool
     {
         _at = g;
         Joining(joins);
-        if (_grabbed != null) return;
+        if (_grabbed is { } held)
+        {
+            bool plain = _corner < 0 && _middle < 0 && _handle < 0 && _wing == null && !Hand.Holding && (g - held).Length > _overlay.Px(LeastPlacePx);
+            if (plain && Picked is { } thing && SheetOf(thing.Sheet) is { } on && _c.S.CanEdit(Layers.Umpire)) Hand.Lift(thing, PickedParts, on, held);
+            if (Hand.Lifted) Hand.Follow(g, Input.IsKeyPressed(Key.Alt));
+            return;
+        }
         if (P.Mode == BuildPrefs.Pick && Time.GetTicksMsec() - _previewed >= PreviewEveryMs)
         {
             _previewed = Time.GetTicksMsec();
@@ -907,7 +874,8 @@ sealed class BuildTool
 
     public bool Drop()
     {
-        bool open = _sheet != null || _grabbed != null || _naming != null || _laying.Count > 0 || _lining.Count > 0;
+        bool open = _sheet != null || _grabbed != null || _naming != null || _laying.Count > 0 || _lining.Count > 0 || Hand.Holding;
+        Hand.Empty();
         if (_naming is var (_, box, _))
         {
             _naming = null;
@@ -991,14 +959,20 @@ sealed class BuildTool
             _wing = Adding == Wing ? g : null;
             _handle = _wing == null ? PartHandles.Near(shaped.Parts[part], On(on, g), _overlay.Px(HandleReachPx)) : -1;
         }
-        _corner = _handle >= 0 || _wing != null ? -1 : CornerUnder(g);
-        _middle = _handle >= 0 || _wing != null || _corner >= 0 ? -1 : MiddleUnder(g);
+        bool building = Doing == BuildPrefs.Things && P.Mode != BuildPrefs.Pick;
+        _corner = building || _handle >= 0 || _wing != null ? -1 : CornerUnder(g);
+        _middle = building || _handle >= 0 || _wing != null || _corner >= 0 ? -1 : MiddleUnder(g);
         var (best, bestPart) = _corner >= 0 || _middle >= 0 ? (_picked, -1) : Under(Aimed(g));
         _pressedPicked = best != null && best == _picked;
         _pressedPart = bestPart;
         if (_handle >= 0 || _wing != null)
         {
             _grabbed = g;
+            return;
+        }
+        if (building)
+        {
+            PressBuilding(best, bestPart, g);
             return;
         }
         if (!_pressedPicked) Pick(best, -1);
@@ -1019,9 +993,14 @@ sealed class BuildTool
             if (Shape() is var (shaped, part, on)) Reshape(shaped, part, on, handle, wing, pulled);
             return;
         }
-        if (handle >= 0 && P.Mode != BuildPrefs.Pick)
+        if (handle >= 0 && P.Mode != BuildPrefs.Pick && !Carried)
         {
             StandAt(from);
+            return;
+        }
+        if (Hand.Lifted)
+        {
+            LetGo();
             return;
         }
         if (_at is not { } to || (to - from).Length <= _overlay.Px(LeastPlacePx))
@@ -1187,6 +1166,7 @@ sealed class BuildTool
 
     public bool Turn(double degrees)
     {
+        if (TurnHeld(degrees)) return true;
         if (_c.Tool != Tool.Build || Picked is not { } thing || !_c.S.CanEdit(Layers.Umpire)) return false;
         double radians = degrees * Math.PI / 180;
         if (PickedParts is { Count: > 0 } parts) Relaid(BuiltThings.WithPartsTurned(thing, parts, radians), parts);
@@ -1243,6 +1223,9 @@ sealed class BuildTool
         BuildPrefs.Blocks when _chain => "Shift+click adds a corner, a plain click on the last or the start closes it" + PointsHint,
         BuildPrefs.Blocks => "Drag round the block · release lays it · Shift+click sets exact corners · Alt+click picks what is built",
         BuildPrefs.Things when Adding == Wing => WingHint,
+        BuildPrefs.Things when Hand.Fresh => "Click sets it down, Shift+click keeps another in hand · Q, E or the wheel turn it · Alt places it off the road · Esc drops it",
+        BuildPrefs.Things or BuildPrefs.Pick when Hand.Lifted => "Let go to set it down · Q, E or the wheel turn it · Alt places it off the road · Esc puts it back",
+        BuildPrefs.Things when Carried => "Choose a building to take it in hand · drag one that stands to move it, a handle to reshape it · Q and E turn it",
         BuildPrefs.Things when P.Block == BridgeTowerId => "Click a bridge to stand the tower across its deck · Q and E turn it",
         BuildPrefs.Things => (P.FromCorner ? "Click to stand it, or drag from corner to corner" : "Click to stand it, or drag its length") + " · drag a handle to reshape it · Q and E turn it",
         BuildPrefs.Details => "Drag over the country to settle it · = and − or Ctrl+wheel size the brush",
@@ -1276,8 +1259,19 @@ sealed class BuildTool
     public void Draw()
     {
         Settle();
+        if (_c.Tool != Tool.Build && Hand.Holding) Hand.Empty();
+        var pointed = _c.Rig != null && Hand.Holding ? _c.Ground(Pointer.In(_c.Scene.GetViewport())) : null;
+        if (pointed is { } carriedTo) Hand.Follow(carriedTo, Input.IsKeyPressed(Key.Alt));
+        LetGoOfTheTile(pointed);
+        Hand.Tick(_c.Scene.GetProcessDeltaTime());
         if (_c.Tool != Tool.Build || _c.Rig == null) return;
         var mat = new StandardMaterial3D { AlbedoColor = Brass, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true };
+        if (Hand.Holding && Hand.Sheet is { } carried)
+        {
+            if (Hand.Was is { } was)
+                foreach (var part in was.Parts) Trace(mat, carried, part, GhostPx, default);
+            foreach (var part in Hand.Standing()) Trace(mat, carried, part, PickedPx, default);
+        }
         if (_ghost != null && _sheet != null) Outline(mat, _sheet, _ghost, GhostPx, default);
         if (_ghost is { Kind: BuiltKinds.Works } && _sheet != null) Arrows(mat, _sheet, _ghost, default);
         if ((Brushing || Painting) && _c.Ground(Pointer.In(_c.Scene.GetViewport())) is { } at) _overlay.RibbonPx(_overlay.Mesh, mat, Ring(at, Brush), Lift, GhostPx);
@@ -1293,7 +1287,7 @@ sealed class BuildTool
         bool quiet = Doing == BuildPrefs.Places;
         var hovered = _hovered == null || _hovered == _picked ? null : _c.S.View.Built.FirstOrDefault(b => b.Id == _hovered);
         if (hovered != null && SheetOf(hovered.Sheet) is { } under) Outline(mat, under, hovered, GhostPx, default);
-        if (Picked is not { } picked || SheetOf(picked.Sheet) is not { } on) return;
+        if (Hand.Lifted || Picked is not { } picked || SheetOf(picked.Sheet) is not { } on) return;
         var shift = _grabbed is { } from && _at is { } to && _corner < 0 && _handle < 0 && _wing == null ? to - from : default;
         if (Shape() is var (shaped, lone, _)) DrawShape(mat, on, shaped.Parts[lone], shift);
         if (PickedParts is { Count: > 0 } parts)

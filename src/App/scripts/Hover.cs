@@ -21,6 +21,8 @@ sealed class Hover
 
     public event Action<string?, Vector2>? Changed;
     public Func<bool> Resting { get; init; } = () => false;
+
+    public Func<Vec2?, Input.CursorShape?> Built { get; init; } = _ => null;
     public Func<Vector2, bool> Busy { get; init; } = _ => false;
 
     public PieceNode? Node { get; private set; }
@@ -36,7 +38,7 @@ sealed class Hover
         if (_press.LeftDown || _hand.Holding || Resting())
         {
             _lookedAt = null;
-            Point(_hand.Holding ? GloveCursors.Closed : Input.CursorShape.Arrow);
+            Point(_hand.Holding ? GloveCursors.Closed : Built(null) ?? Input.CursorShape.Arrow);
             if (Node != null)
             {
                 Leave(Node);
@@ -75,7 +77,7 @@ sealed class Hover
         var g = _c.Ground(screen);
         var hit = g != null ? _pieces.Pick(g.Value, interactiveOnly: false, screen: screen) : null;
         int wi = hit != null && g != null && _c.S.CanTouch(hit.Layer, hit.Piece) ? hit.WidgetUnder(screen)?.index ?? 0 : 0;
-        Point(g is { } at && hit != null ? Over(hit, wi, at, screen) : Input.CursorShape.Arrow);
+        Point(g is { } at && hit != null ? Over(hit, wi, at, screen) : Built(g) ?? Input.CursorShape.Arrow);
         if (hit == Node && wi == _widget) return false;
         if (Node != null && Node != hit) Leave(Node);
         Node = hit;
