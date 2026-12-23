@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Godot;
+using KTable.Core.Model;
 
 namespace KTable.App;
 
@@ -20,6 +21,7 @@ sealed class Hover
 
     public event Action<string?, Vector2>? Changed;
     public Func<bool> Resting { get; init; } = () => false;
+    public Func<Vector2, bool> Busy { get; init; } = _ => false;
 
     public PieceNode? Node { get; private set; }
     int _widget;
@@ -34,6 +36,7 @@ sealed class Hover
         if (_press.LeftDown || _hand.Holding || Resting())
         {
             _lookedAt = null;
+            Point(_hand.Holding ? GloveCursors.Closed : Input.CursorShape.Arrow);
             if (Node != null)
             {
                 Leave(Node);
@@ -55,7 +58,7 @@ sealed class Hover
         {
             Node = null;
             _widget = 0;
-            Point(null, 0);
+            Point(Input.CursorShape.Arrow);
             Changed?.Invoke(null, screen);
             return;
         }
@@ -72,6 +75,7 @@ sealed class Hover
         var g = _c.Ground(screen);
         var hit = g != null ? _pieces.Pick(g.Value, interactiveOnly: false, screen: screen) : null;
         int wi = hit != null && g != null && _c.S.CanTouch(hit.Layer, hit.Piece) ? hit.WidgetUnder(screen)?.index ?? 0 : 0;
+        Point(g is { } at && hit != null ? Over(hit, wi, at, screen) : Input.CursorShape.Arrow);
         if (hit == Node && wi == _widget) return false;
         if (Node != null && Node != hit) Leave(Node);
         Node = hit;
@@ -80,7 +84,6 @@ sealed class Hover
         hit?.SetWidgetHover(wi);
         hit?.SetHovered(true);
         LightCarrier(hit);
-        Point(hit, wi);
         Changed?.Invoke(null, screen);
         return true;
     }
@@ -88,6 +91,7 @@ sealed class Hover
     public void Clear(Vector2 screen)
     {
         _lookedAt = null;
+        Point(Input.CursorShape.Arrow);
         if (Node == null) return;
         Leave(Node);
         Node = null;
@@ -109,7 +113,6 @@ sealed class Hover
 
     void Leave(PieceNode n)
     {
-        Point(null, 0);
         LightCarrier(null);
         if (!GodotObject.IsInstanceValid(n)) return;
         n.SetWidgetHover(0);
@@ -120,15 +123,37 @@ sealed class Hover
 
     public Input.CursorShape Pointer => _shape;
 
-    public void Release() => Point(null, 0);
+    public void Release() => Point(Input.CursorShape.Arrow);
 
-    void Point(PieceNode? n, int widget)
+    public bool Movable => Node is { } n && GodotObject.IsInstanceValid(n) && !n.Piece.Locked && _c.S.CanTouch(n.Layer, n.Piece);
+
+    Input.CursorShape Over(PieceNode hit, int widget, Vec2 at, Vector2 screen)
     {
-        var shape = n != null && widget > 0 && widget <= n.Piece.Widgets.Count
-            ? n.Piece.Widgets[widget - 1].Kind == "input" ? Input.CursorShape.Ibeam : Input.CursorShape.PointingHand
-            : Input.CursorShape.Arrow;
+        if (widget > 0 && widget <= hit.Piece.Widgets.Count)
+            return hit.Piece.Widgets[widget - 1].Kind == "input" ? Input.CursorShape.Ibeam : Input.CursorShape.PointingHand;
+        if (_c.Tool is not (Tool.Select or Tool.Transform or Tool.Range or Tool.Formation) || Busy(screen)) return Input.CursorShape.Arrow;
+        var taken = _c.LayerInteractive(hit.Layer) && !hit.Piece.NotInteractable ? hit : _pieces.Pick(at, screen: screen);
+        if (taken == null) return Input.CursorShape.Arrow;
+        var face = SelectTool.FaceItem(_c.S, taken, taken.FacePoint(screen) ?? at, screen);
+        if (face != null && !face.StartsWith(SelectTool.NoteItem)) return Input.CursorShape.PointingHand;
+        if (!_c.S.CanTouch(taken.Layer, taken.Piece)) return Input.CursorShape.Arrow;
+        if (!taken.Piece.Locked) return GloveCursors.Open;
+        return IsTheBoard(taken) ? Input.CursorShape.Arrow : GloveCursors.Pinned;
+    }
+
+    const float BoardFillsOfView = 1 / 3f;
+
+    bool IsTheBoard(PieceNode n)
+    {
+        var view = n.GetViewport().GetVisibleRect().Size;
+        return Mathf.Min(n.Footprint.X, n.Footprint.Y) * _c.Rig.PixelsPerUnitAt(n.GlobalPosition) > Mathf.Min(view.X, view.Y) * BoardFillsOfView;
+    }
+
+    void Point(Input.CursorShape shape)
+    {
         if (shape == _shape) return;
         _shape = shape;
+        GloveCursors.Fit();
         Input.SetDefaultCursorShape(shape);
     }
 }

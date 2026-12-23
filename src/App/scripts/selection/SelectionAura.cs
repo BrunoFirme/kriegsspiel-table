@@ -11,6 +11,21 @@ public partial class SelectionAura : Node, IRescaled
     public bool Active { get; set; }
     public static readonly Color Picked = new(1f, 0.88f, 0.2f, 1f);
     public Color Color = Picked;
+    const float FaintStrength = 0.4f;
+    bool _faint;
+
+    public bool Faint
+    {
+        get => _faint;
+        set
+        {
+            if (_faint == value) return;
+            _faint = value;
+            if (IsNodeReady()) ShowStrength();
+        }
+    }
+
+    void ShowStrength() => _mat.SetShaderParameter("strength", _faint ? FaintStrength : 1f);
 
     public static readonly Color Casing = new(0.08f, 0.07f, 0.06f, 0.9f);
     static readonly Color LightCasing = new(0.96f, 0.94f, 0.88f, 0.9f);
@@ -39,6 +54,7 @@ public partial class SelectionAura : Node, IRescaled
         uniform vec4 casing : source_color = vec4(0.08, 0.07, 0.06, 0.9);
         uniform float width = 1.5;     // outline thickness in pixels
         uniform float casing_width = 1.0;
+        uniform float strength = 1.0;
         void fragment() {
             vec2 px = 1.0 / vec2(textureSize(mask, 0));
             float inside = texture(mask, UV).a;
@@ -57,7 +73,7 @@ public partial class SelectionAura : Node, IRescaled
             float outside = 1.0 - step(0.5, inside);
             float line = step(0.5, near) * outside;
             float edge = step(0.5, cased) * outside;
-            COLOR = vec4(mix(casing.rgb, color.rgb, line), mix(casing.a, color.a, line) * edge);
+            COLOR = vec4(mix(casing.rgb, color.rgb, line), mix(casing.a, color.a, line) * edge * strength);
         }
         """;
 
@@ -77,6 +93,7 @@ public partial class SelectionAura : Node, IRescaled
         _mat = new ShaderMaterial { Shader = new Shader { Code = Code } };
         _mat.SetShaderParameter("color", Color);
         _mat.SetShaderParameter("casing", CasingFor(Color));
+        ShowStrength();
         _rect = new ColorRect { Material = _mat, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
         _rect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         layer.AddChild(_rect);

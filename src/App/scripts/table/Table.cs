@@ -161,7 +161,7 @@ public partial class Table : Node3D
         _c.Moving = Motion.Moving;
         Dice = new Dice(_c, Pieces, Selection, Hand);
         Clip = new PieceClipboard(_c, Pieces, Selection, Hand);
-        Hover = new Hover(_c, press, Pieces, Hand) { Resting = () => Walk?.Immersed == true };
+        Hover = new Hover(_c, press, Pieces, Hand) { Resting = () => Walk?.Immersed == true, Busy = PointerIsBusy };
         Actions = new PieceActions(_c, Selection, Poses, Hand, Hover);
         Names = new NameEditor(_c);
         Palette = new PaletteDrag(_c, Pieces, Selection, Hand);
@@ -406,6 +406,7 @@ public partial class Table : Node3D
         Cam.TickMemory(delta);
         _aura.Active = Selected.Count > 0;
         _hoverAura.Active = Hand.StowTarget != null || Hover.Node is { } hv && GodotObject.IsInstanceValid(hv) && !hv.Ringed;
+        _hoverAura.Faint = Hand.StowTarget == null && !Hover.Movable;
         Sighting.TickFraming();
         Sighting.FollowTable();
         if (S.Art.Look.FlatSelection != Rig.TopDown) { S.Art.Look.FlatSelection = Rig.TopDown; foreach (var n in SelectedNodes) n.RefreshSelectionLook(); }
@@ -876,6 +877,9 @@ public partial class Table : Node3D
     }
 
     public bool Resting { get; private set; }
+
+    bool PointerIsBusy(Vector2 screen) =>
+        Router is { Orbiting: true } or { Panning: true } || Input.IsKeyPressed(Key.Space) || Tool == Tool.Transform && Gizmo.At(screen) != Gizmo.Handle.None;
 
     List<CanvasLayer> _restingLayers = new();
 

@@ -139,13 +139,18 @@ sealed class SelectTool
         return true;
     }
 
-    string? FaceItem(PieceNode hit, Vec2 f, Vector2 screen)
+    public const string NoteItem = "note";
+
+    string? FaceItem(PieceNode hit, Vec2 f, Vector2 screen) => FaceItem(S, hit, f, screen);
+
+    public static string? FaceItem(Session s, PieceNode hit, Vec2 f, Vector2 screen)
     {
-        if (S.CanTouch(hit.Layer, hit.Piece) && hit.WidgetUnder(screen) is { } wh) return "w" + wh.index;
-        if (S.CanTouch(hit.Layer, hit.Piece) && hit.PanelAt(f) is { } panel) return "u:" + panel.Id;
-        if (S.CanTouch(hit.Layer, hit.Piece) && hit.NotePartAt(f) is { } part) return part ? "note body" : "note title";
+        bool mine = s.CanTouch(hit.Layer, hit.Piece);
+        if (mine && hit.WidgetUnder(screen) is { } wh) return "w" + wh.index;
+        if (mine && hit.PanelAt(f) is { } panel) return "u:" + panel.Id;
+        if (mine && hit.NotePartAt(f) is { } part) return part ? NoteItem + " body" : NoteItem + " title";
         if (hit.CardButtonAt(f) is { } cb) return $"c:{cb.name}:{cb.value}";
-        if (S.CanTouch(hit.Layer, hit.Piece) && hit.PageButtonAt(f) is { } page) return $"page:{page}";
+        if (mine && hit.PageButtonAt(f) is { } page) return $"page:{page}";
         return null;
     }
 
@@ -229,7 +234,7 @@ sealed class SelectTool
         {
             _onFace = null;
             if (Dragging || g == null || !GodotObject.IsInstanceValid(of.node)) return;
-            if (of.toggle && of.what.StartsWith("note")) PressPiece(true, of.still, of.g, of.node);
+            if (of.toggle && of.what.StartsWith(NoteItem)) PressPiece(true, of.still, of.g, of.node);
             else ClickOnFace(of.node, of.what, mb.Position, g.Value);
             return;
         }
