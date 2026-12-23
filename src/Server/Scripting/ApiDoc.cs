@@ -162,7 +162,7 @@ public static partial class ApiDoc
         F("piece", "page_offset", "number", "For a book, what its page numbers start from, as the module set it; 0 for every other piece.", "Book.page_offset");
         F("piece", "effect_on", "boolean", "For an effect, whether it is running.");
         F("piece", "effect_smoke", "number?", "For an effect, how thick its smoke or dust is: -2 very fine, -1 fine, 0 standard, 1 dense, 2 very dense, or anywhere between; nil for every other piece.");
-        F("piece", "effect_intensity", "number?", "For an effect, how hard it plays beside its kind: 1 as made, 0.5 half, 2 double; nil for every other piece.");
+        F("piece", "effect_intensity", "number?", "For an effect, how strong it is beside its kind: 1 as made, 0.5 half, 2 double; nil for every other piece.");
         F("piece", "kind_name", "string", "The name of its kind.");
         F("piece", "lettering", "table?", "Text drawn on the piece in place of its picture, as 3D text from a module is: { text =, size =, color = }; nil for most pieces.", "TextTool.getValue");
         F("piece", "worth", "number", "What the piece counts for when pieces are added up; 0 for most.", "value");
@@ -286,7 +286,7 @@ public static partial class ApiDoc
     P("on", "boolean", "true runs it; false stops it.");
     See("self.effect_on");
 
-    M("piece", "set_effect_intensity(intensity)", "Makes an effect play slacker or harder: shots, volleys and bursts come further apart or closer together; fire at will, tracers, rain, snow and a melee show less or more. Smoke, mist, dust, lamps and fires take none.");
+    M("piece", "set_effect_intensity(intensity)", "Makes an effect weaker or stronger: shots, volleys and bursts come further apart or closer together; everything else shows less or more, rain from a drizzle to a downpour, a torpedo track from faint to broad. Smoke, mist and dust take set_effect_smoke instead.");
     O("intensity", "number", "From 0.25 through 1 (as its kind is made) to 4; nil goes back to 1.");
     See("self.effect_intensity");
 

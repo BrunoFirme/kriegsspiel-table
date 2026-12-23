@@ -4,6 +4,8 @@ using KTable.Core.Model;
 
 namespace KTable.Client.Effects;
 
+public enum SeenFrom { Everywhere, Above, Tilted }
+
 public sealed class EffectLayer
 {
     public string Sprite = "puff";
@@ -40,8 +42,7 @@ public sealed class EffectLayer
     public SmokeHeat Heat;
     public float Rise;
     public bool Lying;
-    public Vector2 Dash;
-    public float Slide;
+    public SeenFrom From;
     public float Hangs;
     public string? Shape;
 
@@ -507,26 +508,25 @@ public static class EffectRecipe
             });
         }
 
-        const float DashRuns = 2.5f;
+        const float RippleLeast = 0.02f, RippleMost = 0.036f;
 
         void Rain()
         {
             float top = 0.55f * s * H, fall = top / 0.6f;
             layers.Add(new EffectLayer
             {
-                Sprite = "streak", Cross = new Vector2(0.012f * s, 0.07f * s), Amount = Math.Clamp((int)Math.Round(260 * A), 10, 1500), Fixed = true, Life = 0.6f,
+                Sprite = "streak", From = SeenFrom.Tilted, Cross = new Vector2(0.012f * s, 0.07f * s), Amount = Math.Clamp((int)Math.Round(260 * A), 10, 1500), Fixed = true, Life = 0.6f,
                 Box = new Vector3(ex.X, 0.1f * s, ex.Z), At = new Vector3(0, top, 0), Dir = Axis.Down, Spread = 2, VMin = fall * 0.9f, VMax = fall * 1.1f,
                 Drift = 6f * D, SMin = 0.8f * P, SMax = 1.2f * P, Spin = 0, Soft = false,
                 Ramp = new[] { (0f, Fade(c, 0)), (0.1f, Fade(c, 0.5f)), (0.9f, Fade(c, 0.5f)), (1f, Fade(c, 0)) },
             });
-            var fromAbove = layers[^1].Copy();
-            fromAbove.Dash = fromAbove.Cross;
-            fromAbove.Cross = Vector2.Zero;
-            fromAbove.Box = new Vector3(ex.X, top / 2, ex.Z);
-            fromAbove.At = new Vector3(0, top / 2, 0);
-            fromAbove.VMin = fromAbove.VMax = fromAbove.Drift = 0;
-            fromAbove.Slide = DashRuns * 2 * fromAbove.Dash.Y / (fromAbove.Life * fromAbove.Life);
-            layers.Add(fromAbove);
+            layers.Add(new EffectLayer
+            {
+                Sprite = "ripple", Lying = true, From = SeenFrom.Above, Amount = layers[^1].Amount, Fixed = true, Life = layers[^1].Life,
+                Box = new Vector3(ex.X, 0, ex.Z), At = new Vector3(0, top, 0), SMin = RippleLeast * s * P, SMax = RippleMost * s * P, Spin = 0, Soft = false,
+                Curve = new[] { (0f, 0.15f), (0.6f, 0.8f), (1f, 1f) },
+                Ramp = new[] { (0f, Fade(c, 0.9f)), (0.4f, Fade(c, 0.5f)), (1f, Fade(c, 0)) },
+            });
             layers.Add(new EffectLayer
             {
                 Sprite = "mist", Amount = Math.Clamp((int)Math.Round(14 * A), 4, 60), Fixed = true, Life = 8, Box = new Vector3(ex.X * 0.85f, 0.02f, ex.Z * 0.85f), At = new Vector3(0, 0.05f * s, 0),
@@ -866,10 +866,12 @@ public static class EffectRecipe
                 });
         }
 
+        const float SoftShare = 0.3f, TrackFoam = 2.6f, FreshFoam = 2.2f, Boil = 4;
+
         void Wake()
         {
             int n = Math.Clamp((int)Math.Round(A), 1, 8);
-            float ww = Mathf.Clamp(h * 0.025f, 0.03f, 1.5f) * P;
+            float made = Mathf.Clamp(h * 0.025f, 0.03f, 1.5f), ww = made * P, soft = SoftShare * made, body = Mathf.Max(P, 1);
             for (int j = 0; j < n; j++)
             {
                 float fx = n == 1 ? 0 : -1 + 2f * j / (n - 1);
@@ -880,21 +882,21 @@ public static class EffectRecipe
                 var near = track.Skip(dots * 3 / 4).ToArray();
                 layers.Add(new EffectLayer
                 {
-                    Sprite = "mist", Points = track, Amount = Math.Min(1200, dots * 4), Fixed = true, Life = 3.5f,
-                    Dir = Axis.Right, Spread = 180, Flat = true, VMin = 0, VMax = 0.05f * ww, SMin = 1.6f * ww, SMax = 2.6f * ww, Spin = 10,
+                    Sprite = "mist", Hangs = TrackFoam * soft, Points = track, Amount = Math.Min(1200, (int)(dots * 4 * body)), Fixed = true, Life = 3.5f,
+                    Dir = Axis.Right, Spread = 180, Flat = true, VMin = 0, VMax = 0.05f * ww, SMin = 1.6f * ww, SMax = TrackFoam * ww, Spin = 10,
                     Curve = new[] { (0f, 0.5f), (0.3f, 1f), (1f, 1.6f) },
                     Ramp = new[] { (0f, Fade(c, 0)), (0.15f, Fade(c, 0.45f)), (0.6f, Fade(c, 0.25f)), (1f, Fade(c, 0)) },
                 });
                 layers.Add(new EffectLayer
                 {
-                    Sprite = "mist", Points = near, Amount = Math.Min(600, near.Length * 2), Fixed = true, Life = 1.6f,
-                    Dir = Axis.Right, Spread = 180, Flat = true, VMin = 0, VMax = 0.1f * ww, SMin = 1.4f * ww, SMax = 2.2f * ww, Spin = 10,
+                    Sprite = "mist", Hangs = FreshFoam * soft, Points = near, Amount = Math.Min(600, (int)(near.Length * 2 * body)), Fixed = true, Life = 1.6f,
+                    Dir = Axis.Right, Spread = 180, Flat = true, VMin = 0, VMax = 0.1f * ww, SMin = 1.4f * ww, SMax = FreshFoam * ww, Spin = 10,
                     Ramp = new[] { (0f, Fade(c, 0)), (0.15f, Fade(c, 0.7f)), (1f, Fade(c, 0)) },
                 });
                 layers.Add(new EffectLayer
                 {
-                    Sprite = "mist", Amount = 14, Life = 1.4f, Box = new Vector3(1.2f * ww, 0.01f, 1.2f * ww), At = head,
-                    Spread = 60, VMin = 0.2f * ww, VMax = 0.6f * ww, Damp = 0.3f * ww, SMin = 2.5f * ww, SMax = 4f * ww,
+                    Sprite = "mist", Hangs = Boil * soft, Amount = 14, Life = 1.4f, Box = new Vector3(1.2f * ww, 0.01f, 1.2f * ww), At = head,
+                    Spread = 60, VMin = 0.2f * ww, VMax = 0.6f * ww, Damp = 0.3f * ww, SMin = 2.5f * ww, SMax = Boil * ww,
                     Ramp = new[] { (0f, Fade(c, 0)), (0.1f, Fade(c, 0.85f)), (0.6f, Fade(c, 0.45f)), (1f, Fade(c, 0)) },
                 });
                 layers.Add(new EffectLayer

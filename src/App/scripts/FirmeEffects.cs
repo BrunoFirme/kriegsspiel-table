@@ -34,8 +34,7 @@ public static class FirmeEffects
         ("Smoke cloud", "Thin smoke lying low over the ground", 6, 6, new EffectDef { Kind = "fog", Color = "#F2F1EC", Amount = 4, Height = 1.2, Puff = 0.4, Wind = 0 }, N),
         ("Shell burst", "A howitzer shell bursting", 1.5, 1.5, new EffectDef { Kind = "burst", Every = 6 }, N),
         ("Caisson exploding", "An ammunition wagon going up", 3, 3, new EffectDef { Kind = "burst", Every = 12, Amount = 1.6, Height = 1.5, Puff = 1.4 }, N),
-        ("Burning village", "Houses alight, black smoke rising high", 5, 5, new EffectDef { Kind = "fire", Amount = 1.4, Height = 1.6 }, N),
-        ("Burning farm", "A farmhouse or a barn on fire", 2, 2, new EffectDef { Kind = "fire" }, N),
+        ("Burning buildings", "A barn, a farm or a village on fire", 2, 2, new EffectDef { Kind = "fire" }, N),
         ("Lit village", "Windows and lanterns lit at night", 5, 5, new EffectDef { Kind = "lamps", Amount = 1.5 }, N),
         ("Torches", "A few torches: a column on the move by night, a sentry post", 1.5, 0.6, new EffectDef { Kind = "lamps", Amount = 0.5, Puff = 1.4 }, N),
         ("Smouldering ruins", "What is left after the fire", 3, 3, new EffectDef { Kind = "smoke", Color = "#4A4642", Amount = 0.7, Height = 0.8 }, N),
@@ -43,8 +42,7 @@ public static class FirmeEffects
         ("Cavalry dust", "Horses at the trot or the gallop", 4, 1.5, new EffectDef { Kind = "dust", Amount = 1.2 }, N),
         ("Column dust", "Infantry on the march along a road", 1.2, 6, new EffectDef { Kind = "dust", Amount = 0.8, Puff = 0.8 }, N),
         ("Morning mist", "Ground mist in the low ground at dawn", 12, 12, new EffectDef { Kind = "fog", Color = "#E2E4E6", Amount = 1.2, Wind = 0.4 }, N),
-        ("Rain shower", "Rain over the field", 12, 12, new EffectDef { Kind = "rain" }, N),
-        ("Heavy rain", "A downpour: wet powder, roads turning to mud", 12, 12, new EffectDef { Kind = "rain", Amount = 2.2, Wind = 1.5 }, N),
+        ("Rain", "Rain over the field, from a drizzle to a downpour", 12, 12, new EffectDef { Kind = "rain" }, N),
         ("Snowfall", "Snow drifting down with the wind", 12, 12, new EffectDef { Kind = "snow" }, N),
         ("Roundshot in water", "A ball striking a river or a pond", 0.8, 0.8, new EffectDef { Kind = "spray", Every = 3.5 }, N),
         ("Embers", "Glowing sparks: a signal fire, a marker", 1, 1, new EffectDef { Kind = "sparks" }, N),
@@ -52,8 +50,7 @@ public static class FirmeEffects
         ("Arrows at will", "Archers shooting as fast as they can draw, arrows falling all the time", 4, 3, new EffectDef { Kind = "arrows", Volley = "random" }, A),
         ("Volleys in turn", "Companies of archers loosing one after another along the front", 6, 3, new EffectDef { Kind = "arrows", Volley = "rolling" }, A),
         ("Fire arrows", "A volley of burning arrows, small fires where they land", 4, 3, new EffectDef { Kind = "firearrows" }, A),
-        ("Melee", "The press of a fight: dust churned up and clods thrown", 3, 1.5, new EffectDef { Kind = "melee" }, A),
-        ("Cavalry melee", "Horsemen at close quarters: thicker dust, thrown higher", 4, 2.5, new EffectDef { Kind = "melee", Amount = 1.5, Height = 1.4, Puff = 1.2 }, A),
+        ("Melee", "The press of a fight, on foot or on horseback: dust churned up and clods thrown", 3, 1.5, new EffectDef { Kind = "melee" }, A),
         ("Trebuchet stones", "Great stones arcing in over the back edge and crashing down", 3, 3, new EffectDef { Kind = "stones" }, A),
         ("Javelin volley", "Javelins or pila thrown together before the charge, coming in low and sticking where they land", 3, 2, new EffectDef { Kind = "javelins" }, A),
         ("Javelins at will", "Skirmishers throwing as each finds a mark", 3, 2, new EffectDef { Kind = "javelins", Volley = "random" }, A),
@@ -82,10 +79,6 @@ public static class FirmeEffects
         ("Thick smoke column", "A tall, dense black column: a ship burning out on the horizon", 1.5, 1.5, new EffectDef { Kind = "oil", Amount = 1.6, Height = 2.2, Puff = 1.4 }, S),
         ("Torpedo track", "One torpedo running towards the front edge", 0.3, 10, new EffectDef { Kind = "wake" }, S),
         ("Torpedo spread", "A fan of four torpedoes running towards the front edge", 3, 10, new EffectDef { Kind = "wake", Amount = 4 }, S),
-        ("Torpedo track, light", "One torpedo running towards the front edge, its foam half see-through", 0.3, 10, new EffectDef { Kind = "wake", Color = "#F1F5F666" }, S),
-        ("Torpedo spread, light", "Four torpedoes fanning out, their foam half see-through", 3, 10, new EffectDef { Kind = "wake", Amount = 4, Color = "#F1F5F666" }, S),
-        ("Torpedo track, faint", "One torpedo running towards the front edge, only a faint line of foam", 0.3, 10, new EffectDef { Kind = "wake", Color = "#F1F5F62E" }, S),
-        ("Torpedo spread, faint", "Four torpedoes fanning out, only faint lines of foam", 3, 10, new EffectDef { Kind = "wake", Amount = 4, Color = "#F1F5F62E" }, S),
     };
 
     const string N = "napoleonic", M = "modern", A = "ancient", S = "naval", AnyTable = "";
@@ -128,10 +121,16 @@ public static class FirmeEffects
 
     const string NoteWhat = "A message form with a name and a note", TrackerWhat = "Counts rounds and steps the game clock by each";
 
-    static string SmokeHint(EffectDef fx) => !EffectKinds.HasSmokeSetting(fx) ? "" : $" · right-click it on the table to make its {EffectKinds.SmokeName(fx).ToLowerInvariant()} finer or denser";
+    static string StrengthHint(EffectDef fx)
+    {
+        var ways = new List<string>();
+        if (EffectKinds.HasIntensity(fx)) ways.Add("weaker or stronger");
+        if (EffectKinds.HasSmokeSetting(fx)) ways.Add($"its {EffectKinds.SmokeName(fx).ToLowerInvariant()} finer or denser");
+        return ways.Count == 0 ? "" : $" · right-click it on the table to make {(EffectKinds.HasIntensity(fx) ? "it " : "")}{string.Join(", ", ways)}";
+    }
 
     public static string What(PieceDef d) =>
-        (Presets.FirstOrDefault(p => IdOf(p.Name) == d.Id) is { What: { } what } preset ? what + SmokeHint(preset.Fx) : null)
+        (Presets.FirstOrDefault(p => IdOf(p.Name) == d.Id) is { What: { } what } preset ? what + StrengthHint(preset.Fx) : null)
         ?? PropList.FirstOrDefault(p => PackId + "." + PackEdit.Slug(p.Name) == d.Id).What
         ?? (RoundTracker.Is(d) ? TrackerWhat : d.Tags.Contains(NoteCard.Tag) ? NoteWhat : "");
 
@@ -146,6 +145,7 @@ public static class FirmeEffects
         {
             var d = Def(IdOf(name), name, w, h, fx);
             d.Tags.Add(era);
+            if (MergedEffects.Earlier(d.Id) is { Count: > 0 } earlier) d.Formerly = earlier;
             pack.Pieces.Add(d);
         }
         string Add(byte[] bytes, string ext, string kind, int iw = 0, int ih = 0)
@@ -237,7 +237,7 @@ public static class FirmeEffects
         string.Join("|", Presets.Select(p => $"{p.Name};{p.W};{p.H};{p.Era};{Json.Serialize(p.Fx)}")) + "|" + string.Join("|", PropList.Select(p => p.Name + p.Era)) + "|" + PartText)))[..16];
     static string? _stamp;
 
-    const int PropsVersion = 17;
+    const int PropsVersion = 18;
 
     public static void Ensure(PackageStore store) => StandardPacks.Install(store, PackId, Stamp, Pack);
 }

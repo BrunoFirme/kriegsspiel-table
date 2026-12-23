@@ -51,7 +51,7 @@ public sealed partial class TableTools
                 new Arg("turns", "boolean", "a hand can turn it (true for most); false keeps its facing while it is still moved"),
                 new Arg("shows_move", "boolean", "shows how far it is moved while it is dragged"), new Arg("shadow", "boolean", "casts a shadow and marks the ground under it in flight (true for most)"),
                 new Arg("snaps", "boolean", "lands on the grid's cells when set down, whatever the scenario's grid says; only while a grid is on"), new Arg("running", "boolean", "an effect piece plays (smoke rises, fire burns)"), new Arg("smoke", "number", "how thick an effect's smoke or dust is, " + SmokeDensity.Range),
-                new Arg("intensity", "number", "how hard an effect fires, falls or fights beside its kind, " + EffectIntensity.Range),
+                new Arg("intensity", "number", "how strong an effect is beside its kind (rain from a drizzle to a downpour, a torpedo track from faint to broad), " + EffectIntensity.Range),
                 new Arg("thrown_for_real", "boolean", "a die shows the face it lands on, as thrown, instead of a fair random face"), new Arg("attach_to", "string", "a piece it rides on"), new Arg("detach", "boolean", "off what it rides on"),
                 new Arg("favourite", "boolean", "its kind among the favourites in the Pieces panel, on this PC"), new Arg("act", "string", "what a rigged piece does as it stands: " + string.Join(", ", RigMotion.Acts.Select(x => x.Id)) + ", or none")),
             SetOptions);

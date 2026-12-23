@@ -30,7 +30,7 @@ static class EffectTintTests
         var h = await HudTests.Host(r, pieces: 0, packs: new[] { FirmeEffects.PackId }, prepare: StandardPacks.Ensure);
         h.S.Do(new SpawnPiece { Layer = U, Def = FirmeEffects.IdOf("Signal smoke"), Id = "smoke", Pos = new Vec2(2, 2) });
         h.S.Do(new SpawnPiece { Layer = U, Def = FirmeEffects.IdOf("Star shell"), Id = "flare", Pos = new Vec2(8, 2) });
-        h.S.Do(new SpawnPiece { Layer = U, Def = FirmeEffects.IdOf("Rain shower"), Id = "rain", Pos = new Vec2(2, 12) });
+        h.S.Do(new SpawnPiece { Layer = U, Def = FirmeEffects.IdOf("Rain"), Id = "rain", Pos = new Vec2(2, 12) });
         h.S.Do(new SpawnPiece { Layer = U, Def = FirmeEffects.PackId + "." + PackEdit.Slug("Bivouac"), Id = "camp", Pos = new Vec2(12, 12) });
         await r.Seconds(0.3);
         PieceNode Node(string id) => h.Table.Pieces.NodeOf(U, id) ?? throw new TestFailure($"{id} is on the table");

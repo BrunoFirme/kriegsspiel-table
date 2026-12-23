@@ -87,6 +87,11 @@ sealed class MenuCards : HudPart
         var blocks = OptionBlocks(menu, hit, nodes);
         void Pins(PinPlace place) => PinnedRows(menu, place, ticks, blocks);
         void Look() => Pins(PinPlace.Look);
+        void Play()
+        {
+            if (nodes.All(n => n.IsEffect)) StrengthRows(menu, hit, nodes);
+            Pins(PinPlace.Play);
+        }
         var one = nodes.Count == 1 ? nodes[0] : null;
         var head = one != null ? (one.Piece.Label is { Length: > 0 } lb ? lb : one.Def?.Name ?? one.Piece.Def) : $"{nodes.Count} pieces";
         if (one != null && NoteCard.Is(one.Def)) head = NoteFace.Told(head);
@@ -107,7 +112,7 @@ sealed class MenuCards : HudPart
             Look();
             menu.Separator();
         }
-        ActionRows(menu, hit, nodes, Pins);
+        ActionRows(menu, hit, nodes, Pins, Play);
         if (one?.Def is { } def) StateAndCounterRows(menu, one, def);
         if (S.IsUmpire && nodes.All(n => Rigged.Wants(n.Def))) ActRows(menu, nodes);
         if (one is { IsDie: false, IsEffect: false }) ScriptRows(menu, one);
@@ -263,7 +268,7 @@ sealed class MenuCards : HudPart
         StudioRow(menu, one);
     }
 
-    void ActionRows(MenuCard menu, PieceNode hit, List<PieceNode> nodes, Action<PinPlace> pins)
+    void ActionRows(MenuCard menu, PieceNode hit, List<PieceNode> nodes, Action<PinPlace> pins, Action play)
     {
         menu.Item("Centre on it", () => T.CentreOn(hit));
         if (nodes.Any(Table.IsDie)) menu.Item("Roll", () => T.RollDiceAtHand(), "R");
@@ -274,7 +279,7 @@ sealed class MenuCards : HudPart
         pins(PinPlace.Flip);
         var effects = nodes.Where(n => n.IsEffect).ToList();
         if (effects.Count > 0) menu.Item("Play", () => effects.ForEach(n => S.Do(new PlayEffect { Layer = n.Layer, Id = n.Piece.Id })));
-        pins(PinPlace.Play);
+        play();
         if (S.IsUmpire && nodes[0].Layer == Layers.Umpire) menu.Item("POV capture", () => T.SetTool(Tool.Sighting), "V");
     }
 
@@ -566,15 +571,33 @@ sealed class MenuCards : HudPart
         if (flyers.Count > 0 && flyers.All(n => n.Piece.Flies)) Block(AltitudeKey, () => AltitudeRows(flyers, flyers.Contains(hit) ? hit : flyers[0]));
         var alone = nodes.Count == 1 ? nodes[0] : null;
         if (alone is { IsDie: false, IsEffect: false } && S.IsUmpire && S.CanTouch(alone.Layer, alone.Piece)) blocks.Add((SizesKey, () => ScaleRows(menu, alone)));
-        var smoky = nodes.Where(n => (n.IsEffect || n.Def?.Effect != null) && EffectKinds.HasSmokeSetting(n.EffectSpec)).ToList();
-        if (smoky.Count > 0) Block(SmokeKey, () => SmokeRows(smoky, smoky.Contains(hit) ? hit : smoky[0]));
-        if (nodes.All(n => (n.IsEffect || n.Def?.Effect != null) && EffectKinds.HasIntensity(n.EffectSpec)))
-            Block(IntensityKey, () => IntensityRows(nodes, nodes.Contains(hit) ? hit : nodes[0]));
+        if (!nodes.All(n => n.IsEffect))
+        {
+            var (smoky, hard) = Strengths(nodes);
+            if (smoky.Count > 0) Block(SmokeKey, () => SmokeRows(smoky, smoky.Contains(hit) ? hit : smoky[0]));
+            if (hard.Count > 0) Block(IntensityKey, () => IntensityRows(hard, hard.Contains(hit) ? hit : hard[0]));
+        }
         var notes = nodes.Where(n => NoteCard.Is(n.Def)).ToList();
         if (notes.Count > 0) Block(WritingKey, () => WritingRow(notes, notes.Contains(hit) ? hit : notes[0], menu.Pop));
         var tintable = nodes.Where(n => n.TakesTint() && S.CanTouch(n.Layer, n.Piece)).ToList();
         if (tintable.Count > 0) Block(TintKey, () => TintRows(tintable, tintable.Contains(hit) ? hit : tintable[0], menu.Pop));
         return blocks;
+    }
+
+    static (List<PieceNode> Smoky, List<PieceNode> Hard) Strengths(List<PieceNode> nodes)
+    {
+        var playing = nodes.Where(n => n.IsEffect || n.Def?.Effect != null).ToList();
+        var hard = playing.Where(n => EffectKinds.HasIntensity(n.EffectSpec)).ToList();
+        return (playing.Where(n => EffectKinds.HasSmokeSetting(n.EffectSpec)).ToList(), hard.Count == nodes.Count ? hard : []);
+    }
+
+    void StrengthRows(MenuCard menu, PieceNode hit, List<PieceNode> nodes)
+    {
+        menu.Flush = true;
+        var (smoky, hard) = Strengths(nodes);
+        if (hard.Count > 0) menu.Add(IntensityRows(hard, hit));
+        if (smoky.Count > 0) menu.Add(SmokeRows(smoky, smoky.Contains(hit) ? hit : smoky[0]));
+        menu.Flush = false;
     }
 
     List<MenuTick> OptionTicks(List<PieceNode> nodes)

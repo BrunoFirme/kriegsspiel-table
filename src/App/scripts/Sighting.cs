@@ -1271,8 +1271,9 @@ sealed class Sighting
     static void PutWithPiece(VisualInstance3D visual, bool leftOut)
     {
         if ((visual.Layers & (Table.LiveOnlyLayer | Table.FromAboveLayer)) != 0) return;
-        uint shown = visual is Label3D ? Table.TextLayer : Table.WorldLayer;
-        visual.Layers = leftOut ? (visual.Layers & ~shown) | Table.OutOfPictureLayer : (visual.Layers | shown) & ~Table.OutOfPictureLayer;
+        bool tilted = (visual.Layers & (Table.TiltedLayer | Table.TiltedOutOfPictureLayer)) != 0;
+        uint shown = visual is Label3D ? Table.TextLayer : tilted ? Table.TiltedLayer : Table.WorldLayer, hidden = tilted ? Table.TiltedOutOfPictureLayer : Table.OutOfPictureLayer;
+        visual.Layers = leftOut ? (visual.Layers & ~shown) | hidden : (visual.Layers | shown) & ~hidden;
     }
 
     void Entered(Node arrived)
@@ -1335,7 +1336,7 @@ sealed class Sighting
             Size = d.FirstPerson ? new Vector2I(px * EyePictureWidth / EyePictureHeight, px) : new Vector2I(px, px), World3D = _c.Scene.GetViewport().FindWorld3D(),
             RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = Viewport.Msaa.Msaa4X, TransparentBg = !d.FirstPerson,
         };
-        uint mask = Table.WorldLayer | Table.PictureOnlyLayer | (d.HideText ? 0 : Table.TextLayer);
+        uint mask = Table.WorldLayer | Table.TiltedLayer | Table.PictureOnlyLayer | (d.HideText ? 0 : Table.TextLayer);
         var live = _c.Rig.Cam;
         var cam = d.FirstPerson
             ? new Camera3D { Projection = Camera3D.ProjectionType.Perspective, Fov = Lens(d), KeepAspect = Camera3D.KeepAspectEnum.Width, Near = live.Near, Far = live.Far, CullMask = mask }

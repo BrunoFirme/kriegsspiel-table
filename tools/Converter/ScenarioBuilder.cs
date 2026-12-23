@@ -518,7 +518,7 @@ public sealed partial class ScenarioBuilder
         return new PieceInstance
         {
             Id = $"p-{_nextId++:D6}", Def = match.Def.Id, Pos = new Vec2(Math.Round(o.PosX, 4), Math.Round(o.PosZ, 4)),
-            RotDeg = Norm(o.RotY), Scale = match.Scale, Guid = o.Guid.Length > 0 ? o.Guid : null,
+            RotDeg = Norm(o.RotY), Scale = match.Scale, Intensity = match.Intensity, Guid = o.Guid.Length > 0 ? o.Guid : null,
         };
     }
 

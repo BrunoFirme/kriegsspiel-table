@@ -7,7 +7,7 @@ namespace KTable.App;
 
 static class IntensitySlider
 {
-    const string Tip = "How hard the effect plays beside its kind: shots, volleys and bursts come further apart or closer together; fire at will, tracers, rain, snow and a melee show less or more";
+    const string Tip = "How strong the effect is beside its kind: shots, volleys and bursts come further apart or closer together; the rest shows less or more, from a drizzle to a downpour, a faint torpedo track to a broad one";
     const double Step = 0.05, Snap = 0.08;
     const int ValueWidth = 48;
 

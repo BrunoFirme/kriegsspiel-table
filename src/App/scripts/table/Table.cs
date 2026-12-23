@@ -68,9 +68,12 @@ public partial class Table : Node3D
     public const uint OutOfPictureLayer = 1u << 4;
     public const uint TextLayer = 1u << 7;
     public const uint FromAboveLayer = 1u << 8;
-    public const uint CaptureLayers = WorldLayer | TextLayer | OutOfPictureLayer;
+    public const uint TiltedLayer = 1u << 9;
+    public const uint TiltedOutOfPictureLayer = 1u << 10;
+    const uint TiltedLayers = TiltedLayer | TiltedOutOfPictureLayer;
+    public const uint CaptureLayers = WorldLayer | TextLayer | OutOfPictureLayer | TiltedLayers;
 
-    public static uint Seen(uint layers, bool fromAbove) => fromAbove ? layers | FromAboveLayer : layers & ~FromAboveLayer;
+    public static uint Seen(uint layers, bool fromAbove) => fromAbove ? (layers | FromAboveLayer) & ~TiltedLayers : (layers | TiltedLayers) & ~FromAboveLayer;
 
     public static uint CapturedLike(Camera3D main) => Seen(CaptureLayers, main.Projection == Camera3D.ProjectionType.Orthogonal);
 

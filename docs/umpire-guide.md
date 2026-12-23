@@ -264,12 +264,13 @@ time rather than a drag. Orders are off until a lead turns them on: Scenario pro
   colour it was made with. Where it shows follows the module: a token's picture, a tile's sides, the colour of a text; decals keep their colours.
 - **Effects** (smoke, fire, volleys, melee, mist) and props are pieces of **Firme's Effects and Props**; resized, an effect
   covers more ground. Right-click → **Options** → **Running** stops or starts one, and **Play** plays it through once on every
-  screen. **Options** → **Smoke** slides an effect's smoke from very fine, which leaves the pieces under it readable,
+  screen. The slider under **Play** is the effect's strength. **Smoke** goes from very fine, which leaves the pieces under it readable,
   through fine, standard and dense to very dense; dense hangs and trails downwind, at most as far as real powder smoke goes in the
   scenario's wind. Dust has the same slider, named **Dust**; with smoke and dust selected together, one slider moves
-  both. **Options** → **Intensity**, when only effects that have one are selected, makes them play slacker or harder:
-  shots, volleys, bursts and falling stones come further apart or closer together; fire at will, tracers, rain, snow
-  and a melee show less or more. To change one for good, copy it into a pack of your own in the piece studio (＋ New piece).
+  both. **Intensity**, on everything but smoke, mist and dust, makes an effect weaker or stronger: shots, volleys, bursts
+  and falling stones come further apart or closer together; rain goes from a drizzle to a downpour, a torpedo track from
+  faint to broad, a fire from a smouldering barn to a village ablaze. A prop with a fire of its own has both under
+  **Options**. To change one for good, copy it into a pack of your own in the piece studio (＋ New piece).
 - **Flying:** right-click → **Options** → **Flying** puts a piece in the air: it is drawn at its **Altitude** over the ground, up to 1000 units (slide it, or
   click the number and type it), with its shadow straight down and, while it is picked, a line to the ground; pieces pass under it
   and are never stood on it. Untick to land it; it keeps its altitude for the next take-off. Air units fight each other at the

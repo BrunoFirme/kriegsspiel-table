@@ -472,15 +472,17 @@ public class EffectRecipeTests
     }
 
     [Fact]
-    public void Rain_is_also_laid_as_dashes_for_the_view_straight_down_as_many_and_as_big_as_its_streaks_and_sliding_with_the_wind()
+    public void Seen_from_straight_above_rain_is_drops_landing_and_staying_where_they_land_and_seen_tilted_it_is_streaks()
     {
-        var plan = Plan(new EffectDef { Kind = "rain" }, 12, 12);
-        var streaks = Assert.Single(plan.Layers, l => l.Cross != Vector2.Zero);
-        var dashes = Assert.Single(plan.Layers, l => l.Dash != Vector2.Zero);
-        Assert.Equal((streaks.Cross, streaks.Amount, streaks.Life), (dashes.Dash, dashes.Amount, dashes.Life));
-        Assert.Equal(streaks.Ramp, dashes.Ramp);
-        Assert.True(dashes.Slide > 0 && dashes.VMax == 0 && dashes.Drift == 0);
-        Assert.DoesNotContain(Plan(new EffectDef { Kind = "snow" }, 12, 12).Layers, l => l.Dash != Vector2.Zero);
+        foreach (double amount in new[] { 0.25, 1, 4 })
+        {
+            var plan = Plan(new EffectDef { Kind = "rain", Amount = amount }, 12, 12);
+            var streaks = Assert.Single(plan.Layers, l => l.From == SeenFrom.Tilted);
+            var landing = Assert.Single(plan.Layers, l => l.From == SeenFrom.Above);
+            Assert.Equal(("streak", "ripple", streaks.Amount), (streaks.Sprite, landing.Sprite, landing.Amount));
+            Assert.True(landing.Lying && landing.VMax == 0 && landing.Drift == 0 && landing.Lift == 0 && landing.Fall == 0 && landing.Turb == 0);
+        }
+        Assert.DoesNotContain(Plan(new EffectDef { Kind = "snow" }, 12, 12).Layers, l => l.From != SeenFrom.Everywhere);
     }
 
     [Fact]

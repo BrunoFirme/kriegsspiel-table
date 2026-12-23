@@ -25,7 +25,6 @@ public static partial class EffectFx
         public double Speed = 1;
         public SmokeHeat Heat;
         public float Rise;
-        public float Slide;
     }
 
     const float SightSizes = 1500;
@@ -189,7 +188,6 @@ public static partial class EffectFx
 
     static Emitter Emit(Node3D host, EffectLayer l, Texture2D? own, float span, float rise, float preprocess)
     {
-        bool fromAbove = l.Dash != System.Numerics.Vector2.Zero;
         var pm = new ParticleProcessMaterial
         {
             EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box, EmissionBoxExtents = G(l.Box),
@@ -243,12 +241,11 @@ public static partial class EffectFx
             pm.AngleMin = pm.AngleMax = 0;
             pm.AngularVelocityMin = pm.AngularVelocityMax = 0;
         }
-        if (l.Lying || fromAbove)
+        if (l.Lying)
         {
             mat.BillboardMode = BaseMaterial3D.BillboardModeEnum.Disabled;
             pm.ParticleFlagRotateY = true;
         }
-        if (fromAbove) pm.AngularVelocityMin = pm.AngularVelocityMax = 0;
         if (l.Turb > 0)
         {
             pm.TurbulenceEnabled = true;
@@ -261,20 +258,19 @@ public static partial class EffectFx
         {
             ProcessMaterial = pm, MaterialOverride = mat,
             DrawPass1 = l.Cross != System.Numerics.Vector2.Zero ? CrossMesh(new Vector2(l.Cross.X, l.Cross.Y))
-                : fromAbove ? new QuadMesh { Size = new Vector2(l.Dash.X, l.Dash.Y), Orientation = PlaneMesh.OrientationEnum.Y }
                 : l.Lying ? new QuadMesh { Size = Vector2.One, Orientation = PlaneMesh.OrientationEnum.Y }
                 : l.Picture && own != null ? new QuadMesh { Size = Vector2.One }
                 : SpriteMesh(l.Sprite),
             Amount = l.Amount, Lifetime = l.Life, Explosiveness = l.Explosive, Randomness = l.Explosive > 0 ? 0 : 0.4f,
             Preprocess = preprocess >= 0 ? preprocess : l.Life, Position = G(l.At), LocalCoords = false, FixedFps = 30, Interpolate = true,
             VisibilityAabb = new Aabb(new Vector3(-reachX, -1, -reachX), new Vector3(reachX * 2, reachY + 1, reachX * 2)),
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = fromAbove ? Table.FromAboveLayer : Table.WorldLayer,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = LayerOf(l.From),
         };
         bool glows = l.Add || l.Glow || l.Sprite is "flame" or "flash" or "muzzle" or "spark";
         if (!glows) mat.AlbedoColor = ShadeNow;
         host.AddChild(em);
         em.TreeExiting += () => KeepUntilDrawn(pm, mat);
-        var made = new Emitter { Node = em, Lift = pm.Gravity, Drift = l.Drift, Lit = glows ? null : mat, Heat = l.Heat, Rise = l.Rise, Slide = l.Slide };
+        var made = new Emitter { Node = em, Lift = pm.Gravity, Drift = l.Drift, Lit = glows ? null : mat, Heat = l.Heat, Rise = l.Rise };
         if (l.Brake > 0)
         {
             made.Brake = l.Brake;
@@ -286,6 +282,8 @@ public static partial class EffectFx
         return made;
     }
 
+    static uint LayerOf(SeenFrom from) => from switch { SeenFrom.Above => Table.FromAboveLayer, SeenFrom.Tilted => Table.TiltedLayer, _ => Table.WorldLayer };
+
     static float RideSpeed(Emitter m) => SmokeDrift.Ride(SmokeAirNow, m.Drift);
 
     static float DriftSpeed(Emitter m) => m.Heat == SmokeHeat.None
@@ -293,7 +291,7 @@ public static partial class EffectFx
         : new Vector2(RideSpeed(m), m.Rise).Length();
 
     static Vector3 Pushed(Emitter m) => m.Heat == SmokeHeat.None
-        ? m.Lift + WindNow * m.Drift + WindHeading * m.Slide
+        ? m.Lift + WindNow * m.Drift
         : new Vector3(0, m.Heat == SmokeHeat.Hot ? m.Rise / CatchUpSeconds : m.Lift.Y, 0) + WindHeading * RideSpeed(m) / CatchUpSeconds;
 
     static void FollowWind(Emitter m, ParticleProcessMaterial pm)
@@ -394,7 +392,6 @@ public static partial class EffectFx
             if (GodotObject.IsInstanceValid(m.Node) && m.Node.ProcessMaterial is ParticleProcessMaterial pm)
             {
                 pm.Gravity = Pushed(m);
-                if (m.Slide > 0) pm.AngleMin = pm.AngleMax = Mathf.RadToDeg(Mathf.Atan2(WindHeading.X, WindHeading.Z));
                 if (m.Brake > 0) FollowWind(m, pm);
             }
     }
@@ -428,6 +425,8 @@ public static partial class EffectFx
         img.GenerateMipmaps();
         return Sprites[name] = ImageTexture.CreateFromImage(img);
     }
+
+    const float RippleRadius = 0.72f, RippleWidth = 0.12f;
 
     static Image SpriteImage(string name)
     {
@@ -501,6 +500,12 @@ public static partial class EffectFx
                     case "streak":
                     {
                         a = Mathf.Exp(-u * u * 60) * Mathf.Clamp((0.5f - Mathf.Abs(v)) * 5, 0, 1);
+                        break;
+                    }
+                    case "ripple":
+                    {
+                        float off = (d - RippleRadius) / RippleWidth;
+                        a = Mathf.Exp(-off * off);
                         break;
                     }
                     case "spark":

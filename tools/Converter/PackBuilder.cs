@@ -171,7 +171,7 @@ public sealed class PackBuilder
         };
         if (Effects.For(o) is { } fx)
         {
-            d.Effect = Json.Deserialize<EffectDef>(Json.Serialize(fx.Def.Effect!));
+            d.Effect = Json.Clone(KTable.Client.Effects.EffectKinds.WithIntensity(fx.Def.Effect!, fx.Intensity));
             d.Size = new Size2(Math.Round(fx.Def.Size.W * fx.Scale, 4), Math.Round(fx.Def.Size.H * fx.Scale, 4));
         }
         pack.ByKey[key] = d;

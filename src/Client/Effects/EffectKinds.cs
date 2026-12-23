@@ -47,8 +47,8 @@ public static class EffectKinds
     public static bool Volleys(string kind) => kind is "powder" or "cannon" or "column" or "broadside" or "arrows" or "firearrows" or "stones" or "javelins" or "slingstones" or "rockfall";
     public static bool Lingers(string kind) => kind is "powder" or "cannon";
     public static bool HasSmokeSetting(EffectDef e) => !e.Layered && e.Kind is "powder" or "smoke" or "screen" or "fog" or "dust" || Smokes(e.Kind) && e.Smoke;
-    public static bool HasIntensity(EffectDef e) => e.Layered || e.Kind is "powder" or "cannon" or "broadside" or "arrows" or "firearrows" or "javelins" or "slingstones" or "stones" or "rockfall"
-        or "column" or "spray" or "burst" or "barrage" or "rocket" or "tracer" or "rain" or "snow" or "melee";
+    public static bool HasIntensity(EffectDef e) => e.Layered || e.Kind is not ("smoke" or "screen" or "fog" or "dust");
+    static bool Hastens(EffectDef e) => Fires(e) && e.Kind != "flare";
     public static bool HasTint(EffectDef e) => e.Layered ? LayeredEffect.Tinted(e) : e.Kind is "smoke" or "fog" or "screen" or "dust" or "melee" or "flare" or "tracer" or "sparks" or "lamps" || e.Kind == "fire" && e.Smoke;
     public static string SmokeName(EffectDef e) => e.Kind == "dust" ? "Dust" : "Smoke";
 
@@ -80,9 +80,38 @@ public static class EffectKinds
         if (intensity is not { } asked || asked == EffectIntensity.AsMade || !HasIntensity(def)) return def;
         double by = Math.Clamp(asked, EffectIntensity.Least, EffectIntensity.Most);
         var e = def.Clone();
-        if (Fires(e)) e.Every = Interval(e) / by;
-        else e.Amount *= by;
+        if (Hastens(e)) e.Every = Interval(e) / by;
+        else if (e.Kind == "wake") Churn(e, by);
+        else Growths.GetValueOrDefault(e.Kind, Plain).On(e, by);
         return e;
+    }
+
+    sealed record Growth(double Amount = 1, double Height = 0, double Puff = 0, double Wind = 0)
+    {
+        public void On(EffectDef e, double by)
+        {
+            e.Amount *= Math.Pow(by, Amount);
+            e.Height *= Math.Pow(by, Height);
+            e.Puff *= Math.Pow(by, Puff);
+            e.Wind *= Math.Pow(by, Wind);
+        }
+    }
+
+    static readonly Growth Plain = new(), Blaze = new(Amount: 0.5, Height: 0.68);
+
+    static readonly Dictionary<string, Growth> Growths = new()
+    {
+        ["rain"] = new(Wind: 0.5), ["melee"] = new(Height: 0.6, Puff: 0.3), ["fire"] = Blaze, ["oil"] = Blaze, ["camp"] = new(Amount: 0, Height: 0.5, Puff: 0.4),
+    };
+
+    const double FoamFades = 1.237;
+
+    static void Churn(EffectDef e, double by)
+    {
+        var made = Hex(e.Color) ?? DefaultColor(e.Kind);
+        double seen = made.Length == 9 ? Convert.ToInt32(made[7..], 16) : byte.MaxValue;
+        e.Color = made[..7] + ((int)Math.Round(seen * Math.Pow(Math.Min(by, 1), FoamFades))).ToString("x2");
+        e.Puff *= Math.Sqrt(Math.Max(by, 1));
     }
 
     public static EffectDef Placed(EffectDef def, double? smoke, double? intensity, string? tint = null) => WithTint(WithIntensity(WithDensity(def, smoke), intensity), tint);

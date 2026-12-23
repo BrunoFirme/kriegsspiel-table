@@ -1198,9 +1198,14 @@ public static partial class StateMachine
         if (p == null) return "no such piece";
         if (string.IsNullOrEmpty(sd.Def)) return "no definition";
         inverse = new SetDef { Layer = sd.Layer, Id = sd.Id, Def = p.Def, SwapsScript = sd.SwapsScript, Script = sd.SwapsScript ? p.Script : null };
-        var smokeWas = p.Smoke;
+        var (smokeWas, intensityWas) = (p.Smoke, p.Intensity);
+        var sizeWas = new SetScale { Layer = sd.Layer, Id = sd.Id, Scale = p.Scale, Wide = p.WideBy, Deep = p.DeepBy };
         p.TakeDef(sd.Def);
-        if (p.Smoke != smokeWas) inverse = new Batch { Items = { inverse, new SetSmoke { Layer = sd.Layer, Id = sd.Id, Value = smokeWas } } };
+        var back = new List<Command> { inverse };
+        if (p.Smoke != smokeWas) back.Add(new SetSmoke { Layer = sd.Layer, Id = sd.Id, Value = smokeWas });
+        if (p.Intensity != intensityWas) back.Add(new SetIntensity { Layer = sd.Layer, Id = sd.Id, Value = intensityWas });
+        if ((p.Scale, p.WideBy, p.DeepBy) != (sizeWas.Scale, sizeWas.Wide, sizeWas.Deep)) back.Add(sizeWas);
+        if (back.Count > 1) inverse = new Batch { Items = back };
         if (sd.SwapsScript) p.Script = sd.Script;
         return null;
     }

@@ -168,7 +168,7 @@
 ---@field page_offset number For a book, what its page numbers start from, as the module set it; 0 for every other piece.
 ---@field effect_on boolean For an effect, whether it is running.
 ---@field effect_smoke number|nil For an effect, how thick its smoke or dust is: -2 very fine, -1 fine, 0 standard, 1 dense, 2 very dense, or anywhere between; nil for every other piece.
----@field effect_intensity number|nil For an effect, how hard it plays beside its kind: 1 as made, 0.5 half, 2 double; nil for every other piece.
+---@field effect_intensity number|nil For an effect, how strong it is beside its kind: 1 as made, 0.5 half, 2 double; nil for every other piece.
 ---@field kind_name string The name of its kind.
 ---@field lettering table|nil Text drawn on the piece in place of its picture, as 3D text from a module is: { text =, size =, color = }; nil for most pieces.
 ---@field worth number What the piece counts for when pieces are added up; 0 for most.
@@ -336,7 +336,7 @@ function Piece.speak(text, loudness, to) end
 ---@param on boolean true runs it; false stops it.
 function Piece.set_effect_on(on) end
 
----Makes an effect play slacker or harder: shots, volleys and bursts come further apart or closer together; fire at will, tracers, rain, snow and a melee show less or more. Smoke, mist, dust, lamps and fires take none.
+---Makes an effect weaker or stronger: shots, volleys and bursts come further apart or closer together; everything else shows less or more, rain from a drizzle to a downpour, a torpedo track from faint to broad. Smoke, mist and dust take set_effect_smoke instead.
 ---@param intensity? number From 0.25 through 1 (as its kind is made) to 4; nil goes back to 1.
 function Piece.set_effect_intensity(intensity) end
 

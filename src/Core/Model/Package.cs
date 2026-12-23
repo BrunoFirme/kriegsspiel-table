@@ -643,8 +643,10 @@ public sealed class PieceInstance : IJsonOnDeserialized
     public void TakeDef(string def)
     {
         var (kind, smoke) = SmokeDensity.Retired(def);
-        Def = kind;
+        var merged = MergedEffects.Of(kind);
+        Def = merged?.Def ?? kind;
         Smoke ??= smoke;
+        if (merged != null) MergedEffects.SetOn(this, merged);
     }
 
     public PieceInstance Clone() => new()
