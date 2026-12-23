@@ -144,11 +144,12 @@ public partial class Main : Node
         if ((_cfg.AgentOn && !devRun) || args.ContainsKey("agent")) _agent.TurnOn();
         _platform = IPlatform.ForThisBuild();
         _platform.Start(this);
-        var loading = Loading();
+        var loading = Loading(out var state);
         AddChild(loading);
         ScenarioCards.ReadSoon(new PackageStore(PackageStore.DefaultRoot));
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         Dev.LoadingDrawn();
+        if (!devRun) await GroundPrimer.AtLaunch(this, state);
         try { Start(args, pk); }
         finally { loading.QueueFree(); }
     }
@@ -171,10 +172,16 @@ public partial class Main : Node
         return null;
     }
 
-    static Control Loading()
+    const int StateBelow = 30, StateHigh = 24;
+
+    static Control Loading(out Label state)
     {
         var c = new ColorRect { Color = Ui.Bar, MouseFilter = Control.MouseFilterEnum.Stop };
         c.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        state = new Label { HorizontalAlignment = HorizontalAlignment.Center, AnchorRight = 1, AnchorTop = 0.5f, AnchorBottom = 0.5f };
+        (state.OffsetTop, state.OffsetBottom) = (Ui.Px(StateBelow), Ui.Px(StateBelow + StateHigh));
+        state.AddThemeColorOverride("font_color", Ui.Muted);
+        c.AddChild(state);
         var title = new Label { Text = "Kriegsspiel Table", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         title.AddThemeColorOverride("font_color", Ui.Muted);
         title.AddThemeFontOverride("font", Ui.Serif());

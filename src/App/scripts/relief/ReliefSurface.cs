@@ -84,7 +84,7 @@ public partial class ReliefSurface : Node3D
         GroundTiles.StaleEverything();
     }
 
-    static Shader GroundShader => _shader ??= new Shader { Code = FileAccess.GetFileAsString("res://shaders/ground.gdshader") };
+    internal static Shader GroundShader => _shader ??= new Shader { Code = FileAccess.GetFileAsString("res://shaders/ground.gdshader") };
 
     public static void ShowStyle(string? style)
     {
