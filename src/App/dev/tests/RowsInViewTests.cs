@@ -73,4 +73,16 @@ static class RowsInViewTests
             Check.That(list.CustomMinimumSize.Y > tall, "and the whole list is taller");
         });
     }
+
+    [NodeTest]
+    static async Task A_grip_on_rows_that_are_gone_rests(TestRunner r)
+    {
+        var (room, list, _) = Listed(r);
+        await r.Frames(2);
+        var grip = new RowGrip(list, r, "row:", ["a", "b"], 0, "", (_, _) => { });
+        grip.Sync();
+        room.Free();
+        grip.Sync();
+        Check.That(!GodotObject.IsInstanceValid(list), "the rows went before their grip did");
+    }
 }

@@ -128,6 +128,7 @@ sealed class RowGrip
 
     public void Sync()
     {
+        if (!GodotObject.IsInstanceValid(_list)) return;
         if (_list.GetViewport()?.GuiIsDragging() == true)
         {
             if (_over is { } place && Row(place) is { } row && row.GetGlobalRect().HasPoint(row.GetGlobalMousePosition())) Mark(Upper(row));
