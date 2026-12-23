@@ -1,8 +1,11 @@
 namespace KTable.Core.Model;
 
+[Flags]
+public enum RoadEnds { None = 0, Start = 1, End = 2, Both = Start | End }
+
 public static class BuiltRoads
 {
-    public const string FindsWay = "findsWay";
+    public const string FindsWay = "findsWay", Joins = "joins";
     public static readonly IReadOnlyList<string> Roads = ["track", "lane", "street", "road", "chaussee", "highway", "railway", "trench", "wire"];
     const double BayM = 7, TraverseM = 3.5, StepM = 2.6;
 
@@ -19,43 +22,50 @@ public static class BuiltRoads
 
     public static double HalfWidthM(string cls) => cls switch { "track" or "lane" or "trench" or "wire" => TrackHalfM, "chaussee" or "highway" => ChausseeHalfM, "stream" => StreamHalfM, "river" => RiverHalfM, _ => RoadHalfM } + ClearM;
 
-    public static BuiltThing Lay(BuiltSite site, string sheet, IReadOnlyList<Spot> waypoints, string cls, bool findsWay, string? surface)
+    public static RoadEnds JoinsOf(BuiltThing road) => (RoadEnds)(int)road.Setting(Joins, (int)RoadEnds.Both) & RoadEnds.Both;
+
+    public static BuiltThing Lay(BuiltSite site, string sheet, IReadOnlyList<Spot> waypoints, string cls, bool findsWay, string? surface, RoadEnds joins = RoadEnds.Both)
     {
-        var laid = Lay(site, sheet, waypoints, cls, findsWay);
+        var laid = Lay(site, sheet, waypoints, cls, findsWay, joins);
         foreach (var line in laid.Parts.Where(p => p.Kind == PartKinds.Line && p.Class == cls)) line.Surface = Looks.Surface(surface);
         if (!IsWater(cls))
             foreach (var bridge in laid.Parts.Where(p => p.Kind == PartKinds.Sign && p.Class == "bridge")) bridge.Surface = BuiltSite.BridgeSurface(site.Manner, cls, Looks.Surface(surface));
         return laid;
     }
 
-    public static BuiltThing? Extended(BuiltSite site, BuiltThing old, IReadOnlyList<Spot> asked, string cls, bool findsWay, string? surface)
+    public static BuiltThing? Extended(BuiltSite site, BuiltThing old, IReadOnlyList<Spot> asked, string cls, bool findsWay, string? surface, RoadEnds joins = RoadEnds.Both)
     {
         if (old.Kind != BuiltKinds.Road || asked.Count < 2 || old.Parts.Any(p => p.Kept) || old.Parts.FirstOrDefault(p => p.Kind == PartKinds.Line && p.Class == cls) is not { } line) return null;
         var was = BuiltGeometry.Points(old.Outline).Select(Spot.Of).ToList();
         var run = BuiltGeometry.Points(line.At).Select(Spot.Of).ToList();
         if (was.Count < 2 || run.Count < 2) return null;
         bool Ends(Spot at, Spot end) => (at - end).Length < site.M(EndWithinM) && (site.NearestRoad(end) is not var (_, reach) || reach > site.M(DeadEndM));
-        List<Spot>? whole = Ends(asked[0], run[^1]) ? [.. was, .. asked.Skip(1)] : Ends(asked[0], run[0]) ? [.. asked.Skip(1).Reverse(), .. was]
-            : Ends(asked[^1], run[0]) ? [.. asked.Take(asked.Count - 1), .. was] : Ends(asked[^1], run[^1]) ? [.. was, .. asked.Take(asked.Count - 1).Reverse()] : null;
-        if (whole == null) return null;
-        var longer = Lay(site, old.Sheet, whole, cls, findsWay || old.Setting(FindsWay, 0) > 0, surface ?? line.Surface);
+        bool starts = joins.HasFlag(RoadEnds.Start), ends = joins.HasFlag(RoadEnds.End), started = JoinsOf(old).HasFlag(RoadEnds.Start), ended = JoinsOf(old).HasFlag(RoadEnds.End);
+        (List<Spot> Course, bool Start, bool End)? whole = starts && Ends(asked[0], run[^1]) ? ([.. was, .. asked.Skip(1)], started, ends)
+            : starts && Ends(asked[0], run[0]) ? ([.. asked.Skip(1).Reverse(), .. was], ends, ended)
+            : ends && Ends(asked[^1], run[0]) ? ([.. asked.Take(asked.Count - 1), .. was], starts, ended)
+            : ends && Ends(asked[^1], run[^1]) ? ([.. was, .. asked.Take(asked.Count - 1).Reverse()], started, starts) : null;
+        if (whole is not var (course, start, end)) return null;
+        var joined = (start ? RoadEnds.Start : RoadEnds.None) | (end ? RoadEnds.End : RoadEnds.None);
+        var longer = Lay(site, old.Sheet, course, cls, findsWay || old.Setting(FindsWay, 0) > 0, surface ?? line.Surface, joined);
         if (longer.Parts.Count == 0) return null;
         longer.Id = old.Id;
         longer.Name = old.Name;
-        foreach (var (name, value) in old.Settings) longer.Settings.TryAdd(name, value);
+        foreach (var (name, value) in old.Settings.Where(setting => setting.Key != Joins)) longer.Settings.TryAdd(name, value);
         return longer;
     }
 
-    public static BuiltThing Lay(BuiltSite site, string sheet, IReadOnlyList<Spot> waypoints, string cls, bool findsWay)
+    public static BuiltThing Lay(BuiltSite site, string sheet, IReadOnlyList<Spot> waypoints, string cls, bool findsWay, RoadEnds joins = RoadEnds.Both)
     {
         var thing = new BuiltThing
         {
             Sheet = sheet, Kind = IsWater(cls) ? BuiltKinds.Water : BuiltKinds.Road, Settings = { [FindsWay] = findsWay ? 1 : 0 },
             Outline = BuiltGeometry.Flat(waypoints.Select(w => w.Stored)),
         };
+        if (joins != RoadEnds.Both) thing.Settings[Joins] = (int)joins;
         if (!IsWater(cls)) Footings.Marking(thing).Settings[Manners.Setting] = site.Manner;
         if (waypoints.Count < (IsWater(cls) && findsWay ? 1 : 2)) return thing;
-        var through = IsWater(cls) || Wayless(cls) ? waypoints : Joined(site, waypoints);
+        var through = IsWater(cls) || Wayless(cls) ? waypoints : Joined(site, waypoints, joins);
         var path = findsWay && site.Grid != null ? Found(site, through, cls) : through.ToList();
         if (path.Count < 2 && through.Count >= 2) path = through.ToList();
         if (path.Count < 2) return thing;
@@ -108,13 +118,14 @@ public static class BuiltRoads
         return BuiltSite.Area("pond", [back - narrow, path[^1] - wide, path[^1] + flow * (half * 2), path[^1] + wide, back + narrow]);
     }
 
-    static List<Spot> Joined(BuiltSite site, IReadOnlyList<Spot> waypoints)
+    static List<Spot> Joined(BuiltSite site, IReadOnlyList<Spot> waypoints, RoadEnds joins)
     {
         var joined = waypoints.ToList();
         var ends = site.Others.SelectMany(o => o.Parts).Where(BuiltSite.IsRoad).Select(p => BuiltGeometry.Points(p.At)).Where(p => p.Count >= 2)
             .SelectMany(p => new[] { Spot.Of(p[0]), Spot.Of(p[^1]) }).ToList();
-        foreach (int end in new[] { 0, joined.Count - 1 })
+        foreach (var (end, which) in new[] { (0, RoadEnds.Start), (joined.Count - 1, RoadEnds.End) })
         {
+            if (!joins.HasFlag(which)) continue;
             var asked = joined[end];
             if (ends.Where(e => (e - asked).Length < site.M(EndWithinM)).OrderBy(e => (e - asked).Length).Select(e => (Spot?)e).FirstOrDefault() is { } met) joined[end] = met;
             else if (site.NearestRoad(asked) is var (at, reach) && reach < site.M(JoinWithinM)) joined[end] = at;

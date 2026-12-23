@@ -171,6 +171,31 @@ public class TownTidyTests
 
     static BuiltThing Road(BuiltSite site, string cls, string? surface, params Spot[] through) => BuiltRoads.Lay(site, "s", through, cls, false, surface);
 
+    [Fact]
+    public void A_road_joins_only_at_the_ends_it_is_asked_to_and_stays_as_it_was_drawn_when_laid_again()
+    {
+        var first = Road(Beside(Manners.Continental), "road", null, new Spot(10, 30), new Spot(20, 30));
+        first.Id = "w-1";
+        Spot near = new(20.6, 30.4), far = new(30, 34), end = new(20, 30);
+        var site = Beside(Manners.Continental, first);
+        List<Spot> Run(BuiltThing road) => Ring(road.Parts.First(p => p.Kind == PartKinds.Line));
+        BuiltThing Lane(RoadEnds joins) => BuiltRoads.Lay(site, "s", [near, far], "lane", false, null, joins);
+        foreach (var (joins, from) in new[] { (RoadEnds.None, near), (RoadEnds.End, near), (RoadEnds.Start, end), (RoadEnds.Both, end) })
+        {
+            var lane = Lane(joins);
+            Assert.True((Run(lane)[0] - from).Length < 0.01, $"{joins} starts at {Run(lane)[0]}");
+            Assert.Equal(joins, BuiltRoads.JoinsOf(lane));
+            Assert.True((Run(BuiltThings.Remade(site, lane, 7))[0] - from).Length < 0.01, $"{joins} laid again starts there still");
+        }
+        Assert.False(Lane(RoadEnds.Both).Settings.ContainsKey(BuiltRoads.Joins));
+        Assert.Null(BuiltRoads.Extended(Beside(Manners.Continental), first, [near, far], "road", false, null, RoadEnds.None));
+        Assert.Null(BuiltRoads.Extended(Beside(Manners.Continental), first, [near, far], "road", false, null, RoadEnds.End));
+        var longer = BuiltRoads.Extended(Beside(Manners.Continental), first, [near, far], "road", false, null, RoadEnds.Start);
+        Assert.Equal(RoadEnds.Start, BuiltRoads.JoinsOf(longer!));
+        var back = BuiltRoads.Extended(Beside(Manners.Continental), first, [far, near], "road", false, null, RoadEnds.End);
+        Assert.True((Run(back!)[^1] - far).Length < 0.01 && BuiltRoads.JoinsOf(back!) == RoadEnds.Start, "drawn towards the old road's end, it carries that road on and leaves its new end free");
+    }
+
     static BuiltSite Beside(int manner, params BuiltThing[] others) =>
         new() { Width = Side, Height = Side, UnitsPerMetre = 1 / MetresToTheUnit, Grid = ReliefGrid.Flat(Side, Side), HeightUnit = Side, Others = others, Manner = manner };
 

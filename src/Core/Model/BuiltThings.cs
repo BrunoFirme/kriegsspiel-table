@@ -94,7 +94,7 @@ public static class BuiltThings
             BuiltKinds.Details => BuiltDetails.Lay(site, old.Sheet, given, old.Setting(BuiltDetails.Radius, 1), seed, old.Setting(BuiltDetails.Plots, 0), old.Setting(BuiltDetails.Buildings, 0),
                 old.Setting(BuiltDetails.Shares, 0) > 0),
             BuiltKinds.Road or BuiltKinds.Water when old.Parts.FirstOrDefault(p => p.Kind == PartKinds.Line) is { } line =>
-                BuiltRoads.Lay(site, old.Sheet, given, line.Class, old.Setting(BuiltRoads.FindsWay, 0) > 0, line.Surface),
+                BuiltRoads.Lay(site, old.Sheet, given, line.Class, old.Setting(BuiltRoads.FindsWay, 0) > 0, line.Surface, BuiltRoads.JoinsOf(old)),
             _ => old.Clone(),
         };
         fresh.Id = old.Id;

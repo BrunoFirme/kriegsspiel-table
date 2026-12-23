@@ -115,7 +115,7 @@ static class BuildToolTests
         var first = t.S.View.Built.Single();
         Check.Equal(Looks.Cobbles, first.Parts.First(p => p.Kind == PartKinds.Line).Surface, "a road is laid in the surface chosen");
         prefs.Surface = "";
-        build.Press(new Vec2(0.4, -4.7), true);
+        build.Press(new Vec2(0.4, -4.7), true, joins: true);
         build.Release();
         build.Press(new Vec2(12, 2), false);
         await Laid(r, build);
@@ -135,6 +135,48 @@ static class BuildToolTests
         Check.Equal(Looks.Gravel, t.S.View.Built.Single().Parts.First(p => p.Kind == PartKinds.Line).Surface, "a picked road takes another surface");
     }
 
+    [NodeTest]
+    static async Task A_road_runs_free_from_where_it_is_pressed_and_joins_a_road_at_the_end_Ctrl_is_held_at(TestRunner r)
+    {
+        var t = await Ground(r);
+        var build = t.Table.Build;
+        var prefs = t.Table.Settings.Build;
+        var sheet = t.S.View.Sheets[0];
+        prefs.Do(BuildPrefs.Roads);
+        (prefs.Line, prefs.FindsWay, prefs.Surface) = ("lane", false, "");
+        var laid = new[] { new Vec2(-15, -5), new Vec2(0, -5) }.Select(p => Spot.Of(BuiltGeometry.ToSheet(sheet, p))).ToList();
+        t.S.Do(new LayBuilt { Thing = BuiltRoads.Lay(BuildTool.Site(t.S, sheet), sheet.Id, laid, "lane", false) });
+        await r.Frames(2);
+        string old = t.S.View.Built.Single().Id;
+        Vector2 Seen(Vec2 at) => t.Table.Rig.Cam.UnprojectPosition(Coords.ToWorld(at));
+        InputEventMouseButton Left(Vec2 at, bool pressed, bool ctrl) => new() { ButtonIndex = MouseButton.Left, Pressed = pressed, CtrlPressed = ctrl, Position = Seen(at) };
+        async Task<(Vec2 First, Vec2 Last)> Drawn(Vec2 from, Vec2 to, bool atStart, bool atEnd)
+        {
+            t.Table.Router.Handle(Left(from, true, atStart));
+            build.Motion(to, atEnd);
+            t.Table.Router.Handle(Left(to, false, atEnd));
+            await Laid(r, build);
+            var road = t.S.View.Built.OrderBy(b => b.Id == old).First();
+            var run = BuiltGeometry.Points(road.Parts.First(p => p.Kind == PartKinds.Line).At).Select(p => BuiltGeometry.ToWorld(sheet, p)).ToList();
+            return (run[0], run[^1]);
+        }
+        Vec2 end = new(0, -5), beside = new(0.4, -4.6), away = new(6, 4);
+        double Off(Vec2 a, Vec2 b) => (a - b).Length;
+        var free = await Drawn(beside, away, false, false);
+        Check.That(t.S.View.Built.Count == 2 && Off(free.First, beside) < Hair && Off(free.Last, away) < Hair, $"a road starts where it is pressed, {Off(free.First, beside):0.###} from there");
+        t.S.UndoLast();
+        await r.Frames(2);
+        var joined = await Drawn(beside, away, true, false);
+        Check.That(t.S.View.Built.Count == 1 && Off(joined.First, new Vec2(-15, -5)) < Hair && Off(joined.Last, away) < Hair, "with Ctrl held at the start it carries the road beside it on");
+        t.S.UndoLast();
+        await r.Frames(2);
+        prefs.Line = "track";
+        var ended = await Drawn(away, beside, false, true);
+        Check.That(t.S.View.Built.Count == 2 && Off(ended.First, away) < Hair && Off(ended.Last, end) < Hair, "with Ctrl held where it is let go it ends on the road's end");
+        prefs.Do(BuildPrefs.Pick);
+    }
+
+    const double Hair = 0.05;
     const float CloseView = 6;
 
     [NodeTest]

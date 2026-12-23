@@ -244,7 +244,9 @@ sealed class BuildTool
 
     static bool Bendable(BuiltThing place) => place.Kind == BuiltKinds.Works || Walls.Of(place) != null || Walls.Handles(place) == null && Outlines.Of(place) != null;
 
-    public void Press(Vec2 g, bool shift, bool picks = false)
+    RoadEnds _joins;
+
+    public void Press(Vec2 g, bool shift, bool picks = false, bool joins = false)
     {
         LayNamed();
         if (picks && P.Mode != BuildPrefs.Pick && Under(g).Thing != null)
@@ -255,7 +257,7 @@ sealed class BuildTool
             PickChanged?.Invoke();
         }
         if (P.Mode == BuildPrefs.Pick || Doing == BuildPrefs.Things && Reshaping(g) || Doing == BuildPrefs.Places && _path == null && CornerUnder(g) >= 0) { PressPick(g); return; }
-        if (Lining && _chain && _path != null && _sheet != null) { Chain(g, shift); return; }
+        if (Lining && _chain && _path != null && _sheet != null) { Chain(g, shift, joins); return; }
         if (!Ready(g, out var sheet)) return;
         if (Doing is BuildPrefs.Things or BuildPrefs.Places) Pick(null, -1);
         _sheet = sheet;
@@ -263,6 +265,7 @@ sealed class BuildTool
         _from = _at = g;
         _ghost = null;
         _chain = Lining && shift;
+        _joins = joins ? RoadEnds.Start : RoadEnds.None;
         if (Doing is not (BuildPrefs.Places or BuildPrefs.Things) || Outlined) _path = new() { g };
     }
 
@@ -272,9 +275,12 @@ sealed class BuildTool
 
     bool Pointing => _chain && _path != null && _sheet != null && Lining;
 
-    void Chain(Vec2 g, bool shift)
+    void Joining(bool ends) => _joins = _joins & RoadEnds.Start | (ends ? RoadEnds.End : RoadEnds.None);
+
+    void Chain(Vec2 g, bool shift, bool joins)
     {
         var path = _path!;
+        Joining(joins);
         if (Doing != BuildPrefs.Roads && path.Count >= 3 && (g - path[0]).Length <= _overlay.Px(ClosePx))
         {
             LayPath(true);
@@ -454,9 +460,10 @@ sealed class BuildTool
         if (into != null) Pick(into.Id, into.Parts.Count - ghost.Parts.Count);
     }
 
-    public void Motion(Vec2 g)
+    public void Motion(Vec2 g, bool joins = false)
     {
         _at = g;
+        Joining(joins);
         if (_grabbed != null) return;
         if (P.Mode == BuildPrefs.Pick && Time.GetTicksMsec() - _previewed >= PreviewEveryMs)
         {
@@ -486,8 +493,8 @@ sealed class BuildTool
         else if (Doing == BuildPrefs.Things && _from is { } spot) _ghost = Standing(site, sheet, On(sheet, spot), On(sheet, at));
         else if (Doing == BuildPrefs.Roads && _path is { } path && _lineDraft == null)
         {
-            var (course, line, finds, surface) = (Course(sheet, path.Append(at), false), P.Line, P.FindsWay, Looks.Surface(P.Surface));
-            _lineDraft = Task.Run(() => BuiltRoads.Lay(site, sheet.Id, course, line, finds, surface));
+            var (course, line, finds, surface, joins) = (Course(sheet, path.Append(at), false), P.Line, P.FindsWay, Looks.Surface(P.Surface), _joins);
+            _lineDraft = Task.Run(() => BuiltRoads.Lay(site, sheet.Id, course, line, finds, surface, joins));
         }
         else if (Doing == BuildPrefs.Works && _path is { } course)
             _ghost = Works.Lay(site, sheet.Id, Course(sheet, course.Append(at), false), Fortified, P.WorkTowers, P.WorkDitch);
@@ -648,8 +655,9 @@ sealed class BuildTool
 
     int CastlePlan(int manner) => P.CastlePlan >= 0 && P.CastlePlan < Castles.Plans.Count && Castles.PlansOf(manner).Contains(Castles.Plans[P.CastlePlan]) ? P.CastlePlan : -1;
 
-    public void Release()
+    public void Release(bool joins = false)
     {
+        Joining(joins);
         if (_grabbed != null) { DropGrab(); return; }
         if (_sheet == null) return;
         if (Lining)
@@ -760,9 +768,9 @@ sealed class BuildTool
             int lays = Manners.Parse(P.Manner).Lays;
             var olds = _c.S.View.Built.Where(b => b.Sheet == sheet.Id && b.Kind == BuiltKinds.Road && !BuiltThings.Fixed(b)).Select(old => (Old: old, Site: Site(_c.S, sheet, old.Id, lays))).ToList();
             var site = Site(_c.S, sheet, null, lays);
-            var (line, finds, surface, ancient) = (P.Line, P.FindsWay, Looks.Surface(P.Surface), Ancient(_c.S));
-            _lining.Add(Task.Run(() => olds.Select(o => BuiltRoads.Extended(o.Site, o.Old, asked, line, finds, surface)).FirstOrDefault(made => made != null) is { } longer
-                ? (longer, true) : (Heathen(BuiltRoads.Lay(site, sheet.Id, asked, line, finds, surface), ancient), false)));
+            var (line, finds, surface, ancient, joins) = (P.Line, P.FindsWay, Looks.Surface(P.Surface), Ancient(_c.S), _joins);
+            _lining.Add(Task.Run(() => olds.Select(o => BuiltRoads.Extended(o.Site, o.Old, asked, line, finds, surface, joins)).FirstOrDefault(made => made != null) is { } longer
+                ? (longer, true) : (Heathen(BuiltRoads.Lay(site, sheet.Id, asked, line, finds, surface, joins), ancient), false)));
         }
         Clear();
     }
@@ -1228,8 +1236,8 @@ sealed class BuildTool
 
     public string Hint() => Doing switch
     {
-        BuildPrefs.Roads when _chain => "Shift+click adds a waypoint, a plain click lays the last" + PointsHint,
-        BuildPrefs.Roads => "Drag the road's course · release lays it · Shift+click sets exact waypoints · Alt+click picks what is built",
+        BuildPrefs.Roads when _chain => "Shift+click adds a waypoint, a plain click lays the last · hold Ctrl to join a road at its end" + PointsHint,
+        BuildPrefs.Roads => "Drag the road's course · release lays it · hold Ctrl as you start or end to join a road · Shift+click sets exact waypoints · Alt+click picks what is built",
         BuildPrefs.Works when _chain => "Shift+click adds a corner, a plain click lays the last, a click on the start closes it" + PointsHint,
         BuildPrefs.Works => "Drag its course · release lays it, on its start it closes · Shift+click sets exact corners · Alt+click picks what is built",
         BuildPrefs.Blocks when _chain => "Shift+click adds a corner, a plain click on the last or the start closes it" + PointsHint,

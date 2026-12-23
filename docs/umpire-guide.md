@@ -870,7 +870,8 @@ its course and let go, or **Shift+click** its corners and click the last; **Back
   and any road of a timber-building culture (Northern, Rus', American, Japanese, Tribal, Mongol) before the modern age,
   crosses on timber, others on stone arches. A track fords a narrow stream. A street or lane drawn inside a settlement is part of its plan when it is laid.
   **Surface** gives a road earth, mud, sand, grass, gravel, cobbles, flags, planks or tar in place of what its kind and culture give it;
-  planks lays its bridges in timber, cobbles, flags or tar in stone. A road begun or ended on the dead end of another of its kind carries that road on as one road; a way of another kind starts on that end.
+  planks lays its bridges in timber, cobbles, flags or tar in stone. A road runs from where you press to where you let go, even beside another road. Hold **Ctrl** as you
+  start it, as you end it, or both, and that end joins the nearest road: on the dead end of a road of its kind it carries that road on as one road, and a way of another kind starts on that end.
 - **Change → Block**: drag round a block inside a settlement and let go, or Shift+click its corners and click the
   first again. The settlement is laid again with houses round the block's edges, and its own streets and houses keep out
   of it; the rest of it is generated as before. Blocks show in brass while you draw or pick, never at the table.

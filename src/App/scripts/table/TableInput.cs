@@ -455,7 +455,7 @@ sealed class TableInput
                 _relief.Release();
                 break;
             case Tool.Build:
-                _build.Release();
+                _build.Release(mb.CtrlPressed);
                 break;
             case Tool.Crowds:
                 _c.Crowd?.Release(mb.Position, mb.ShiftPressed);
@@ -531,7 +531,7 @@ sealed class TableInput
                 if (g != null) _relief.Motion(g.Value);
                 break;
             case Tool.Build:
-                if (g != null) _build.Motion(g.Value);
+                if (g != null) _build.Motion(g.Value, mm.CtrlPressed);
                 break;
             case Tool.Crowds:
                 _c.Crowd?.Motion(mm.Position);
@@ -585,7 +585,7 @@ sealed class TableInput
         bool painted = GroundKinds.Brushes.Contains(_c.S.Ground.KindAt(g));
         if (mb.AltPressed && !built && !painted && _c.Tool == Tool.Build) return;
         if (mb.AltPressed) _c.SetTool(built ? Tool.Build : Tool.Relief);
-        if (built) _build.Press(g, mb.ShiftPressed, mb.AltPressed);
+        if (built) _build.Press(g, mb.ShiftPressed, mb.AltPressed, mb.CtrlPressed);
         else _relief.Press(g, mb.ShiftPressed, mb.AltPressed, mb.DoubleClick);
     }
 
