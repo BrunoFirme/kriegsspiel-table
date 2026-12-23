@@ -321,7 +321,10 @@ static class BuildHandTests
         build.Choose();
         await Click(r, build, new Vec2(2, 3));
         var was = House(t).At.ToList();
-        Check.That(build.WheelTurn(new Vec2(2, 3), 10) && build.WheelTurn(new Vec2(2, 3), 10), "the wheel over the building just stood turns it");
+        Check.That(!t.Table.Settings.WheelTurnsHovered && build.Picked != null && !build.WheelTurn(new Vec2(2, 3), 10) && !build.Hand.Holding,
+            "with the setting off the wheel leaves a building alone, though it is the one just stood and picked");
+        t.Table.Settings.WheelTurnsHovered = true;
+        Check.That(build.WheelTurn(new Vec2(2, 3), 10) && build.WheelTurn(new Vec2(2, 3), 10), "with the setting on the wheel over a building turns it");
         Check.That(build.Hand.InPlace && House(t).At.SequenceEqual(was), "it turns in the hand, where it stands, and nothing is sent while the wheel still turns");
         await r.Seconds(WheelRest);
         build.Draw();
@@ -334,10 +337,7 @@ static class BuildHandTests
         Check.That(House(t).At.SequenceEqual(was), "and one undo takes the whole turn back");
         build.Press(new Vec2(-10, -10), false);
         build.Release();
-        t.Table.Settings.WheelTurnsHovered = false;
-        Check.That(build.Picked == null && !build.WheelTurn(new Vec2(2, 3), 10), "a building that is not picked is left alone by the wheel, as a piece is");
-        t.Table.Settings.WheelTurnsHovered = true;
-        Check.That(build.WheelTurn(new Vec2(2, 3), 10) && build.Hand.InPlace && build.Picked == null, "unless the wheel turns what is under the pointer, which it does without picking it");
+        Check.That(build.WheelTurn(new Vec2(2, 3), 10) && build.Hand.InPlace && build.Picked == null, "a building that is not picked turns the same, and is not picked by it");
         var over = t.Table.Rig.Cam.UnprojectPosition(Coords.ToWorld(new Vec2(2, 3)));
         double Degrees() => build.Hand.Turned * 180 / Math.PI;
         void Notch(bool ctrl = false, bool shift = false, bool alt = false) => t.Table.Router.OnMouseButton(new InputEventMouseButton

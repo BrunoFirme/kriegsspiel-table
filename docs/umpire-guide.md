@@ -887,8 +887,8 @@ its course and let go, or **Shift+click** its corners and click the last; **Back
   (let go over the window and it is gone); or click it and then click the map. Hold **Shift** as you let go or click to keep placing;
   **Esc** lets it go. **Q / E** or the wheel turn it in the hand; beside a road it turns its front to the road and stands along its
   edge, and **Alt** leaves it as you hold it. A building that stands is moved the same way: drag it and it lifts off the map, let go
-  and it is set down, **Esc** puts it back. The wheel over a building turns it as it turns a piece, 10° a notch, **Ctrl** 2°,
-  **Shift** ½°: the picked one always, any other with **Wheel turns the piece under the pointer** on. Moving, turning or reshaping
+  and it is set down, **Esc** puts it back. With **Wheel turns the piece under the pointer** on in Settings, the wheel over a building
+  turns it as it turns a piece, 10° a notch, **Ctrl** 2°, **Shift** ½°; off, the wheel zooms there and **Q / E** turn the picked one. Moving, turning or reshaping
   a building never changes how it looks. A quay, an airstrip and the other lines and
   grounds are dragged out to their length, and with **From** on **Corner** a building runs from one corner to the opposite one.
   **Q / E** and **= / −** turn and size the last one stood. The building just stood

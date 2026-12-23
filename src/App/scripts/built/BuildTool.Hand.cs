@@ -134,9 +134,8 @@ sealed partial class BuildTool
         if (_c.Tool != Tool.Build) return false;
         if (!Hand.Holding)
         {
-            if (g is not { } at || !(Carried || P.Mode == BuildPrefs.Pick) || !_c.S.CanEdit(Layers.Umpire) || Liftable(at) is not var (thing, parts, sheet)) return false;
-            if (thing.Id != _picked && !_c.Settings.WheelTurnsHovered) return false;
-            if (!Hand.Lift(thing, parts, sheet, at, inPlace: true)) return false;
+            if (!_c.Settings.WheelTurnsHovered || g is not { } at || !(Carried || P.Mode == BuildPrefs.Pick) || !_c.S.CanEdit(Layers.Umpire)) return false;
+            if (Liftable(at) is not var (thing, parts, sheet) || !Hand.Lift(thing, parts, sheet, at, inPlace: true)) return false;
         }
         _wheeled = Time.GetTicksMsec();
         if (g is { } heard) _c.Sound.Turned(Coords.ToWorld(heard, _c.SheetsTop));
