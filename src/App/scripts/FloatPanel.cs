@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 
 namespace KTable.App;
@@ -13,6 +14,8 @@ public partial class FloatPanel : PanelContainer
     public Func<FloatPanel, Vector2, Vector2>? Snap;
     public Action<FloatPanel>? Grabbed;
 
+    readonly VBoxContainer _frame = new();
+    readonly ScrollContainer _scroll = new() { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
     Label _title;
     HBoxContainer _bar;
     bool _dragging;
@@ -23,12 +26,11 @@ public partial class FloatPanel : PanelContainer
 
     public FloatPanel(string title)
     {
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Row));
-        AddChild(box);
+        _frame.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Row));
+        AddChild(_frame);
         _bar = new HBoxContainer { MouseFilter = MouseFilterEnum.Stop, TooltipText = "Drag to move this panel" };
         _bar.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Tight));
-        box.AddChild(_bar);
+        _frame.AddChild(_bar);
         _title = new Label { Text = Spaced(title), SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center };
         Ui.HeadStyle(_title);
         _bar.AddChild(_title);
@@ -37,10 +39,13 @@ public partial class FloatPanel : PanelContainer
         close.AddThemeColorOverride("font_color", Ui.Muted);
         close.Pressed += () => Closed?.Invoke();
         _bar.AddChild(close);
-        box.AddChild(new HSeparator());
+        _frame.AddChild(new HSeparator());
         Body = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkBegin };
         Body.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Row));
-        box.AddChild(Body);
+        Body.MinimumSizeChanged += MakeRoom;
+        _scroll.AddThemeConstantOverride("scrollbar_h_separation", Ui.Px(Ui.Gap.Tight));
+        _scroll.AddChild(Body);
+        _frame.AddChild(_scroll);
         _bar.GuiInput += BarInput;
         GuiInput += PanelInput;
         ItemRectChanged += PlaceCrown;
@@ -55,10 +60,33 @@ public partial class FloatPanel : PanelContainer
         strip.TopLevel = true;
         AddChild(strip);
         strip.ItemRectChanged += PlaceCrown;
-        strip.VisibilityChanged += () => Callable.From(() => { if (IsInstanceValid(this)) Clamp(); }).CallDeferred();
+        strip.VisibilityChanged += () => Callable.From(() => { if (IsInstanceValid(this)) Within(Ceiling, KeepClear); }).CallDeferred();
     }
 
     float Headroom => _crown is { Visible: true } c ? c.Size.Y : 0;
+
+    const float Edge = 8;
+    float _roomWas;
+
+    float Room => GetViewportRect().Size.Y - Ceiling - Headroom - Ui.Px(Edge);
+
+    void MakeRoom()
+    {
+        if (!IsInsideTree()) return;
+        float whole = Body.GetCombinedMinimumSize().Y, around = ContentFloor().Y - _scroll.GetCombinedMinimumSize().Y;
+        float shown = Mathf.Clamp(Room - around, 0, whole);
+        if (!Mathf.IsEqualApprox(_scroll.CustomMinimumSize.Y, shown)) _scroll.CustomMinimumSize = Vector2.Down * shown;
+        foreach (var slider in Body.FindChildren("*", nameof(HSlider), true, false).OfType<HSlider>()) slider.Scrollable = shown >= whole;
+    }
+
+    public void Within(float ceiling, Rect2 keepClear)
+    {
+        (Ceiling, KeepClear) = (ceiling, keepClear);
+        if (!Visible) return;
+        Clamp();
+        if (!Mathf.IsEqualApprox(_roomWas, Room)) Fit();
+        _roomWas = Room;
+    }
 
     void PlaceCrown()
     {
@@ -75,6 +103,7 @@ public partial class FloatPanel : PanelContainer
 
     public void Fit()
     {
+        MakeRoom();
         if (CustomMinimumSize != Vector2.Zero && (Resizable || !_trimmed))
         {
             Callable.From(() => { if (IsInstanceValid(this)) { Trim(); Clamp(); } }).CallDeferred();
@@ -98,7 +127,7 @@ public partial class FloatPanel : PanelContainer
     void Trim()
     {
         var vp = GetViewportRect().Size;
-        float edge = Ui.Px(8), room = vp.Y - Ceiling - Headroom - edge;
+        float edge = Ui.Px(Edge), room = Room;
         if (Size.Y <= room && Size.X <= vp.X - edge) return;
         CustomMinimumSize = new Vector2(Math.Min(Size.X, vp.X - edge), Math.Min(Size.Y, room));
         Size = CustomMinimumSize;
@@ -162,8 +191,7 @@ public partial class FloatPanel : PanelContainer
 
     Vector2 ContentFloor()
     {
-        var inner = GetChildCount() > 0 && GetChild(0) is Control c ? c.GetCombinedMinimumSize() : Vector2.Zero;
-        return inner + (GetThemeStylebox("panel")?.GetMinimumSize() ?? Vector2.Zero);
+        return _frame.GetCombinedMinimumSize() + (GetThemeStylebox("panel")?.GetMinimumSize() ?? Vector2.Zero);
     }
 
     void PanelInput(InputEvent e)

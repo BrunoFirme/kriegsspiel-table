@@ -383,11 +383,7 @@ public partial class Hud
         PlaceCompass(top);
         if (T?.Rig is { } rig) rig.Clear = ClearArea;
         var clear = World is { Panel.Visible: true } bar ? bar.Panel.GetGlobalRect().Grow(Pad) : new Rect2();
-        foreach (var p in Panels.Values)
-        {
-            (p.Ceiling, p.KeepClear) = (top, clear);
-            if (p.Visible) p.Clamp();
-        }
+        foreach (var p in Panels.Values) p.Within(top, clear);
         SyncStripToggles();
         Top.UpdatePointerInfo();
         Top.SyncTopLine();
