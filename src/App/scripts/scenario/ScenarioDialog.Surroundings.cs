@@ -164,11 +164,11 @@ sealed partial class ScenarioDialog
         async void Send(double v)
         {
             if (Math.Abs(Lighting.HeldBuildingScale(v) - S.View.Lighting.BuildingScale) < 1e-12) return;
-            var rescaling = BuildTool.Rescaled(S, Changed(l => l.BuildingScale = Lighting.HeldBuildingScale(v)));
+            var rescaling = BuildScale.Rescaled(S, Changed(l => l.BuildingScale = Lighting.HeldBuildingScale(v)));
             if (!rescaling.IsCompleted) Say(LayingAtScale);
             var (change, refused) = await rescaling;
             if (change != null) S.Do(change);
-            else Say(refused ?? BuildTool.TooBigAtScale);
+            else Say(refused ?? BuildScale.TooBigAtScale);
             if (change == null && GodotObject.IsInstanceValid(size)) size.SetValueNoSignal(S.View.Lighting.Building);
         }
         size.DragStarted += () => sizing = true;

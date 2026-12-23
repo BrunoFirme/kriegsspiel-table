@@ -6,6 +6,7 @@ using Godot;
 using KTable.Client;
 using KTable.Core.Model;
 using KTable.Core.Protocol;
+using static KTable.App.BuildCommands;
 
 namespace KTable.App;
 
@@ -71,7 +72,6 @@ sealed partial class BuildTool
         Hand = new BuildHand(c, overlay, sheets) { Raised = raised };
         Hand.Changed += () =>
         {
-            PickChanged?.Invoke();
             if (_c.Tool == Tool.Build) _c.Say(Hint());
         };
         _sheets.Built += () =>
@@ -127,77 +127,13 @@ sealed partial class BuildTool
     static BuiltSite Site(Session s, SheetDef sheet, IReadOnlyList<BuiltThing> built, double perMetre, string? but = null, int manner = -1) =>
         Site(sheet, s.Relief.Under(sheet), Manners.For(Epoch(s), manner), built, perMetre, but);
 
-    static BuiltSite Site(SheetDef sheet, ReliefGrid? grid, int manner, IReadOnlyList<BuiltThing> built, double perMetre, string? but) => new()
+    internal static BuiltSite Site(SheetDef sheet, ReliefGrid? grid, int manner, IReadOnlyList<BuiltThing> built, double perMetre, string? but) => new()
     {
         Manner = manner,
         Width = Ground.FullWidth(sheet), Height = BuiltGeometry.FullHeight(sheet), UnitsPerMetre = perMetre, Grid = grid,
         HeightUnit = Ground.FullWidth(sheet) * ReliefTool.HeightUnit(sheet), Others = built.Where(b => b.Sheet == sheet.Id && b.Id != but).ToList(),
         Elders = built.TakeWhile(b => b.Id != but).Where(b => b.Sheet == sheet.Id).ToList(),
     };
-
-    public const string TooBigAtScale = "At this building scale a built place would run past what a map sheet holds.";
-    public const string StillRescaling = "What is built is still being laid at the last building scale.";
-    public const string ChangedWhileRescaling = "The table changed while the building scale was laid: set it again.";
-    public const string RescaleFailed = "What is built could not be laid at this building scale.";
-
-    static Task? _rescaling;
-
-    public static bool Rescaling => _rescaling is { IsCompleted: false };
-
-    public static Task<(Command? Change, string? Refused)> Asked(Session s, Lighting next, double? asked)
-    {
-        if (asked is not { } scale) return Rescaled(s, next);
-        if (!double.IsFinite(scale) || scale < Lighting.LeastBuildingScale || scale > Lighting.MostBuildingScale)
-            return Refuse(FormattableString.Invariant($"building_scale is {Lighting.LeastBuildingScale} to {Lighting.MostBuildingScale:0}."));
-        if (s.View.Calibration.UnitsPerMeter is not > 0) return Refuse(GroundKinds.NeedsScale + " (set_map_scale).");
-        next.BuildingScale = Lighting.HeldBuildingScale(scale);
-        return Rescaled(s, next);
-    }
-
-    static Task<(Command? Change, string? Refused)> Refuse(string why) => Task.FromResult<(Command?, string?)>((null, why));
-
-    public static Task<(Command? Change, string? Refused)> Rescaled(Session s, Lighting next)
-    {
-        var lit = new SetLighting { Lighting = next };
-        if (s.View.BuiltPerMetre is not > 0 || Math.Abs(next.Building - s.View.Lighting.Building) < 1e-12) return Task.FromResult<(Command?, string?)>((lit, null));
-        if (Rescaling) return Refuse(StillRescaling);
-        double perMetre = next.BuiltPerMetre(s.View.Calibration.UnitsPerMeter) ?? 0, was = s.View.BuiltPerMetre ?? 0;
-        if (s.View.Built.Any(b => !BuildingScales.Fits(b, perMetre, was))) return Refuse(TooBigAtScale);
-        var before = s.View.Built.ToList();
-        var grounds = s.View.Sheets.ToDictionary(sh => sh.Id, sh => (Sheet: sh, Grid: s.Relief.Under(sh)));
-        int manner = Manners.For(Epoch(s), -1);
-        var work = Task.Run(() => Relaid(before, grounds, manner, perMetre, was));
-        _rescaling = work;
-        return Finished(s, lit, before, KTable.Core.Json.Serialize(s.View.Lighting), work);
-    }
-
-    static List<BuiltThing?> Relaid(List<BuiltThing> before, Dictionary<string, (SheetDef Sheet, ReliefGrid? Grid)> grounds, int manner, double perMetre, double was)
-    {
-        var built = before.ToList();
-        var fresh = new List<BuiltThing?>();
-        for (int i = 0; i < built.Count; i++)
-        {
-            var remade = grounds.TryGetValue(built[i].Sheet, out var ground) ? BuildingScales.Changed(Site(ground.Sheet, ground.Grid, manner, built, perMetre, built[i].Id), built[i], was) : null;
-            if (remade != null) built[i] = remade;
-            fresh.Add(remade);
-        }
-        return fresh;
-    }
-
-    static async Task<(Command? Change, string? Refused)> Finished(Session s, SetLighting lit, List<BuiltThing> before, string lighting, Task<List<BuiltThing?>> work)
-    {
-        await Task.WhenAny(work);
-        if (work.Exception is { } failed)
-        {
-            GD.PushError($"[build] building scale failed: {failed.InnerException?.Message}");
-            return (null, RescaleFailed);
-        }
-        bool same = s.View.Built.Count == before.Count && s.View.Built.Select((b, i) => ReferenceEquals(b, before[i])).All(kept => kept);
-        if (!same || KTable.Core.Json.Serialize(s.View.Lighting) != lighting) return (null, ChangedWhileRescaling);
-        var batch = new Batch { Items = { lit } };
-        batch.Items.AddRange(work.Result.OfType<BuiltThing>().Select(thing => new SetBuilt { Thing = thing }));
-        return (batch, null);
-    }
 
     public static BuiltThing Heathen(BuiltThing thing, bool ancient)
     {
@@ -256,9 +192,11 @@ sealed partial class BuildTool
     public void Press(Vec2 g, bool shift, bool picks = false, bool joins = false)
     {
         LayNamed();
-        if (Hand.Fresh)
+        if (Hand.InPlace) LetGo();
+        if (DraggingOut) return;
+        if (Placing)
         {
-            SetDown(g, shift, picks);
+            PlaceAt(g, shift, picks);
             return;
         }
         if (picks && P.Mode != BuildPrefs.Pick && Under(g).Thing != null)
@@ -817,41 +755,6 @@ sealed partial class BuildTool
 
     static StandardMaterial3D Inked(Color c) => new() { AlbedoColor = c, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true };
 
-    public static Command Laying(Session s, BuiltThing laid, bool again = false)
-    {
-        Command lay = again ? new SetBuilt { Thing = laid } : new LayBuilt { Thing = laid };
-        var sheet = s.View.Sheets.FirstOrDefault(x => x.Id == laid.Sheet);
-        var batch = new Batch { Items = { lay } };
-        if (laid.Kind == BuiltKinds.Settlement && sheet != null)
-            foreach (var other in s.View.Built.Where(b => b.Sheet == laid.Sheet).ToList())
-                if (Walls.Joined(Site(s, sheet, other.Id), other, laid) is { } gated) batch.Items.Add(new SetBuilt { Thing = gated });
-        var stroke = laid.Kind == BuiltKinds.Details ? BuiltGeometry.Points(laid.Outline).Select(Spot.Of).ToList() : [];
-        foreach (var other in s.View.Built.Where(b => b.Sheet == laid.Sheet && b.Kind == BuiltKinds.Details && b.Id != laid.Id).ToList())
-            if (BuiltDetails.Cleared(other, stroke, laid.Setting(BuiltDetails.Radius, 0)) is { } cleared)
-                batch.Items.Insert(0, cleared.Parts.Count == 0 ? new RemoveBuilt { Id = other.Id } : new SetBuilt { Thing = cleared });
-        double perMetre = s.View.BuiltPerMetre ?? 0;
-        if (laid.Kind is BuiltKinds.Settlement or BuiltKinds.Fort)
-            foreach (var other in s.View.Built.Where(b => b.Sheet == laid.Sheet && b.Kind == BuiltKinds.Details).ToList())
-                if (Works.Cleared(other, laid, perMetre) is { } fields) batch.Items.Add(new SetBuilt { Thing = fields });
-        if (laid.Kind == BuiltKinds.Works)
-        {
-            foreach (var other in s.View.Built.Where(b => b.Sheet == laid.Sheet && b.Id != laid.Id).ToList())
-                if (Works.Cleared(other, laid, perMetre) is { } clear) batch.Items.Add(new SetBuilt { Thing = clear });
-            return batch.Items.Count == 1 ? lay : batch;
-        }
-        if (laid.Kind is not (BuiltKinds.Road or BuiltKinds.Water)) return batch.Items.Count == 1 ? lay : batch;
-        foreach (var other in s.View.Built.Where(b => b.Sheet == laid.Sheet && b.Id != laid.Id).ToList())
-        {
-            var cleared = BuiltRoads.MadeWay(other, laid, perMetre);
-            var fronted = sheet != null && other.Kind == BuiltKinds.Settlement ? Settlements.Fronted(Site(s, sheet, other.Id), cleared ?? other, laid) : null;
-            var gated = sheet == null ? null
-                : other.Kind == BuiltKinds.Works ? Works.Opened(Site(s, sheet, other.Id), other, laid)
-                : Walls.Opened(Site(s, sheet, other.Id), fronted ?? cleared ?? other, laid) ?? Settlements.Opened(Site(s, sheet, other.Id), fronted ?? cleared ?? other, laid);
-            if ((gated ?? fronted ?? cleared) is { } changed) batch.Items.Add(new SetBuilt { Thing = changed });
-        }
-        return batch.Items.Count == 1 ? lay : batch;
-    }
-
     void NameGround(BuiltSite site, Spot centre, double radius)
     {
         if (site.Grid == null || Landforms.Of(site, centre, radius).Named(centre) is not { } named || named == _ground) return;
@@ -874,8 +777,11 @@ sealed partial class BuildTool
 
     public bool Drop()
     {
-        bool open = _sheet != null || _grabbed != null || _naming != null || _laying.Count > 0 || _lining.Count > 0 || Hand.Holding;
+        bool chosen = _armed || DraggingOut;
+        bool open = _sheet != null || _grabbed != null || _naming != null || _laying.Count > 0 || _lining.Count > 0 || Hand.Holding || chosen;
         Hand.Empty();
+        (_armed, _overWindow) = (false, null);
+        if (chosen) PickChanged?.Invoke();
         if (_naming is var (_, box, _))
         {
             _naming = null;
@@ -1223,9 +1129,10 @@ sealed partial class BuildTool
         BuildPrefs.Blocks when _chain => "Shift+click adds a corner, a plain click on the last or the start closes it" + PointsHint,
         BuildPrefs.Blocks => "Drag round the block · release lays it · Shift+click sets exact corners · Alt+click picks what is built",
         BuildPrefs.Things when Adding == Wing => WingHint,
-        BuildPrefs.Things when Hand.Fresh => "Click sets it down, Shift+click keeps another in hand · Q, E or the wheel turn it · Alt places it off the road · Esc drops it",
-        BuildPrefs.Things or BuildPrefs.Pick when Hand.Lifted => "Let go to set it down · Q, E or the wheel turn it · Alt places it off the road · Esc puts it back",
-        BuildPrefs.Things when Carried => "Choose a building to take it in hand · drag one that stands to move it, a handle to reshape it · Q and E turn it",
+        BuildPrefs.Things when DraggingOut || Hand.Fresh => "Let go to set it down · Q, E or the wheel turn it · Alt places it off the road · hold Shift as you let go to keep placing",
+        BuildPrefs.Things or BuildPrefs.Pick when Hand.Lifted && !Hand.InPlace => "Let go to set it down · Q, E or the wheel turn it · Alt places it off the road · Esc puts it back",
+        BuildPrefs.Things when Placing => "Click sets it down, Shift+click places another · Alt places it off the road · Esc lets it go",
+        BuildPrefs.Things when Carried => "Drag a building onto the map, or click it and then the map · drag one that stands to move it, a handle to reshape it · Q, E and the wheel turn it",
         BuildPrefs.Things when P.Block == BridgeTowerId => "Click a bridge to stand the tower across its deck · Q and E turn it",
         BuildPrefs.Things => (P.FromCorner ? "Click to stand it, or drag from corner to corner" : "Click to stand it, or drag its length") + " · drag a handle to reshape it · Q and E turn it",
         BuildPrefs.Details => "Drag over the country to settle it · = and − or Ctrl+wheel size the brush",
@@ -1259,10 +1166,10 @@ sealed partial class BuildTool
     public void Draw()
     {
         Settle();
-        if (_c.Tool != Tool.Build && Hand.Holding) Hand.Empty();
-        var pointed = _c.Rig != null && Hand.Holding ? _c.Ground(Pointer.In(_c.Scene.GetViewport())) : null;
-        if (pointed is { } carriedTo) Hand.Follow(carriedTo, Input.IsKeyPressed(Key.Alt));
-        LetGoOfTheTile(pointed);
+        if (_c.Tool != Tool.Build && (Hand.Holding || _armed || DraggingOut)) Drop();
+        Tiles();
+        Wheeled();
+        if (_c.Rig != null && Hand.Lifted && _c.Ground(Pointer.In(_c.Scene.GetViewport())) is { } carriedTo) Hand.Follow(carriedTo, Input.IsKeyPressed(Key.Alt));
         Hand.Tick(_c.Scene.GetProcessDeltaTime());
         if (_c.Tool != Tool.Build || _c.Rig == null) return;
         var mat = new StandardMaterial3D { AlbedoColor = Brass, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true };

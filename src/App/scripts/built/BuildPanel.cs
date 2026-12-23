@@ -457,12 +457,51 @@ sealed class BuildPanel : HudPart
         Choice(form, "From", Starts, P.FromCorner ? "corner" : "middle", key => P.FromCorner = key == "corner", "from-");
         Ui.AlignForm(form);
         _box.AddChild(form);
-        _box.AddChild(Palette(false, T.Build.Chosen, Lays, key =>
+        var find = new LineEdit { PlaceholderText = "Find", TooltipText = "By name", ClearButtonEnabled = true, Text = _find, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _box.AddChild(find);
+        var tiles = Buildings();
+        _box.AddChild(tiles);
+        find.TextChanged += text =>
         {
-            Chose(chosen => P.Block = chosen)(key);
-            T.Build.Take(pressed: true);
-            _rebuild();
-        }, onPress: true));
+            _find = text;
+            var fresh = Buildings();
+            tiles.AddSibling(fresh);
+            tiles.QueueFree();
+            tiles = fresh;
+        };
+    }
+
+    string _find = "";
+
+    Control Buildings() => PartPalette.Of(false, _section, T.Build.Chosen, MapStyles.Index(S.View.Lighting.MapStyle), Lays, Renamed, id =>
+    {
+        _section = id;
+        _rebuild();
+    }, Chosen, Dragged, _find);
+
+    void Chosen(string key)
+    {
+        P.Block = key;
+        Cfg.Save();
+        if (!Building) T.SetTool(Tool.Build);
+        T.Build.Cancel();
+        T.Build.Choose();
+    }
+
+    void Dragged(string key)
+    {
+        P.Block = key;
+        Cfg.Save();
+        if (!Building) T.SetTool(Tool.Build);
+        T.Build.Cancel();
+        T.Build.DragOut(OverWindow);
+    }
+
+    bool OverWindow(Vector2 at)
+    {
+        Control? window = _box;
+        while (window != null && window is not FloatPanel) window = window.GetParent() as Control;
+        return (window ?? _box).GetGlobalRect().HasPoint(at);
     }
 
     void SizeRow(GridContainer form)
@@ -645,12 +684,12 @@ sealed class BuildPanel : HudPart
 
     string? Renamed(string cls) => BuildTool.Ancient(S) ? cls switch { "church" => "Temple", "steeple" => "Tower", "shrine" => "Milestone", _ => null } : null;
 
-    Control Palette(bool blocksOnly, string chosen, int manner, Action<string> pick, bool onPress = false) =>
+    Control Palette(bool blocksOnly, string chosen, int manner, Action<string> pick) =>
         PartPalette.Of(blocksOnly, _section, chosen, MapStyles.Index(S.View.Lighting.MapStyle), manner, Renamed, id =>
         {
             _section = id;
             _rebuild();
-        }, pick, onPress);
+        }, pick);
 
     void AddPick()
     {

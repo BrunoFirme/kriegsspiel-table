@@ -41,11 +41,11 @@ static class BuildHandTests
     static async Task A_chosen_building_is_in_the_hand_and_a_click_sets_it_down_at_its_usual_size(TestRunner r)
     {
         var (t, build, _) = await Building(r, "house");
-        Check.That(!build.Hand.Holding && build.Chosen == "", "nothing is in the hand, and no tile is marked, before a building is chosen");
+        Check.That(!build.Placing && build.Chosen == "", "nothing is chosen, and no tile is marked, before a building is clicked");
         await Click(r, build, new Vec2(1, 1));
-        Check.That(t.S.View.Built.Count == 0, "a click with an empty hand stands nothing");
-        build.Take();
-        Check.That(build.Hand.Fresh && build.Chosen == "house", "the chosen building is in the hand and its tile is marked");
+        Check.That(t.S.View.Built.Count == 0, "a click on the map with nothing chosen stands nothing");
+        build.Choose();
+        Check.That(build.Placing && !build.Hand.Holding && build.Chosen == "house", "a click on its tile chooses it: the tile is marked and nothing hangs from the pointer");
         build.Press(new Vec2(2, 3), false);
         build.Motion(new Vec2(2.4, 3.3));
         build.Release();
@@ -56,27 +56,31 @@ static class BuildHandTests
         Check.That(House(t).Look is { Count: 2 }, "and keeps the look it had in the hand");
         var stood = BuiltGeometry.ToWorld(t.S.View.Sheets[0], Middle(House(t)).Stored);
         Check.That((stood - new Vec2(2, 3)).Length < 0.01, $"where it was pressed: {stood}");
-        Check.That(!build.Hand.Holding && build.Chosen == "", "the hand is empty after it");
+        Check.That(!build.Placing && build.Chosen == "", "after it nothing is chosen");
         await Click(r, build, new Vec2(-6, -6));
         Check.That(t.S.View.Built.Count == 1, "and a click on bare ground stands no second one");
-        build.Take();
+        build.Choose();
         await Click(r, build, new Vec2(-6, 2), shift: true);
-        Check.That(t.S.View.Built.Count == 2 && build.Hand.Fresh, "Shift as it is set down keeps another in the hand");
+        Check.That(t.S.View.Built.Count == 2 && build.Placing, "Shift+click places it and keeps placing");
         await Click(r, build, new Vec2(-6, 5));
-        Check.That(t.S.View.Built.Count == 3 && !build.Hand.Holding, "which a plain click sets down");
-        build.Take();
-        Check.That(build.Drop() && !build.Hand.Holding && t.S.View.Built.Count == 3, "Esc drops what is in the hand and stands nothing");
+        Check.That(t.S.View.Built.Count == 3 && !build.Placing, "and a plain click places the last");
+        build.Choose();
+        await Click(r, build, new Vec2(500, 500));
+        Check.That(build.Placing && t.S.View.Built.Count == 3, "a click off the map places nothing and keeps the building chosen");
+        Check.That(build.Drop() && !build.Placing && t.S.View.Built.Count == 3, "Esc lets the chosen building go and stands nothing");
     }
 
     [NodeTest]
     static async Task A_building_in_the_hand_turns_by_its_keys_and_one_undo_takes_the_whole_of_it_back(TestRunner r)
     {
         var (t, build, _) = await Building(r, "house");
-        build.Take();
-        build.Hand.Follow(new Vec2(4, 4), true);
-        Check.That(build.Turn(40) && build.TurnHeld(50), "Q, E and the wheel turn what is in the hand");
+        build.DragOut(_ => false);
+        build.DragOver(new Vec2(4, 4), false, true);
+        Check.That(build.Hand.Fresh, "dragged off its window the building is in the hand");
+        Check.That(build.Turn(40) && build.WheelTurn(new Vec2(4, 4), 50), "Q, E and the wheel turn what is in the hand");
         long before = t.S.View.LastSeq;
-        await Click(r, build, new Vec2(4, 4));
+        build.DragEnd(true, new Vec2(4, 4), false, true);
+        await BuildToolTests.Laid(r, build);
         var c = Corners(House(t));
         var along = (c[1] - c[0]).Unit;
         Check.That(Math.Abs(along.X) < Near && Math.Abs(Math.Abs(along.Y) - 1) < Near, $"it stands a quarter turn round: {along}");
@@ -104,10 +108,10 @@ static class BuildHandTests
         var road = t.S.View.Built.Single(b => b.Kind == BuiltKinds.Road).Parts.First(BuiltSite.IsRoad);
         Spot a = Corners(road)[0], b = Corners(road)[^1], way = (b - a).Unit;
         double Off(Spot p) => Math.Abs((p - a).Dot(way.Left));
-        build.Take();
+        build.DragOut(_ => false);
         foreach (double side in new[] { 0.3, -0.3 })
         {
-            build.Hand.Follow(new Vec2(3, side), false);
+            build.DragOver(new Vec2(3, side), false, false);
             Check.That(build.Hand.OnRoad, "near a road it takes its place on it");
             var block = build.Hand.Standing().First(p => p.Kind == PartKinds.Block);
             var c = Corners(block);
@@ -116,14 +120,14 @@ static class BuildHandTests
             double gap = Off((c[0] + c[1]) * 0.5) / PerMetre;
             Check.That(gap > Grades.HalfM("road") && gap < Grades.HalfM("road") + 4, $"and it stands at the road's edge: {gap:0.#} m from its middle");
         }
-        build.Hand.Follow(new Vec2(3, 0.3), true);
+        build.DragOver(new Vec2(3, 0.3), false, true);
         var free = Corners(build.Hand.Standing().First(p => p.Kind == PartKinds.Block));
         Check.That(!build.Hand.OnRoad && Math.Abs((free[1] - free[0]).Unit.X - 1) < Near, "with Alt held it is left as it is held");
         var here = BuiltGeometry.ToWorld(sheet, Middle(build.Hand.Standing().First(p => p.Kind == PartKinds.Block)).Stored);
         Check.That((here - new Vec2(3, 0.3)).Length < 0.01, "under the pointer");
-        build.Hand.Follow(new Vec2(3, 8), false);
+        build.DragOver(new Vec2(3, 8), false, false);
         Check.That(!build.Hand.OnRoad, "and far from any road it is free");
-        build.Hand.Follow(new Vec2(3, 0.3), false);
+        build.DragOver(new Vec2(3, 0.3), false, false);
         build.Turn(90);
         var turned = Corners(build.Hand.Standing().First(p => p.Kind == PartKinds.Block));
         Check.That(Math.Abs((turned[1] - turned[0]).Unit.Dot(way)) < Square, "a turn by hand counts from the road");
@@ -133,7 +137,7 @@ static class BuildHandTests
     static async Task A_standing_building_is_lifted_moved_and_turned_in_one_undo_step_and_Esc_puts_it_back(TestRunner r)
     {
         var (t, build, _) = await Building(r, "house");
-        build.Take();
+        build.Choose();
         await Click(r, build, new Vec2(2, 3));
         var was = House(t).At.ToList();
         build.Press(new Vec2(2, 3), false);
@@ -221,7 +225,7 @@ static class BuildHandTests
                 var entry = bound[i];
                 if (BuildTool.Ancient(t.S) && entry.Laid is "cross" or "shrine") continue;
                 prefs.Block = entry.Id;
-                build.Take();
+                build.Choose();
                 build.Press(new Vec2(-17 + i % 12 * 3, -17 + i / 12 * 3), false);
                 build.Release();
                 await r.Frame();
@@ -239,9 +243,11 @@ static class BuildHandTests
         var (t, build, _) = await Building(r, "house");
         await Road(r, t, -8);
         Check.That(build.Cursor(new Vec2(2, 3)) == null, "over bare ground the pointer is as ever");
-        build.Take();
+        build.DragOut(_ => false);
+        build.DragOver(new Vec2(1, 1), false, true);
         Check.That(build.Cursor(null) == GloveCursors.Closed, "with a building in the hand the glove is closed");
-        await Click(r, build, new Vec2(2, 3));
+        build.DragEnd(true, new Vec2(2, 3), false, true);
+        await BuildToolTests.Laid(r, build);
         Check.That(build.Cursor(new Vec2(2, 3)) == GloveCursors.Open, "over a building that stands the glove is open");
         Check.That(build.Cursor(new Vec2(5, -8)) == null, "over a road it is not: a road is not lifted");
         build.Press(new Vec2(2, 3), false);
@@ -263,7 +269,7 @@ static class BuildHandTests
         look.Raised = true;
         t.S.Do(new SetLighting { Lighting = look });
         await r.Frames(6);
-        build.Take();
+        build.Choose();
         await Click(r, build, new Vec2(2, 3));
         for (int i = 0; i < Waits && (TableRaised.Busy || TableRaised.Buildings < 1 || build.Hand.Landing > 0); i++) await r.Frames(1);
         Check.That(TableRaised.Buildings == 1 && build.Hand.Landing == 0, $"the building set down is raised by the map, and the hand's own is gone: {TableRaised.Buildings}, {build.Hand.Landing}");
@@ -280,5 +286,70 @@ static class BuildHandTests
         for (int i = 0; i < Waits && build.Hand.Landing > 0; i++) await r.Frames(1);
         Check.That(build.Hand.Landing == 0 && Hidden() == 0, "until the map has raised it there, and then nothing is hidden any more");
         Check.That(TableRaised.Buildings == 1, $"one building stands: {TableRaised.Buildings}");
+    }
+
+    [NodeTest]
+    static async Task A_building_dragged_off_its_window_is_in_the_hand_and_let_go_over_the_window_it_is_gone(TestRunner r)
+    {
+        var (t, build, _) = await Building(r, "house");
+        build.TileHeld = () => true;
+        build.DragOut(_ => false);
+        build.DragOver(new Vec2(1, 1), true, false);
+        Check.That(build.DraggingOut && !build.Hand.Standing().Any(), "over its window nothing of it is on the map yet");
+        build.DragOver(new Vec2(1, 1), false, true);
+        Check.That(build.Hand.Fresh && build.Hand.Standing().Any(), "off the window it is in the hand, its place marked");
+        build.DragOver(new Vec2(1, 1), true, true);
+        Check.That(!build.Hand.Standing().Any(), "back over the window it is out of sight");
+        build.DragEnd(false, new Vec2(1, 1), false, true);
+        await BuildToolTests.Laid(r, build);
+        Check.That(!build.Hand.Holding && !build.DraggingOut && !build.Placing && t.S.View.Built.Count == 0, "let go over the window, nothing stands and nothing is chosen");
+        build.DragOut(_ => false);
+        build.DragOver(new Vec2(3, 3), false, true);
+        build.DragEnd(true, new Vec2(3, 3), true, true);
+        await BuildToolTests.Laid(r, build);
+        Check.That(t.S.View.Built.Count == 1 && build.Placing && !build.Hand.Holding, "let go over the map with Shift held it stands, and its kind stays chosen");
+        await Click(r, build, new Vec2(6, 6));
+        Check.That(t.S.View.Built.Count == 2 && !build.Placing, "so a click places another");
+    }
+
+    const double WheelRest = 0.7;
+
+    [NodeTest]
+    static async Task The_wheel_turns_the_building_under_the_pointer_and_one_undo_takes_the_turn_back(TestRunner r)
+    {
+        var (t, build, _) = await Building(r, "house");
+        build.Choose();
+        await Click(r, build, new Vec2(2, 3));
+        var was = House(t).At.ToList();
+        Check.That(build.WheelTurn(new Vec2(2, 3), 10) && build.WheelTurn(new Vec2(2, 3), 10), "the wheel over the building just stood turns it");
+        Check.That(build.Hand.InPlace && House(t).At.SequenceEqual(was), "it turns in the hand, where it stands, and nothing is sent while the wheel still turns");
+        await r.Seconds(WheelRest);
+        build.Draw();
+        await BuildToolTests.Laid(r, build);
+        var c = Corners(House(t));
+        double turned = Math.Atan2((c[1] - c[0]).Y, (c[1] - c[0]).X) * 180 / Math.PI;
+        Check.That(!build.Hand.Holding && Math.Abs(Math.Abs(turned) - 20) < 0.5, $"when the wheel rests the building stands turned by both notches: {turned:0.#}");
+        t.S.UndoLast();
+        await r.Frames(3);
+        Check.That(House(t).At.SequenceEqual(was), "and one undo takes the whole turn back");
+        build.Press(new Vec2(-10, -10), false);
+        build.Release();
+        t.Table.Settings.WheelTurnsHovered = false;
+        Check.That(build.Picked == null && !build.WheelTurn(new Vec2(2, 3), 10), "a building that is not picked is left alone by the wheel, as a piece is");
+        t.Table.Settings.WheelTurnsHovered = true;
+        Check.That(build.WheelTurn(new Vec2(2, 3), 10) && build.Hand.InPlace && build.Picked == null, "unless the wheel turns what is under the pointer, which it does without picking it");
+        var over = t.Table.Rig.Cam.UnprojectPosition(Coords.ToWorld(new Vec2(2, 3)));
+        double Degrees() => build.Hand.Turned * 180 / Math.PI;
+        void Notch(bool ctrl = false, bool shift = false, bool alt = false) => t.Table.Router.OnMouseButton(new InputEventMouseButton
+        {
+            ButtonIndex = MouseButton.WheelDown, Pressed = true, Position = over, GlobalPosition = over, CtrlPressed = ctrl, ShiftPressed = shift, AltPressed = alt,
+        });
+        Notch(ctrl: true);
+        Check.That(Math.Abs(Degrees() - 12) < 1e-6, $"Ctrl and a notch turn it two degrees, as a piece: {Degrees():0.##}");
+        Notch(shift: true);
+        Check.That(Math.Abs(Degrees() - 12.5) < 1e-6, $"Shift and a notch half a degree: {Degrees():0.##}");
+        Notch(alt: true);
+        Check.That(Math.Abs(Degrees() - 12.5) < 1e-6, "and Alt leaves the wheel to the view");
+        Check.That(build.Drop() && House(t).At.SequenceEqual(was), "and Esc leaves it as it stood");
     }
 }

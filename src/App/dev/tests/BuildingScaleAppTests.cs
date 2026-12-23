@@ -50,7 +50,7 @@ static class BuildingScaleAppTests
         var before = t.S.View.Built.Select(b => b.Clone()).ToList();
         Check.That(before.Count == 2, $"the town and road are laid, {before.Count} laid");
 
-        var (change, refused) = await BuildTool.Rescaled(t.S, Scaled(t, Scale));
+        var (change, refused) = await BuildScale.Rescaled(t.S, Scaled(t, Scale));
         Check.That(change != null && refused == null, $"the scale change is made: {refused}");
         t.S.Do(change!);
         await r.Frames(SettleFrames);
@@ -83,8 +83,8 @@ static class BuildingScaleAppTests
         var middle = Spot.Of(BuiltGeometry.ToSheet(sheet, new Vec2(0, 0)));
         t.S.Do(new LayBuilt { Thing = Settlements.Lay(BuildTool.Site(t.S, sheet), sheet.Id, middle, TownReachM / HexMetresPerUnit, TownSeed, 1, 0, 0) });
         var before = KTable.Core.Json.Serialize(t.S.View.Built);
-        var (change, refused) = await BuildTool.Rescaled(t.S, Scaled(t, Lighting.MostBuildingScale));
-        Check.That(change == null && refused == BuildTool.TooBigAtScale, "growth past what the sheet holds is refused");
+        var (change, refused) = await BuildScale.Rescaled(t.S, Scaled(t, Lighting.MostBuildingScale));
+        Check.That(change == null && refused == BuildScale.TooBigAtScale, "growth past what the sheet holds is refused");
         Check.That(t.S.View.Lighting.Building == 1 && KTable.Core.Json.Serialize(t.S.View.Built) == before, "nothing changed");
     }
 
@@ -95,14 +95,14 @@ static class BuildingScaleAppTests
         var sheet = Sheet(t);
         var middle = Spot.Of(BuiltGeometry.ToSheet(sheet, new Vec2(0, 0)));
         t.S.Do(new LayBuilt { Thing = Settlements.Lay(BuildTool.Site(t.S, sheet), sheet.Id, middle, TownReachM / HexMetresPerUnit, TownSeed, 1, 0, 0) });
-        var rescaling = BuildTool.Rescaled(t.S, Scaled(t, Scale));
-        Check.That(!rescaling.IsCompleted && BuildTool.Rescaling, "the town is laid again off the frame");
-        var (second, why) = await BuildTool.Rescaled(t.S, Scaled(t, Scale * 2));
-        Check.That(second == null && why == BuildTool.StillRescaling, "a second change while it lays is refused");
+        var rescaling = BuildScale.Rescaled(t.S, Scaled(t, Scale));
+        Check.That(!rescaling.IsCompleted && BuildScale.Rescaling, "the town is laid again off the frame");
+        var (second, why) = await BuildScale.Rescaled(t.S, Scaled(t, Scale * 2));
+        Check.That(second == null && why == BuildScale.StillRescaling, "a second change while it lays is refused");
         t.S.Do(new LayBuilt { Thing = BuiltThings.Building(BuildTool.Site(t.S, sheet), sheet.Id, "house", Spot.Of(BuiltGeometry.ToSheet(sheet, new Vec2(20, 20))), new Spot(1, 0)) });
         var (change, refused) = await rescaling;
-        Check.That(change == null && refused == BuildTool.ChangedWhileRescaling, $"a table that changed meanwhile gets nothing sent: {refused}");
-        Check.That(t.S.View.Lighting.Building == 1 && !BuildTool.Rescaling, "the scale stays as it was");
+        Check.That(change == null && refused == BuildScale.ChangedWhileRescaling, $"a table that changed meanwhile gets nothing sent: {refused}");
+        Check.That(t.S.View.Lighting.Building == 1 && !BuildScale.Rescaling, "the scale stays as it was");
     }
 
     [NodeTest]

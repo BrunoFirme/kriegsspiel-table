@@ -118,7 +118,7 @@ public static class Catalogue
     public static IEnumerable<Section> Every(bool blocksOnly = false) =>
         Sections.Select(s => s with { Entries = s.Entries.Where(e => !blocksOnly || e.Block).OrderBy(e => EraOrder(e.Era)).ToList() }).Where(s => s.Entries.Count > 0);
 
-    static int EraOrder(int era) => era switch { Any => 0, OldOnly => 1, Pillory => 2, LaterOnly => 3, Powder => 4, _ => 5 };
+    public static int EraOrder(int era) => era switch { Any => 0, OldOnly => 1, Pillory => 2, LaterOnly => 3, Powder => 4, _ => 5 };
 
     public static string? EraName(int era) => era switch
     {

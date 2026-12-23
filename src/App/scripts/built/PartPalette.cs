@@ -53,16 +53,21 @@ static class PartPalette
         return b;
     }
 
-    public static VBoxContainer Of(bool blocksOnly, string open, string chosen, int style, int manner, Func<string, string?> named, Action<string> turn, Action<string> pick, bool onPress = false)
+    public static VBoxContainer Of(bool blocksOnly, string open, string chosen, int style, int manner, Func<string, string?> named, Action<string> turn, Action<string> pick,
+        Action<string>? drag = null, string find = "")
     {
         var sections = Catalogue.Every(blocksOnly).ToList();
         var shown = sections.FirstOrDefault(s => s.Id == open) ?? sections.FirstOrDefault(s => s.Entries.Any(e => e.Id == chosen)) ?? sections[0];
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", Ui.Px(Ui.Gap.Tight));
+        string sought = find.Trim();
+        bool Sought(Catalogue.Entry e) => (named(e.Id) ?? e.Name).Contains(sought, StringComparison.OrdinalIgnoreCase);
+        var found = sought.Length == 0 ? shown.Entries : sections.SelectMany(s => s.Entries).Where(Sought).OrderBy(e => Catalogue.EraOrder(e.Era)).ToList();
         int rows = (sections.Count + MostLinksToARow - 1) / MostLinksToARow, linksToARow = (sections.Count + rows - 1) / rows;
-        for (int i = 0; i < sections.Count; i += linksToARow)
+        for (int i = 0; i < sections.Count && sought.Length == 0; i += linksToARow)
             box.AddChild(Ui.Links(sections.Skip(i).Take(linksToARow).Select(s => (s.Name, s.Id == shown.Id, s.Tip, (Action)(() => turn(s.Id)))).ToList()));
-        foreach (var era in shown.Entries.GroupBy(e => e.Era))
+        if (found.Count == 0) box.AddChild(new Label { Text = NothingFound, Modulate = Ui.Muted });
+        foreach (var era in found.GroupBy(e => e.Era))
         {
             var entries = era.ToList();
             if (Catalogue.EraName(era.Key) is { } name) box.AddChild(EraMark(name));
@@ -79,14 +84,37 @@ static class PartPalette
                     }
                     var entry = entries[k];
                     var tile = Tile(entry, named(entry.Id) ?? entry.Name, entry.Id == chosen, style, manner);
-                    if (onPress) tile.ButtonDown += () => pick(entry.Id);
-                    else tile.Pressed += () => pick(entry.Id);
+                    Taken(tile, entry.Id, pick, drag);
                     row.AddChild(tile);
                 }
                 box.AddChild(row);
             }
         }
         return box;
+    }
+
+    public const string NothingFound = "Nothing found";
+    const float DragFromPx = 10;
+
+    static void Taken(Button tile, string id, Action<string> pick, Action<string>? drag)
+    {
+        var pressed = Vector2.Zero;
+        bool held = false, dragged = false;
+        tile.Pressed += () =>
+        {
+            if (!dragged) pick(id);
+            dragged = false;
+        };
+        if (drag == null) return;
+        tile.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } button) (pressed, held, dragged) = (button.Position, button.Pressed, button.Pressed ? false : dragged);
+            else if (e is InputEventMouseMotion motion && held && !dragged && (motion.ButtonMask & MouseButtonMask.Left) != 0 && (motion.Position - pressed).Length() > Ui.Pxf(DragFromPx))
+            {
+                dragged = true;
+                drag(id);
+            }
+        };
     }
 
     internal static Label EraMark(string name)

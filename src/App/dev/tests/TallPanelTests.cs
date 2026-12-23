@@ -81,9 +81,9 @@ static class TallPanelTests
             Check.That(Seen(Last()), $"the wheel brings the last building into view: {Last().GetGlobalRect()} in {room.GetGlobalRect()}");
             int at = room.ScrollVertical;
             string picked = h.Table.Settings.Build.Block;
-            Last().EmitSignal(BaseButton.SignalName.ButtonDown);
+            Last().EmitSignal(BaseButton.SignalName.Pressed);
             await r.Frames(6);
-            Check.That(h.Table.Settings.Build.Block != picked && h.Table.Build.Hand.Fresh, "it is picked, and in the hand");
+            Check.That(h.Table.Settings.Build.Block != picked && h.Table.Build.Placing, "it is picked, and the next click on the map places it");
             Check.Equal(at, room.ScrollVertical, "how far down the panel is, once it is picked");
             Inside(panel, "the panel with it picked");
         });
@@ -145,5 +145,29 @@ static class TallPanelTests
                 await r.Frames(1);
             }
         });
+    }
+
+    [NodeTest]
+    static async Task The_buildings_have_a_Find_box_that_shows_what_matches_from_every_section(TestRunner r)
+    {
+        var (_, panel) = await Buildings(r);
+        var names = KTable.Core.Model.Catalogue.All.Select(e => e.Name).ToHashSet();
+        List<string> Tiles() => Under<Button>(panel.Body).Where(b => b.IsVisibleInTree() && !b.IsQueuedForDeletion() && names.Contains(b.TooltipText)).Select(b => b.TooltipText).ToList();
+        var find = Under<LineEdit>(panel.Body).Single(l => l.PlaceholderText == "Find" && l.IsVisibleInTree());
+        var first = Tiles();
+        Check.That(first.Count > 3 && !first.Contains("Gasholder"), $"the section open at first shows its own buildings: {first.Count}");
+        async Task Type(string text)
+        {
+            find.Text = text;
+            find.EmitSignal(LineEdit.SignalName.TextChanged, text);
+            await r.Frames(3);
+        }
+        await Type("gas");
+        Check.That(Tiles().SequenceEqual(new[] { "Gasholder" }), $"typing finds a building of another section by its name: {string.Join(", ", Tiles())}");
+        Check.That(find.IsInsideTree() && find.Text == "gas", "the box stays as it is while the list changes");
+        await Type("zzzz");
+        Check.That(Tiles().Count == 0 && Under<Label>(panel.Body).Any(l => l.IsVisibleInTree() && !l.IsQueuedForDeletion() && l.Text == PartPalette.NothingFound), "what matches nothing says so");
+        await Type("");
+        Check.That(Tiles().SequenceEqual(first), "and an empty box shows the open section again");
     }
 }

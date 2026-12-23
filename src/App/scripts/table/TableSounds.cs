@@ -48,6 +48,8 @@ sealed class TableSounds
 
     public void Raise(Vector3 at) => Emit(Sound.Lift, at, 0.3f);
 
+    public void Turned(Vector3 at) => Emit(Sound.Tick, at, 0.22f, 1.1f);
+
     public void SetDown(Vector3 at) => Emit(Sound.WoodHeavy, at, 0.5f, 0.8f);
 
     public void Land(PieceNode n, float strength, bool onPiece, double after = 0)

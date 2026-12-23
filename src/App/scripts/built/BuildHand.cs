@@ -40,6 +40,7 @@ sealed class BuildHand
         public bool Model { get; set; }
         public List<Vector2> Hidden { get; set; } = [];
         public bool Placed { get; set; }
+        public bool InPlace { get; init; }
     }
 
     sealed class Landed
@@ -82,6 +83,13 @@ sealed class BuildHand
     public bool Fresh => _fresh != null;
 
     public bool Lifted => _held?.From != null;
+
+    public bool InPlace => _held?.InPlace == true;
+
+    public void Unplace()
+    {
+        if (_held != null) _held.Placed = false;
+    }
 
     public string? FreshId => _fresh;
 
@@ -162,7 +170,7 @@ sealed class BuildHand
         return held.Count == parts.Count && held.Any(p => p.Kind is PartKinds.Block or PartKinds.Sign) && !fixedPart;
     }
 
-    public bool Lift(BuiltThing thing, IReadOnlyList<int> parts, SheetDef sheet, Vec2 from)
+    public bool Lift(BuiltThing thing, IReadOnlyList<int> parts, SheetDef sheet, Vec2 from, bool inPlace = false)
     {
         if (!Liftable(thing, parts)) return false;
         Empty();
@@ -170,10 +178,14 @@ sealed class BuildHand
         if (parts.Count > 0) made.Parts = parts.Select(i => thing.Parts[i].Clone()).ToList();
         bool whole = parts.Count == 0;
         var pivot = whole ? Spot.Of(new SheetPoint(thing.Outline[0], thing.Outline[1])) : PivotOf(made.Parts);
-        var held = new Held { Sheet = sheet, Made = made, From = thing, FromParts = parts.ToList(), Pivot = pivot, Offset = Off(sheet, pivot) - from, Lead = LeadOf(made.Parts), At = pivot };
+        var held = new Held
+        {
+            Sheet = sheet, Made = made, From = thing, FromParts = parts.ToList(), Pivot = pivot, Offset = Off(sheet, pivot) - from, Lead = LeadOf(made.Parts), At = pivot, InPlace = inPlace,
+            Placed = inPlace,
+        };
         _held = held;
         Show(held);
-        _c.Sound.Raise(Coords.ToWorld(Off(sheet, pivot), _c.SheetsTop));
+        if (!inPlace) _c.Sound.Raise(Coords.ToWorld(Off(sheet, pivot), _c.SheetsTop));
         Changed?.Invoke();
         return true;
     }
@@ -201,7 +213,7 @@ sealed class BuildHand
             _held = null;
             Make(under, g);
         }
-        if (_held is not { } h) return;
+        if (_held is not { InPlace: false } h) return;
         var want = On(h.Sheet, g + h.Offset);
         double turn = h.Turned;
         bool onRoad = false;
@@ -267,7 +279,7 @@ sealed class BuildHand
             node.CreateTween().TweenProperty(node, "position:y", at.Y, DropSeconds);
             double now = Time.GetTicksMsec() / 1000.0;
             _landed.Add(new Landed { Node = node, Hidden = h.Hidden, Until = now + (h.Model ? LandedSeconds : FlatKeptSeconds), Model = h.Model });
-            _c.Sound.SetDown(at);
+            if (!h.InPlace) _c.Sound.SetDown(at);
         }
         Changed?.Invoke();
     }
@@ -325,7 +337,7 @@ sealed class BuildHand
         Hide();
     }
 
-    float Lifting(Held h) => h.Model ? (float)(LiftM * (_c.S.View.BuiltPerMetre ?? 0)) : 0;
+    float Lifting(Held h) => h.Model && !h.InPlace ? (float)(LiftM * (_c.S.View.BuiltPerMetre ?? 0)) : 0;
 
     (Vector3 At, float Yaw) Rest(Held h, float lift)
     {

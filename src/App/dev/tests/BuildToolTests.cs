@@ -447,7 +447,7 @@ static class BuildToolTests
 
         prefs.Do(BuildPrefs.Things);
         prefs.Block = "barn";
-        build.Take();
+        build.Choose();
         build.Press(new Vec2(0.4, 0.3), false);
         build.Release();
         await Laid(r, build);
@@ -564,20 +564,20 @@ static class BuildToolTests
         Check.That(Manners.Of(Town()) == Manners.Continental, "its Culture is changed when picked");
         prefs.Do(BuildPrefs.Things);
         prefs.Block = "windmill";
-        build.Take();
+        build.Choose();
         build.Press(new Vec2(0.3, 0.2), false);
         build.Release();
         await Laid(r, build);
         Check.That(Town().Parts[^2] is { Class: "mill", Kind: PartKinds.Block, Kept: true } && Town().Parts[^1] is { Class: "mill", Kind: PartKinds.Sign },
             "a windmill from the catalogue stands in the town with its sails");
         prefs.Block = "cattle";
-        build.Take();
+        build.Choose();
         build.Press(new Vec2(3.5, 0.4), false);
         build.Release();
         await Laid(r, build);
         Check.That(Town().Parts[^1] is { Class: "cattle", Kept: true }, "and cattle beside it");
         prefs.Block = "well";
-        build.Take();
+        build.Choose();
         build.Press(new Vec2(-15, -15), false);
         build.Release();
         await Laid(r, build);
@@ -875,7 +875,7 @@ static class BuildToolTests
 
         prefs.Do(BuildPrefs.Things);
         prefs.Block = "church";
-        build.Take();
+        build.Choose();
         build.Press(new Vec2(5, 5), false);
         build.Release();
         await Laid(r, build);

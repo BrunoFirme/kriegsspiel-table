@@ -176,6 +176,8 @@ sealed class TableInput
             _relief.Resize(mb.ButtonIndex == MouseButton.WheelUp);
             return;
         }
+        double step = (up ? -1 : 1) * (mb.ShiftPressed ? 0.5 : mb.CtrlPressed ? 2 : 10);
+        if (!mb.AltPressed && _build.WheelTurn(_c.Ground(mb.Position), step)) return;
         if (_c.Tool == Tool.Build && mb.CtrlPressed)
         {
             _build.Resize(mb.ButtonIndex == MouseButton.WheelUp);
@@ -202,8 +204,6 @@ sealed class TableInput
             _ranges.Wheel(f);
             return;
         }
-        double step = (up ? -1 : 1) * (mb.ShiftPressed ? 0.5 : mb.CtrlPressed ? 2 : 10);
-        if (!mb.AltPressed && _build.TurnHeld(step)) return;
         if (_c.Tool != Tool.Decal && WheelOnSelection(mb.Position) && !mb.AltPressed)
         {
             if (_hand.Holding) _hand.Rotate(step);

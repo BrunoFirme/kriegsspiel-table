@@ -15,7 +15,7 @@ static class BuildWalls
         if (circuit && closed && TownRinged(s, sheet, course, cls, towers, ditch) is { } walled) return new SetBuilt { Thing = walled };
         if (circuit && !closed && Looped(s, sheet, course, towers, reach) is { } looped) return looped;
         var laid = Works.Lay(BuildTool.Site(s, sheet, null, manner), sheet.Id, course, cls, towers, ditch);
-        return laid.Parts.Count == 0 ? null : BuildTool.Laying(s, laid);
+        return laid.Parts.Count == 0 ? null : BuildCommands.Laying(s, laid);
     }
 
     static BuiltThing? TownRinged(Session s, SheetDef sheet, List<Spot> course, string cls, int towers, bool ditch)
