@@ -160,6 +160,57 @@ static class PieceMenuTests
         }
     }
 
+    static List<(string Key, float Right)> PinEdges(PopupPanel card) =>
+        WindowTests.Descendants(card).OfType<Button>().Where(b => b.HasMeta(MenuCard.PinMeta) && b.IsVisibleInTree())
+            .Select(b => (b.GetMeta(MenuCard.PinMeta).AsString(), b.GetGlobalRect().End.X)).ToList();
+
+    [NodeTest]
+    static async Task Every_pin_on_the_card_stands_in_one_column(TestRunner r)
+    {
+        var h = await HudTests.Host(r);
+        var pins = h.Hud.Ctx.Cfg.PinnedOptions;
+        const string Option = MenuCards.OptionKey, Shadow = Option + PieceOptions.NoShadow;
+        string[] blocks = { MenuCards.TintKey, MenuCards.SizesKey, MenuCards.AltitudeKey };
+        try
+        {
+            h.S.Do(new SetPieceOption { Layer = U, Id = "p1", Name = PieceOptions.Flies, Value = true });
+            h.S.Do(new SetTint { Layer = U, Id = "p1", Value = "#C0392B" });
+            h.Table.Selection.Set(new[] { "p1" });
+            pins.Clear();
+            pins.AddRange(blocks.Concat(new[] { Shadow, Option + PieceOptions.NoTurn, Option + PieceOptions.Flies }));
+            await r.Frames(2);
+            h.Hud.Menus.Show(At, h.Table.Pieces.NodeOf(U, "p1"));
+            await r.Frames(3);
+            void InOneColumn(string page, float at)
+            {
+                var edges = PinEdges(Card(h));
+                foreach (var key in blocks) Check.That(edges.Any(e => e.Key == key), $"{key} has a pin on the {page}");
+                var astray = edges.Where(e => blocks.Contains(e.Key) && Mathf.Abs(e.Right - at) > 0.5f).ToList();
+                Check.That(astray.Count == 0, $"on the {page} the pins end at {at}, but {string.Join(", ", astray.Select(e => $"{e.Key} at {e.Right}"))}");
+            }
+            var first = PinEdges(Card(h));
+            float edge = first.First(e => e.Key == Shadow).Right;
+            Check.That(first.Where(e => e.Key.StartsWith(Option, StringComparison.Ordinal)).All(e => Mathf.Abs(e.Right - edge) < 0.5f), "the pinned rows' own pins end at one edge");
+            InOneColumn("first page", edge);
+            h.Hud.Menus.Shown!.Open(MenuCards.OptionsPage);
+            await r.Frames(3);
+            InOneColumn("Options page", PinEdges(Card(h)).Where(e => e.Key.StartsWith(Option, StringComparison.Ordinal)).Max(e => e.Right));
+            foreach (var pin in WindowTests.Descendants(Card(h)).OfType<Button>().Where(b => b.HasMeta(MenuCard.PinMeta) && b.IsVisibleInTree() && b.GetParent() is Button))
+            {
+                var row = pin.GetParent<Button>();
+                Check.That(row.GetGlobalRect().Grow(0.5f).Encloses(pin.GetGlobalRect()), $"the pin of {pin.GetMeta(MenuCard.PinMeta)} keeps inside its row");
+                var name = WindowTests.Descendants(row).OfType<Label>().First(l => l.SizeFlagsHorizontal == Control.SizeFlags.ExpandFill);
+                float needs = name.GetThemeFont("font").GetStringSize(name.Text, HorizontalAlignment.Left, -1, name.GetThemeFontSize("font_size")).X;
+                Check.That(needs <= name.Size.X + 0.5f, $"{name.Text} reads whole beside its pin: it needs {needs} and has {name.Size.X}");
+            }
+        }
+        finally
+        {
+            pins.Clear();
+            h.Hud.Ctx.Cfg.Save();
+        }
+    }
+
     [NodeTest]
     static async Task The_piece_card_keeps_the_everyday_rows_and_turns_to_an_options_page_for_the_rest(TestRunner r)
     {

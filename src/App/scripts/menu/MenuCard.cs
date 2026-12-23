@@ -18,7 +18,7 @@ sealed class MenuCard
     const string Folded = "▸", Unfolded = "▾", Forward = "›", Back = "‹";
     readonly ScrollContainer _scroll = new() { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
     const float ScreenEdge = 8;
-    const int PinWide = 16, PinTall = 20, PinEdge = 2;
+    const int PinSide = 20;
     public const string PinTip = "Pin to the first page", UnpinTip = "Unpin";
     readonly Dictionary<string, VBoxContainer> _named = new();
 
@@ -157,16 +157,15 @@ sealed class MenuCard
     {
         var pin = PinButton(key, row);
         pin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.RightWide);
-        pin.OffsetLeft = -Ui.Px(PinWide + PinEdge);
-        pin.OffsetRight = -Ui.Px(PinEdge);
-        row.GetChild<Control>(0).OffsetRight = -Ui.Px(PinWide + PinEdge);
+        pin.OffsetLeft = -pin.GetCombinedMinimumSize().X;
+        row.GetChild<Control>(0).OffsetRight = pin.OffsetLeft;
         row.AddChild(pin);
     }
 
     Button PinButton(string key, Control pointedAt)
     {
         bool on = Pinned!(key);
-        var pin = Ui.Bare(new Button { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = Ui.Px(PinWide, PinTall), TooltipText = on ? UnpinTip : PinTip });
+        var pin = Ui.Bare(new Button { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = Ui.Px(PinSide, PinSide), TooltipText = on ? UnpinTip : PinTip });
         pin.AddChild(new StudioIcon { Kind = "pin", Color = Ui.Ink });
         pin.SetMeta(PinMeta, key);
         pin.Pressed += () => PinToggled?.Invoke(key);
@@ -206,7 +205,7 @@ sealed class MenuCard
         if (head != null)
         {
             head.AddChild(pin);
-            Add(c);
+            Lay(c, 0);
             return;
         }
         var row = new HBoxContainer();
@@ -214,7 +213,7 @@ sealed class MenuCard
         c.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(c);
         row.AddChild(pin);
-        Add(row);
+        Lay(row, 0);
     }
 
     public void Stepper(string text, int value, int least, int most, Action<int> set)
@@ -390,11 +389,13 @@ sealed class MenuCard
         _into.AddChild(m);
     }
 
-    public void Add(Control c)
+    public void Add(Control c) => Lay(c, BlockInset);
+
+    void Lay(Control c, int right)
     {
         var m = new MarginContainer();
         m.AddThemeConstantOverride("margin_left", Ui.Px(Flush ? Inset : BlockInset));
-        m.AddThemeConstantOverride("margin_right", Ui.Px(BlockInset));
+        m.AddThemeConstantOverride("margin_right", Ui.Px(right));
         m.AddThemeConstantOverride("margin_top", Ui.Px(4));
         m.AddThemeConstantOverride("margin_bottom", Ui.Px(4));
         m.AddChild(c);
